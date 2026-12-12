@@ -16,6 +16,7 @@ export function SetupCard({
   children,
   summary,
   defaultOpen,
+  showHeading = false,
 }: {
   title: string;
   done: boolean;
@@ -23,11 +24,19 @@ export function SetupCard({
   children?: ReactNode;
   summary?: ReactNode;
   defaultOpen?: boolean;
+  showHeading?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? !done);
   const embedded = useContext(SettingsPageContext);
   const contentId = useId();
-  if (embedded) return <section className="setup-section" aria-label={title}>{children}</section>;
+  if (embedded) {
+    return (
+      <section className="setup-section" aria-label={title}>
+        {showHeading && <h3 className="settings-section-title">{icon}{title}</h3>}
+        {children}
+      </section>
+    );
+  }
   const heading = (
     <>
       <div className="setup-heading">
@@ -38,7 +47,7 @@ export function SetupCard({
         </div>
       </div>
       <div className="setup-card-meta">
-        {!embedded && children ? (
+        {children ? (
           <span className="setup-card-toggle">{open ? "Hide" : "Open"}</span>
         ) : null}
       </div>
@@ -47,7 +56,7 @@ export function SetupCard({
 
   return (
     <section className={done ? "setup-card done" : "setup-card"}>
-      {embedded || !children ? (
+      {!children ? (
         <div className="setup-card-header static">{heading}</div>
       ) : (
         <button
@@ -60,7 +69,7 @@ export function SetupCard({
           {heading}
         </button>
       )}
-      {(embedded || open) && children ? (
+      {open && children ? (
         <div id={contentId} className="setup-card-content">
           {children}
         </div>

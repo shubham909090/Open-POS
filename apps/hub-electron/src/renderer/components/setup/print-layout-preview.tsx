@@ -1,4 +1,4 @@
-import { printFontPoints, printPaperDotsForChars, type LogoPrintSettings } from "@gaurav-pos/shared";
+import { LOGO_PRINT_DEFAULTS, printFontPoints, printPaperDotsForChars, printSizeScale, type LogoPrintSettings } from "@gaurav-pos/shared";
 import type { CSSProperties } from "react";
 
 import { parsePrintStyleLine, renderBillTicketForPrint, renderKotTicketForPrint } from "../../../domain/tickets.js";
@@ -8,12 +8,10 @@ import { ThermalLogoPreview } from "./thermal-logo-preview.js";
 
 type PreviewQr = { imageDataUrl: string; upiUri: string; sizeMm?: number } | null;
 
-/** Printable width in mm for each characters-per-line preset, used to scale images like the printer does. */
-function printableWidthMm(lineWidthChars: number) {
-  if (lineWidthChars <= 25) return 40;
-  if (lineWidthChars <= 28) return 45;
-  if (lineWidthChars <= 32) return 48;
-  return 72;
+/** Network printers use native double width for legacy large text and rasterize explicit levels. */
+export function networkTextScale(size: "small" | "normal" | "large", level?: number) {
+  if (level !== undefined) return printSizeScale(level);
+  return size === "large" ? 2 : 1;
 }
 
 export function PrintLayoutPreview({
@@ -24,6 +22,7 @@ export function PrintLayoutPreview({
   restaurantName,
   restaurantLogo,
   logoSettings,
+  networkPrinter,
 }: {
   draft: PrintLayoutSettings;
   scope: "receipt" | "unit";
@@ -32,28 +31,30 @@ export function PrintLayoutPreview({
   restaurantName: string;
   restaurantLogo: string | null;
   logoSettings?: LogoPrintSettings;
+  networkPrinter: boolean;
 }) {
   const preview = scope === "receipt" ? renderReceiptPreview(draft, paymentQr ?? null, restaurantName, restaurantLogo, logoSettings) : renderKotPreview(draft, unitName);
   const lines = preview
     .split(/\r?\n/)
     .map((line) => parsePrintStyleLine(line) ?? { text: line, size: "normal" as const, bold: false, align: "left" as const, graphicLine: false })
     .filter((line) => !("paperWidthChars" in line && line.paperWidthChars));
-  const printableMm = printableWidthMm(draft.lineWidthChars);
-  const imageWidth = (mm: number) => `${Math.min(100, (mm / printableMm) * 100)}%`;
+  const paperDots = printPaperDotsForChars(draft.lineWidthChars);
+  // Leave the same eight dots on each edge as the thermal rasterizer.
+  const imageWidth = (mm: number) => `${100 * Math.min(paperDots - 16, mm * LOGO_PRINT_DEFAULTS.dotsPerInch / 25.4) / paperDots}%`;
 
   return (
     <div className="print-paper" style={{ "--paper-chars": draft.lineWidthChars } as CSSProperties}>
       {lines.map((line, index) =>
         "logoImageDataUrl" in line && line.logoImageDataUrl ? (
           <div key={`logo-${index}`} className="print-paper-image">
-            <ThermalLogoPreview imageDataUrl={line.logoImageDataUrl} paperDots={printPaperDotsForChars(draft.lineWidthChars)} settings={logoSettings} />
+            <ThermalLogoPreview imageDataUrl={line.logoImageDataUrl} paperDots={paperDots} settings={logoSettings} />
           </div>
         ) : "qrImageDataUrl" in line && line.qrImageDataUrl ? (
           <div key={`qr-${index}`} className="print-paper-image">
             <img src={line.qrImageDataUrl} alt={`Payment QR, ${line.qrSizeMm ?? 32} mm`} className="qr" style={{ width: imageWidth(line.qrSizeMm ?? 32) }} />
           </div>
         ) : (
-          <div key={`${index}-${line.text}`} style={previewLineStyle(line)}>
+          <div key={`${index}-${line.text}`} style={previewLineStyle(line, networkPrinter)}>
             {line.graphicLine ? " " : line.text || " "}
           </div>
         ),
@@ -68,7 +69,7 @@ function renderReceiptPreview(draft: PrintLayoutSettings, paymentQr: PreviewQr, 
     paymentQr,
     restaurantLogo: restaurantLogo ? { imageDataUrl: restaurantLogo, widthMm: logoSettings?.logoWidthMm, printMode: logoSettings?.logoPrintMode, threshold: logoSettings?.logoThreshold } : null,
     tableName: "T1",
-    billId: "TEST-BILL",
+    billId: "0742",
     createdAt: "2026-05-15T15:00:00.000Z",
     restaurantName,
     customerName: "Sample guest",
@@ -87,7 +88,10 @@ function renderReceiptPreview(draft: PrintLayoutSettings, paymentQr: PreviewQr, 
       { name: "CGST", rateBps: 250, amountPaise: 1513 },
       { name: "SGST", rateBps: 250, amountPaise: 1512 },
     ],
-    payments: [{ method: "cash", amountPaise: 63525 }],
+    discountPaise: 2000,
+    tipPaise: 1500,
+    finalTotalPaise: 63025,
+    payments: [{ method: "cash", amountPaise: 30000 }, { method: "upi", amountPaise: 33025 }],
   });
 }
 
@@ -98,7 +102,7 @@ function renderKotPreview(draft: PrintLayoutSettings, unitName: string): string 
     tableName: "T1",
     productionUnitName: unitName,
     ticketLabel: "KOT",
-    captainId: "Captain",
+    captainId: "Vijay",
     createdAt: "2026-05-15T15:00:00.000Z",
     items: [{ name: "Paneer Tikka", quantityDelta: 2, note: "No onion" }],
     note: "Less spicy",
@@ -108,15 +112,15 @@ function renderKotPreview(draft: PrintLayoutSettings, unitName: string): string 
   });
 }
 
-function previewLineStyle(line: { size: "small" | "normal" | "large"; sizeLevel?: number; bold: boolean; align: "left" | "center" | "right"; graphicLine?: boolean }): CSSProperties {
+function previewLineStyle(line: { size: "small" | "normal" | "large"; sizeLevel?: number; bold: boolean; align: "left" | "center" | "right"; graphicLine?: boolean }, networkPrinter: boolean): CSSProperties {
   if (line.graphicLine) return { borderTop: "1px solid currentColor", height: 10, margin: "4px 0", opacity: 0.9 };
-  const points = line.sizeLevel === undefined ? (line.size === "large" ? 14 : line.size === "small" ? 9 : 11) : printFontPoints(line.size, line.sizeLevel);
-  // 11pt is the printer's normal size; scale relative to the paper's 1ch so wide text still fits the roll.
+  const scale = networkPrinter ? networkTextScale(line.size, line.sizeLevel) : printFontPoints(line.size, line.sizeLevel) / 11;
   return {
-    fontSize: `${points / 11}em`,
+    fontSize: `${scale}em`,
     fontWeight: line.bold ? 700 : 400,
     lineHeight: 1.35,
     textAlign: line.align,
-    whiteSpace: "pre",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
   };
 }

@@ -18,7 +18,7 @@ import {
   parsePrinterOutputMode,
   readBillPrinterProfile
 } from "./printer-settings.js";
-import { getFirstActiveProductionUnit } from "./production-unit-queries.js";
+import { getActivePrintStation } from "./production-unit-queries.js";
 import type { BillPrinterProfile, BillPrinterProfiles } from "./types.js";
 
 export type PrintSettingsActionContext = {
@@ -138,8 +138,9 @@ export function enqueueTestBillPrint(ctx: PrintSettingsActionContext, requestedB
   return { printJobId };
 }
 
-export function enqueueTestKotPrint(ctx: PrintSettingsActionContext, requestedBy: string): { printJobId: string } {
-  const unit = getFirstActiveProductionUnit(ctx.db);
+export function enqueueTestKotPrint(ctx: PrintSettingsActionContext, requestedBy: string, productionUnitId?: string): { printJobId: string } {
+  const unit = getActivePrintStation(ctx.db, productionUnitId);
+  if (productionUnitId && !unit) throw new DomainError("Kitchen station is missing or inactive.", 404);
   const template = ctx.getPrintLayout(unit?.id ? "unit" : "default", unit?.id);
   const printJobId = ctx.enqueuePrintJob({
     targetType: "KOT",
@@ -166,4 +167,53 @@ function updateBillPrinterProfile(
 
 function readPrinterOutputMode(ctx: PrintSettingsActionContext): PrinterOutputMode | undefined {
   return parsePrinterOutputMode(ctx.readSetting("printer_output_mode"));
+}
+
+export type FailedJobRetry = {
+  updatedAt: string;
+  printerSlot?: BillPrinterSlot;
+  destination: string;
+};
+
+/** A retry must use the saved route the operator reviewed, never an arbitrary client address. */
+export function prepareFailedJobRetry(ctx: PrintSettingsActionContext, id: string, input: FailedJobRetry, requestedBy: string) {
+  ctx.db.transaction(() => {
+    if (getPrinterOutputMode(ctx) !== "live") throw new DomainError("Live printing is off. The failed job was left untouched.", 409);
+    const job = ctx.db.prepare<[string], {
+      target_type: string;
+      production_unit_id: string | null;
+      printer_name: string | null;
+      printer_host: string | null;
+      printer_port: number | null;
+    }>("SELECT target_type, production_unit_id, printer_name, printer_host, printer_port FROM print_jobs WHERE id = ?").get(id);
+    if (!job) throw new DomainError("Print job not found.", 404);
+
+    let target: ReturnType<typeof resolveBillPrinter>;
+    if (job.target_type === "BILL") {
+      if (!input.printerSlot) throw new DomainError("Choose a bill printer.", 400);
+      target = resolveBillPrinter(ctx, input.printerSlot);
+    } else {
+      const unit = job.production_unit_id && getActivePrintStation(ctx.db, job.production_unit_id);
+      if (!unit || input.printerSlot) throw new DomainError("This ticket needs its original active station.", 409);
+      target = {
+        printerHost: unit.printer_name ? null : unit.printer_host,
+        printerPort: unit.printer_name ? null : unit.printer_port,
+        printerName: unit.printer_name || null
+      };
+    }
+    const { printerHost, printerPort, printerName } = target;
+    const destination = printerName || (printerHost && printerPort ? `${printerHost}:${printerPort}` : null);
+    if (!destination || input.destination !== destination) throw new DomainError("The printer changed. Review the destination again.", 409);
+
+    const result = ctx.db.prepare(`UPDATE print_jobs SET
+      printer_host = ?, printer_port = ?, printer_name = ?, status = 'pending',
+      attempts = 0, last_error = NULL, updated_at = ?
+      WHERE id = ? AND status IN ('failed', 'interrupted') AND updated_at = ?`)
+      .run(printerHost, printerPort, printerName, new Date().toISOString(), id, input.updatedAt);
+    if (!result.changes) throw new DomainError("This job has changed. Refresh the print queue.", 409);
+    ctx.appendEvent("print_job.retry_requested", "print_job", id, {
+      requestedBy, printJobId: id, destination,
+      previousDestination: job.printer_name || (job.printer_host ? `${job.printer_host}:${job.printer_port}` : null)
+    });
+  })();
 }

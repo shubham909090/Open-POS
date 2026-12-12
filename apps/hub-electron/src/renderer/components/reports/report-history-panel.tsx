@@ -1,7 +1,10 @@
 import { type ReactNode, useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { HistoryEditSaveMode } from "@gaurav-pos/shared";
-import { hubApi, type BillPrinterSlot, type MenuItem } from "../../hub-api.js";
+import { printOutcome, type HistoryEditSaveMode } from "@gaurav-pos/shared";
+import { hubApi, type BillPrinterSlot, type MenuItem, type PrintProcessSummary } from "../../hub-api.js";
+import { messageOf } from "../../lib/format.js";
+import { openHubSection } from "../setup/settings-workspace.js";
+import { Notice } from "../ui/notice.js";
 import { useKeyboardListNavigation } from "../../hooks/use-keyboard-list-navigation.js";
 import { BillPrinterChooser } from "../orders/bill-printer-chooser.js";
 import { PAYMENT_METHODS, ReportHistoryEditModal, type HistoryEditItem, type HistoryPaymentMethod } from "./report-history-edit-modal.js";
@@ -34,9 +37,20 @@ function ReportHistoryPanel({
   const [historyPrintBillId, setHistoryPrintBillId] = useState<string | null>(null);
   const [historyEditPrintBill, setHistoryEditPrintBill] = useState<HistoryBill | null>(null);
   const bootstrap = useQuery({ queryKey: ["bootstrap"], queryFn: hubApi.bootstrap });
+  const [printNotice, setPrintNotice] = useState<{ failed: boolean; text: string } | null>(null);
+  const reportPrint = (billId: string, processed: PrintProcessSummary | undefined, edited: boolean) => {
+    const bill = bills.find((candidate) => candidate.billId === billId);
+    const label = `Bill #${bill?.billNumber ?? billId}${edited ? " saved." : "."}`;
+    const { text, needsReview } = printOutcome(label, processed, bootstrap.data?.setup?.printerOutputMode);
+    setPrintNotice({ failed: needsReview, text });
+    void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
+  };
   const historyReprint = useMutation({
     mutationFn: (input: { billId: string; printerSlot: BillPrinterSlot }) =>
-      hubApi.historyReprintBill(input.billId, `history-reprint-${input.billId}-${Date.now()}`, input.printerSlot)
+      hubApi.historyReprintBill(input.billId, `history-reprint-${input.billId}-${Date.now()}`, input.printerSlot),
+    onMutate: () => setPrintNotice(null),
+    onSuccess: (result, input) => reportPrint(input.billId, result.processed, false),
+    onError: (error) => setPrintNotice({ failed: true, text: `Reprint could not be confirmed. ${messageOf(error)}` }),
   });
   const historyEdit = useMutation({
     mutationFn: (input: { bill: HistoryBill; saveMode: HistoryEditSaveMode; printerSlot?: BillPrinterSlot }) =>
@@ -77,7 +91,9 @@ function ReportHistoryPanel({
         `history-edit-${input.bill.billId}-${Date.now()}`,
         input.printerSlot
       ),
-    onSuccess: async () => {
+    onSuccess: async (result, input) => {
+      if (input.saveMode === "save_print") reportPrint(input.bill.billId, result.processed, true);
+      else setPrintNotice(null);
       setEditingBill(null);
       setEditItems([]);
       setSearch("");
@@ -121,7 +137,7 @@ function ReportHistoryPanel({
     for (const payment of bill.payments ?? []) {
       if (PAYMENT_METHODS.includes(payment.method as HistoryPaymentMethod)) {
         const method = payment.method as HistoryPaymentMethod;
-        nextPayments[method] = String((Number(nextPayments[method] || 0) * 100 + payment.amountPaise) / 100);
+        nextPayments[method] = String((Math.round(Number(nextPayments[method] || 0) * 100) + payment.amountPaise) / 100);
       }
     }
     setEditPayments(nextPayments);
@@ -208,6 +224,15 @@ function ReportHistoryPanel({
         hasBillSummaries={hasBillSummaries}
         billHistoryPlaceholder={billHistoryPlaceholder}
         reprintPending={historyReprint.isPending}
+        printNotice={printNotice ? (
+          <Notice className="history-print-notice" variant={printNotice.failed ? "error" : "info"}>
+            <span>{printNotice.text}</span>
+            {printNotice.failed ? (
+              <button type="button" className="secondary-button" onClick={() => openHubSection("print-queue")}>Print queue</button>
+            ) : null}
+            <button type="button" className="quiet-button" onClick={() => setPrintNotice(null)}>Dismiss</button>
+          </Notice>
+        ) : null}
         onLoadMore={() => setBillLimit((limit) => limit + DETAIL_PAGE_SIZE)}
         onPrint={setHistoryPrintBillId}
         onEdit={openHistoryEdit}

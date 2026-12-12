@@ -5,18 +5,22 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { RefreshCw, Store, X } from "lucide-react";
-import { feedbackTiming } from "@gaurav-pos/shared";
+import { ArrowRight, LockKeyhole, RefreshCw, Store, Unplug, X } from "lucide-react";
+import { feedbackTiming, managerPinSchema } from "@gaurav-pos/shared";
 import { Button } from "./components/ui/button.js";
-import { Badge } from "./components/ui/badge.js";
 import {
   HubLoading,
   HubNavigation,
+  WorkspaceStatus,
   hubNavigation,
 } from "./components/hub-navigation.js";
 import { Dialog } from "./components/ui/dialog.js";
 import { Input } from "./components/ui/input.js";
 import { Notice } from "./components/ui/notice.js";
+import { deliveryLimits } from "../config/delivery.js";
+import { DeliveryView } from "./components/delivery/delivery-view.js";
+import { updateHandoffTiming } from "../config/update-handoff.js";
+import { openHubSection } from "./components/setup/settings-workspace.js";
 import { UpdateProgressOverlay } from "./components/advanced/update-progress-overlay.js";
 import {
   clearAuthToken,
@@ -67,6 +71,7 @@ import "./styles/report-history.css";
 import "./styles/report-stock-movements.css";
 import "./styles/responsive.css";
 
+const pinRule = managerPinSchema.shape.newPin;
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 3_000, retry: 1, refetchOnWindowFocus: true },
@@ -81,17 +86,19 @@ export default function App() {
   );
 }
 
-/* ─── View title map ─── */
-
-/* ─── Hub Shell (main layout) ─── */
+function sessionRejected(error: Error | null) {
+  return error !== null && "status" in error && error.status === 401;
+}
 
 function HubShell() {
   const [pin, setPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
+  const [lockedHere, setLockedHere] = useState(false);
   const [notice, setNotice] = useState<{
     tone: "good" | "bad";
     text: string;
+    update?: boolean;
   } | null>(null);
   useEffect(() => {
     if (notice?.tone !== "good") return;
@@ -112,8 +119,38 @@ function HubShell() {
   const bootstrap = useQuery({
     queryKey: ["bootstrap"],
     queryFn: hubApi.bootstrap,
+    retry: (count, error) => !sessionRejected(error) && count < 1,
   });
-  const hubUnlocked = Boolean(bootstrap.data && !bootstrap.error);
+  // A failed refetch may leave the last restaurant data in the query cache.
+  const locked = lockedHere || sessionRejected(bootstrap.error);
+  const workspace = locked ? undefined : bootstrap.data;
+  const hubUnlocked = Boolean(workspace);
+  const deliveryAttention = useQuery({
+    queryKey: ["delivery-attention"],
+    queryFn: hubApi.deliveryAttention,
+    enabled: hubUnlocked,
+    retry: false,
+    refetchInterval: deliveryLimits.refreshMs,
+  });
+  const [checkedRestart, setCheckedRestart] = useState(false);
+  const update = useQuery({
+    queryKey: ["app-update-status"],
+    queryFn: hubApi.updateStatus,
+    enabled: hubUnlocked && (!checkedRestart || updating),
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchInterval: updating ? updateHandoffTiming.progressPollMs : false,
+  });
+  useEffect(() => {
+    if (checkedRestart || !hubUnlocked || update.isPending || updating) return;
+    setCheckedRestart(true);
+    const online = update.data?.online;
+    if (online?.status === "error") {
+      setNotice({ tone: "bad", text: `Hub ${online.currentVersion} is running. The last update needs attention.`, update: true });
+    } else if (online?.status === "idle" && online.message) {
+      setNotice({ tone: "good", text: online.message });
+    }
+  }, [checkedRestart, hubUnlocked, update.data, update.isPending, updating]);
   const managerPinConfigured =
     bootstrap.data?.setup?.managerPinConfigured ??
     sessionStatus.data?.managerPinConfigured ??
@@ -167,7 +204,7 @@ function HubShell() {
     onSuccess: async () => {
       setNotice({
         tone: "good",
-        text: "Manager PIN created. Use it to unlock setup.",
+        text: "Manager PIN created. Use it to unlock the hub.",
       });
       setNewPin("");
       await queryClient.invalidateQueries({
@@ -183,10 +220,16 @@ function HubShell() {
       setAuthToken(result.token);
       setPin("");
       await queryClient.invalidateQueries();
-      setNotice({ tone: "good", text: "Setup unlocked." });
+      setLockedHere(false);
+      setNotice({ tone: "good", text: "Hub unlocked." });
     },
-    onError: (err) => setNotice({ tone: "bad", text: messageOf(err) }),
   });
+
+  function openUnlock() {
+    unlock.reset();
+    setPin("");
+    setUnlockModalOpen(true);
+  }
 
   async function lockHub() {
     try {
@@ -194,9 +237,10 @@ function HubShell() {
     } catch {
       /* noop */
     }
+    setLockedHere(true);
     clearAuthToken();
     await queryClient.invalidateQueries();
-    setNotice({ tone: "good", text: "Setup locked on this device." });
+    setNotice(null);
   }
 
   /* ─── First run: create PIN ─── */
@@ -205,9 +249,9 @@ function HubShell() {
       <main className="pin-setup">
         <section className="pin-setup-content" aria-labelledby="pin-setup-title">
           <header className="pin-setup-heading">
-            <Store size={40} aria-hidden="true" />
+            <span className="session-symbol"><Store size={25} aria-hidden /></span>
             <h1 id="pin-setup-title">Create manager PIN</h1>
-            <p>Approves reprints, cancellations and setup changes on this hub.</p>
+            <p>Use this PIN to unlock the hub and approve reprints, cancellations and settings changes.</p>
           </header>
           {notice ? (
             <Notice variant={notice.tone === "good" ? "success" : "error"}>
@@ -226,7 +270,7 @@ function HubShell() {
             className="pin-setup-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (newPin.length >= 4 && !createPin.isPending) createPin.mutate();
+              if (pinRule.safeParse(newPin).success && !createPin.isPending) createPin.mutate();
             }}
           >
             <input
@@ -239,28 +283,29 @@ function HubShell() {
               aria-hidden="true"
             />
             <Input
-              aria-label="Manager PIN"
+              label="Manager PIN"
               className="pin-setup-input"
               value={newPin}
               onChange={(e) => setNewPin(e.target.value)}
               type="password"
               autoComplete="new-password"
               autoFocus
-              placeholder="4+ characters"
-              minLength={4}
+              minLength={pinRule.minLength ?? undefined}
+              maxLength={pinRule.maxLength ?? undefined}
               required
               aria-describedby="pin-setup-hint"
             />
-            <small id="pin-setup-hint" className={newPin && newPin.length < 4 ? "pin-setup-hint warn" : "pin-setup-hint"}>
-              {newPin && newPin.length < 4 ? `${4 - newPin.length} more to go` : "At least 4 characters"}
+            <small id="pin-setup-hint" aria-live="polite" className={newPin && !pinRule.safeParse(newPin).success ? "pin-setup-hint warn" : "pin-setup-hint"}>
+              {newPin && !pinRule.safeParse(newPin).success ? `Enter ${pinRule.minLength} to ${pinRule.maxLength} characters.` : `Use at least ${pinRule.minLength} characters.`}
             </small>
             <Button
               type="submit"
               variant="accent"
               size="touch"
-              disabled={newPin.length < 4 || createPin.isPending}
+              disabled={!pinRule.safeParse(newPin).success || createPin.isPending}
             >
               {createPin.isPending ? "Creating…" : "Create PIN"}
+              <ArrowRight size={17} aria-hidden />
             </Button>
           </form>
         </section>
@@ -278,8 +323,9 @@ function HubShell() {
         view={view}
         onChange={setView}
         unlocked={hubUnlocked}
+        deliveryCount={hubUnlocked ? deliveryAttention.data?.count : 0}
         managerPinConfigured={managerPinConfigured}
-        onUnlock={() => setUnlockModalOpen(true)}
+        onUnlock={openUnlock}
         onLock={() => void lockHub()}
       />
 
@@ -292,25 +338,7 @@ function HubShell() {
             </h1>
           </div>
           <div className="workspace-toolbar">
-            <span className="workspace-day">
-              {bootstrap.data?.currentBusinessDay.business_date}
-            </span>
-            <Badge
-              variant={
-                bootstrap.data?.setup?.printerOutputMode === "live"
-                  ? "accent"
-                  : "warning"
-              }
-            >
-              {bootstrap.data?.setup?.printerOutputMode === "live"
-                ? "Live printing"
-                : "Test printing"}
-            </Badge>
-            {Boolean(bootstrap.data?.syncStatus?.counts?.pending) && (
-              <Badge>
-                {bootstrap.data?.syncStatus?.counts?.pending} pending sync
-              </Badge>
-            )}
+            {workspace && <WorkspaceStatus bootstrap={workspace} />}
             <Button
               type="button"
               variant="ghost"
@@ -321,6 +349,7 @@ function HubShell() {
               }}
               disabled={bootstrap.isFetching}
               aria-label="Refresh"
+              title="Refresh workspace"
             >
               <RefreshCw
                 size={16}
@@ -333,6 +362,14 @@ function HubShell() {
         {notice && !(view === "orders" && selectedTableId) ? (
           <Notice variant={notice.tone === "good" ? "success" : "error"}>
             <span className="flex-1">{notice.text}</span>
+            {notice.update ? (
+              <Button variant="secondary" onClick={() => {
+                setNotice(null);
+                openHubSection("updates");
+              }}>
+                Review update
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -343,44 +380,69 @@ function HubShell() {
             </Button>
           </Notice>
         ) : null}
-        {bootstrap.error ? (
+        {workspace && bootstrap.error ? (
           <Notice variant="error">{messageOf(bootstrap.error)}</Notice>
         ) : null}
-        {bootstrap.isLoading ? <HubLoading /> : null}
+        {!workspace && (locked || bootstrap.error) ? (
+          <section className="workspace-message" aria-labelledby="workspace-message-title">
+            <span className="session-symbol">
+              {locked ? <LockKeyhole size={24} aria-hidden /> : <Unplug size={24} aria-hidden />}
+            </span>
+            <h2 id="workspace-message-title">{locked ? "Hub locked" : "Couldn’t load the hub"}</h2>
+            {locked ? (
+              <>
+                <p>Enter the manager PIN to continue on this device.</p>
+                <Button variant="accent" size="touch" onClick={openUnlock}>Enter PIN</Button>
+              </>
+            ) : (
+              <>
+                <p role="alert">{messageOf(bootstrap.error)}</p>
+                <Button
+                  variant="secondary"
+                  disabled={bootstrap.isFetching}
+                  onClick={() => void bootstrap.refetch()}
+                >
+                  <RefreshCw size={15} aria-hidden /> {bootstrap.isFetching ? "Retrying…" : "Try again"}
+                </Button>
+              </>
+            )}
+          </section>
+        ) : bootstrap.isLoading ? <HubLoading /> : null}
 
-        {bootstrap.data ? (
+        {workspace ? (
           <>
             {view === "setup" ? (
               <SetupView
-                bootstrap={bootstrap.data}
+                bootstrap={workspace}
                 setNotice={setNotice}
                 requestManagerApproval={managerApproval.request}
               />
             ) : null}
             {view === "orders" ? (
               <OrdersView
-                bootstrap={bootstrap.data}
+                bootstrap={workspace}
                 setNotice={setNotice}
-                operationNotice={notice?.tone === "bad" ? notice : null}
+                operationNotice={notice}
                 requestManagerApproval={managerApproval.request}
               />
             ) : null}
+            {view === "deliveries" ? <DeliveryView /> : null}
             {view === "alcohol" ? (
               <AlcoholView
-                bootstrap={bootstrap.data}
+                bootstrap={workspace}
                 setNotice={setNotice}
                 requestManagerApproval={managerApproval.request}
               />
             ) : null}
             {view === "kitchen" ? (
-              <KitchenView bootstrap={bootstrap.data} setNotice={setNotice} />
+              <KitchenView bootstrap={workspace} setNotice={setNotice} />
             ) : null}
             {view === "reports" ? (
               <ReportsView requestManagerApproval={managerApproval.request} />
             ) : null}
             {view === "advanced" ? (
               <AdvancedView
-                bootstrap={bootstrap.data}
+                bootstrap={workspace}
                 setNotice={setNotice}
                 requestManagerApproval={managerApproval.request}
                 onLocked={lockHub}
@@ -396,7 +458,11 @@ function HubShell() {
         pin={pin}
         setPin={setPin}
         pending={unlock.isPending}
-        onClose={() => setUnlockModalOpen(false)}
+        error={unlock.error ? messageOf(unlock.error) : undefined}
+        onClose={() => {
+          setPin("");
+          setUnlockModalOpen(false);
+        }}
         onSubmit={() =>
           unlock.mutate(undefined, {
             onSuccess: () => setUnlockModalOpen(false),
@@ -407,7 +473,7 @@ function HubShell() {
         state={managerApproval.state}
         setState={managerApproval.setState}
       />
-      <UpdateProgressOverlay open={updating} />
+      <UpdateProgressOverlay open={updating} online={update.data?.online} />
     </main>
   );
 }
@@ -419,6 +485,7 @@ function UnlockSetupModal({
   pin,
   setPin,
   pending,
+  error,
   onClose,
   onSubmit,
 }: {
@@ -426,6 +493,7 @@ function UnlockSetupModal({
   pin: string;
   setPin: (pin: string) => void;
   pending: boolean;
+  error?: string;
   onClose: () => void;
   onSubmit: () => void;
 }) {
@@ -437,12 +505,15 @@ function UnlockSetupModal({
         if (!o) onClose();
       }}
       title="Unlock setup"
+      description="Enter your manager PIN to access this Hub."
+      busy={pending}
+      className="approval-dialog"
     >
       <form
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit();
+          if (pinRule.safeParse(pin).success && !pending) onSubmit();
         }}
       >
         <input
@@ -460,17 +531,20 @@ function UnlockSetupModal({
           onChange={(e) => setPin(e.target.value)}
           type="password"
           autoComplete="current-password"
+          error={error}
+          maxLength={pinRule.maxLength ?? undefined}
+          disabled={pending}
           autoFocus
           data-autofocus
         />
         <div className="flex items-center justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
           <Button
             type="submit"
             variant="accent"
-            disabled={pin.length < 4 || pending}
+            disabled={!pinRule.safeParse(pin).success || pending}
           >
             {pending ? "Unlocking..." : "Unlock setup"}
           </Button>

@@ -9,7 +9,7 @@ import { AuthService } from "./domain/auth-service.js";
 import { EventBus } from "./domain/event-bus.js";
 import { OrderService } from "./domain/order-service.js";
 import { BUILD_LICENSE_PUBLIC_KEY_PEM, BUILD_LICENSE_REQUIRED } from "./license-build-config.js";
-import { DryRunPrinterAdapter, RoutedPrinterAdapter } from "./printing/escpos.js";
+import { RoutedPrinterAdapter } from "./printing/escpos.js";
 import { PrintJobService } from "./printing/print-job-service.js";
 import { ConvexSyncBridge } from "./sync/convex-sync.js";
 import { AppUpdateService } from "./update/app-update-service.js";
@@ -69,7 +69,7 @@ export async function startHub(options: { requestRestart?: () => void; requestEx
     }
   });
 
-  const printJobService = new PrintJobService(database.orm, new RoutedPrinterAdapter(), new DryRunPrinterAdapter());
+  const printJobService = new PrintJobService(database.orm, new RoutedPrinterAdapter());
   const eventBus = new EventBus<unknown>();
   const authService = new AuthService(database.orm);
   authService.seedAdminDevice(config.adminToken);
@@ -99,11 +99,13 @@ export async function startHub(options: { requestRestart?: () => void; requestEx
     syncBridge,
     licenseRequired: BUILD_LICENSE_REQUIRED,
     eventBus,
+    delivery: config.delivery,
     publicUrl: config.publicUrl,
     requestRestart: options.requestRestart
   });
 
   await app.listen({ host: config.host, port: config.port });
+  printJobService.recoverInterrupted();
   const runSyncTick = createSyncTick(syncBridge, app.log);
   const syncInterval = setInterval(() => {
     void runSyncTick();
@@ -132,6 +134,7 @@ export async function startHub(options: { requestRestart?: () => void; requestEx
   return {
     app,
     database,
+    confirmWindowReady: () => appUpdateService.confirmWindowReady(),
     getRestaurantBranding: () => orderService.getRestaurantBranding(),
     subscribeRestaurantBranding: (listener: () => void) => eventBus.subscribe((event) => {
       if (typeof event === "object" && event !== null && "type" in event && event.type === "restaurant_branding.updated") listener();

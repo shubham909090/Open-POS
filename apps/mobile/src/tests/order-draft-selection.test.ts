@@ -80,3 +80,76 @@ it("accepts six rapid adds before a render without losing quantities, variants, 
   expect(result.current.items.reduce((sum, item) => sum + item.quantity * (item.menuItemId === "tea" ? 4000 : item.menuItemVariantId === "large" ? 14000 : 9000), 0)).toBe(63000);
   expect(saveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ tableId: "A", items: result.current.items }));
 });
+
+it("returns to the floor after a failed local read without overwriting the saved draft", async () => {
+  vi.mocked(loadDraft).mockRejectedValueOnce(new Error("storage unavailable"));
+  const client = {} as HubClient;
+  const setMode = vi.fn();
+  const { result } = renderHook(() => useOrderDraft({ client, connection: "offline", setCurrentOrder: vi.fn(), setMessage: vi.fn(), setMode }));
+  await act(async () => { await result.current.selectTable("A"); });
+  expect(result.current.selectedTableId).toBeNull();
+  expect(result.current.draftLoading).toBe(false);
+  expect(setMode).toHaveBeenLastCalledWith("tables");
+  await act(async () => { await result.current.persistDraft(); });
+  expect(saveDraft).not.toHaveBeenCalled();
+});
+
+it("keeps an in-flight order intact and restores the destination's own draft on transfer", async () => {
+  vi.mocked(loadDraft).mockImplementation(async (id) => draft(id));
+  const client = { tableOrder: vi.fn(async (id: string) => order(id)) } as unknown as HubClient;
+  const setMode = vi.fn();
+  const { result, rerender } = renderHook(({ sending }) => useOrderDraft({
+    client, sending, connection: "online", setCurrentOrder: vi.fn(), setMessage: vi.fn(), setMode,
+  }), { initialProps: { sending: false } });
+  await act(async () => { await result.current.selectTable("A"); });
+  const beforeSend = result.current;
+  rerender({ sending: true });
+  await act(async () => {
+    beforeSend.changeQty(0, 1);
+    beforeSend.addItem("new");
+    beforeSend.setPax("8");
+    await beforeSend.selectTable("C");
+  });
+  expect(result.current.items).toEqual(draft("A").items);
+  expect(result.current.pax).toBe("3");
+  expect(saveDraft).not.toHaveBeenCalled();
+  await act(async () => { await result.current.setSelectedTableId("B"); });
+  expect(result.current.selectedTableId).toBe("B");
+  expect(setMode).toHaveBeenLastCalledWith("ticket");
+  expect(result.current.items).toEqual(draft("B").items);
+  expect(client.tableOrder).toHaveBeenLastCalledWith("B");
+});
+
+it("restores an interrupted KOT's key until the draft changes and refuses a stale confirmed snapshot", async () => {
+  const submission = { printMode: "kot" as const, key: "prior-phone-session" };
+  vi.mocked(loadDraft).mockResolvedValue({ ...draft("A"), submission });
+  const client = {} as HubClient;
+  const { result } = renderHook(() => useOrderDraft({ client, connection: "offline", setCurrentOrder: vi.fn(), setMessage: vi.fn(), setMode: vi.fn() }));
+  await act(async () => { await result.current.selectTable("A"); });
+  const original = result.current.items;
+  const retry = { printMode: "kot" as const, key: "new-phone-session" };
+  await act(async () => {
+    expect((await result.current.persistDraft(original, "3", retry))?.submission).toEqual(submission);
+    result.current.changeItemNote(0, "No sugar");
+    expect(await result.current.persistDraft(original, "3", retry)).toBeNull();
+  });
+  expect(vi.mocked(saveDraft).mock.calls.at(-1)?.[0].submission).toBeUndefined();
+  await act(async () => {
+    expect((await result.current.persistDraft(result.current.items, "3", retry))?.submission).toEqual(retry);
+  });
+});
+
+it("reports failed writes and does not let an older failure mask a successful retry", async () => {
+  vi.mocked(loadDraft).mockResolvedValue(draft("A"));
+  const client = {} as HubClient;
+  const setMessage = vi.fn();
+  const { result } = renderHook(() => useOrderDraft({ client, connection: "offline", setCurrentOrder: vi.fn(), setMessage, setMode: vi.fn() }));
+  await act(async () => { await result.current.selectTable("A"); });
+  vi.mocked(saveDraft).mockRejectedValueOnce(new Error("disk full"));
+  await act(async () => { expect(await result.current.persistDraft()).toBeNull(); });
+  expect(setMessage).toHaveBeenLastCalledWith(expect.stringContaining("Could not save"));
+  setMessage.mockClear();
+  vi.mocked(saveDraft).mockRejectedValueOnce(new Error("disk full"));
+  await act(async () => { await Promise.all([result.current.persistDraft(), result.current.persistDraft()]); });
+  expect(setMessage).not.toHaveBeenCalled();
+});

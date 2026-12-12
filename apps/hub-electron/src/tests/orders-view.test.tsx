@@ -51,6 +51,22 @@ describe("hub orders view layout", () => {
     expect((screen.getByPlaceholderText("Search dish") as HTMLInputElement).value).toBe("");
   });
 
+  it("keeps dishes beyond the first grid page reachable", async () => {
+    const { OrdersView, useHubStore } = await importOrdersView();
+    useHubStore.setState({ selectedTableId: "table-t1", orderPanel: "new", menuSearch: "", drafts: {} });
+    const data = bootstrap();
+    data.menuItems = Array.from({ length: 81 }, (_, i) => ({
+      ...data.menuItems[0]!, id: `dish-${i}`, name: `Drink ${i + 1}`
+    }));
+    render(<OrdersView bootstrap={data} setNotice={vi.fn()} requestManagerApproval={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Alcohol" }));
+    expect(screen.queryByText("Drink 81")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show more dishes" }));
+    expect(screen.getByText("Drink 81")).toBeTruthy();
+    expect(screen.queryByText("Show more dishes")).toBeNull();
+  });
+
   it("shows a live table timer in hours and minutes", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-18T11:05:00.000Z"));
@@ -112,6 +128,11 @@ describe("hub orders view layout", () => {
     expect(screen.getByText("Draft 2 items")).not.toBeNull();
     expect(screen.getByText("₹80")).not.toBeNull();
     expect(baseElement.querySelector(".table-tile.draft-warning")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Free 0" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Running 1" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unsent 1" }));
+    expect(screen.getByText("Draft 2 items")).toBeTruthy();
+    expect(screen.queryByText("No unsent items")).toBeNull();
   });
 
   it("keeps running table color higher priority than local unsent draft warning", async () => {
@@ -148,6 +169,26 @@ describe("hub floor filters", () => {
     vi.resetModules();
   });
 
+  it("opens an exact table from search but never guesses across duplicate names", async () => {
+    const { OrdersView, useHubStore } = await importOrdersView();
+    useHubStore.setState({ selectedTableId: null, orderPanel: "new", menuSearch: "", drafts: {} });
+    const data = bootstrap();
+    data.floors.push({ id: "floor-2", name: "Patio", active: true });
+    data.tables.push(
+      { ...data.tables[0]!, id: "patio-t1", floor_name: "Patio", floor_id: "floor-2" },
+      { ...data.tables[0]!, id: "table-t10", name: "T10" }
+    );
+    render(<OrdersView bootstrap={data} setNotice={vi.fn()} requestManagerApproval={vi.fn()} />);
+    const input = screen.getByRole("textbox", { name: "Find table or floor" });
+    fireEvent.change(input, { target: { value: "T1" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useHubStore.getState().selectedTableId).toBeNull();
+    fireEvent.change(input, { target: { value: "patio t1" } });
+    expect(screen.getAllByRole("button", { name: /^Open table/ })).toHaveLength(1);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useHubStore.getState().selectedTableId).toBe("patio-t1");
+  });
+
   it("narrows the floor to running, billed or free tables and shows the open value", async () => {
     const { OrdersView, useHubStore } = await importOrdersView();
     useHubStore.setState({ selectedTableId: null, orderPanel: "new", menuSearch: "", drafts: {} });
@@ -162,7 +203,7 @@ describe("hub floor filters", () => {
     expect(screen.getByLabelText("Open on tables ₹920.00")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Billed 1" }));
     expect(screen.queryByRole("button", { name: /Open table T1/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /Open table T2, Bill printed/ })).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Open table T2, Billed/ })).not.toBeNull();
     expect(screen.queryByRole("button", { name: /Open table T3/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Free 1" }));
     expect(screen.getByRole("button", { name: "Open table T3, Free" })).not.toBeNull();

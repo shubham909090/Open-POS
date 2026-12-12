@@ -44,3 +44,23 @@ it("uses the derived app icon while keeping the full receipt artwork separate", 
   render(<BrandMark branding={{ ...branding, logoImageDataUrl: "data:image/png;base64,SOURCE", iconImageDataUrl: "data:image/png;base64,ICON" }} />);
   expect(screen.getByRole("img").getAttribute("src")).toBe("data:image/png;base64,ICON");
 });
+
+it("recovers from a broken app icon using the original artwork, then initials", () => {
+  const saved = { ...branding, iconImageDataUrl: "data:image/png;base64,ICON", logoImageDataUrl: "data:image/png;base64,LOGO" };
+  const view = render(<BrandMark branding={saved} />);
+  fireEvent.error(screen.getByRole("img"));
+  expect(screen.getByRole("img").getAttribute("src")).toBe(saved.logoImageDataUrl);
+  fireEvent.error(screen.getByRole("img"));
+  expect(screen.getByText("ST")).toBeTruthy();
+  view.rerender(<BrandMark branding={{ ...saved, iconImageDataUrl: "data:image/png;base64,NEW" }} />);
+  expect(screen.getByRole("img").getAttribute("src")).toBe("data:image/png;base64,NEW");
+});
+
+it("never restores saved artwork over removed or unreadable preview artwork", () => {
+  const saved = { ...branding, iconImageDataUrl: "data:image/png;base64,ICON", logoImageDataUrl: "data:image/png;base64,LOGO" };
+  const view = render(<BrandMark branding={saved} previewUri={null} />);
+  expect(screen.getByText("ST")).toBeTruthy();
+  view.rerender(<BrandMark branding={saved} previewUri="data:image/png;base64,BAD" previewName="Garden Cafe" />);
+  fireEvent.error(screen.getByRole("img"));
+  expect(screen.getByText("GC")).toBeTruthy();
+});

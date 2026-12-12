@@ -82,7 +82,7 @@ function scoreLanAddressCandidate(interfaceName: string, address: string): numbe
   return score;
 }
 
-function isPrivateIpv4Address(address: string): boolean {
+export function isPrivateIpv4Address(address: string): boolean {
   const parts = address.split(".").map((part) => Number(part));
   const [a, b] = parts;
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;

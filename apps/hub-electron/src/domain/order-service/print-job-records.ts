@@ -39,7 +39,9 @@ export function enqueuePrintJob(orm: HubOrm, input: PrintJobInput): string {
 export function retryPrintJob(db: SqliteDatabase, printJobId: string): void {
   const now = new Date().toISOString();
   const result = db
-    .prepare("UPDATE print_jobs SET status = 'pending', attempts = 0, last_error = NULL, updated_at = ? WHERE id = ?")
+    .prepare("UPDATE print_jobs SET status = 'pending', attempts = 0, last_error = NULL, updated_at = ? WHERE id = ? AND status = 'failed'")
     .run(now, printJobId);
-  if (result.changes === 0) throw new DomainError("Print job not found", 404);
+  if (result.changes) return;
+  if (!db.prepare("SELECT 1 FROM print_jobs WHERE id = ?").get(printJobId)) throw new DomainError("Print job not found", 404);
+  throw new DomainError("Only failed jobs can be retried here. Review interrupted jobs in the Hub.", 409);
 }

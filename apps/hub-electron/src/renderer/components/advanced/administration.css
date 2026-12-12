@@ -1,0 +1,54 @@
+/* Keep queue-wide actions separate from filters on the recent job list. */
+.queue-actions, .queue-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.queue-actions .record-status { margin-right: auto; font-size: 12px; white-space: normal; }
+.queue-scope { color: var(--muted); font-size: 12px; line-height: 1.5; margin: -6px 0 0; }
+.queue-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; background: var(--wash); padding: 5px; border-radius: var(--surface-radius); }
+.queue-filters button { display: flex; justify-content: space-between; min-width: 0; padding: 10px 12px; background: transparent; color: var(--ink-2); font-size: 12px; }
+.queue-filters button b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.queue-filters button.has-failures { color: var(--danger); }
+.queue-filters button:hover:not(:disabled) { background: var(--panel); }
+.queue-filters button[aria-pressed="true"] { color: var(--teal); background: var(--panel); border-color: var(--teal-line); box-shadow: var(--shadow); }
+.queue-filters button.has-failures[aria-pressed="true"] { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-line); }
+.queue-tools { justify-content: space-between; color: var(--muted); font-size: 12px; }
+.queue-tools label { position: relative; flex: 1 1 220px; max-width: 380px; }
+.queue-tools svg { position: absolute; top: 50%; left: 10px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.queue-tools input { width: 100%; padding-left: 32px; }
+.queue-list { border-top: 1px solid var(--line); }
+.queue-job { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 74px 88px; gap: 6px 12px; align-items: center; padding: 11px 8px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.queue-job.failed { background: color-mix(in srgb, var(--danger-soft) 60%, transparent); }
+.queue-job.failed .queue-job-icon, .queue-description p { color: var(--danger); }
+.queue-description { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.queue-description strong { color: var(--ink); font-size: 13px; font-weight: 650; }
+.queue-description strong small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.queue-job .record-status { text-transform: capitalize; font-size: 12px; }
+.queue-job time, .queue-job > span { white-space: nowrap; }
+.queue-description p { margin: 0; }
+@container (max-width: 610px) {
+  .queue-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .queue-job { grid-template-columns: minmax(0, 1fr) auto; }
+  .queue-job .queue-job-icon { display: none; }
+  .queue-job .record-status { grid-column: 2; grid-row: 1; justify-self: end; }
+  .queue-job > span:not(.record-status) { justify-self: end; }
+  .queue-actions .record-status { flex-basis: 100%; }
+}
+
+.pin-cards .pin-card-header { gap: 8px; }
+.pin-cards .pin-card-header h3, .danger-zone .reset-warning strong { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.pin-card-header h3 svg { color: var(--teal); }
+.pin-cards .manager-pin-form { padding: 18px; background: var(--wash); }
+.pin-cards .manager-pin-form input:not(.sr-only) { width: 100%; max-width: 100%; }
+.pin-cards input[type=password]:not(:placeholder-shown) { letter-spacing: .18em; }
+.sync-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; background: var(--wash); border-radius: var(--surface-radius); padding: 14px; }
+.sync-summary dt { color: var(--muted); font-size: 12px; }
+.sync-summary dd { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sync-summary .sync-error { color: var(--danger); }
+.sync-failures .record-row { overflow-wrap: anywhere; }
+.sync-failures .record-row button { white-space: nowrap; }
+@container (max-width: 540px) {
+  .sync-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.queue-job-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.retry-review { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.retry-review .retry-warning { background: var(--warning-soft); color: var(--warning); border-radius: 8px; padding: 12px; font-size: 13px; }
+.retry-review [role=alert] { color: var(--danger); }

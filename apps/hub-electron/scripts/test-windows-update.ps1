@@ -126,6 +126,8 @@ function Test-PackagedHubUpdate {
     Start-Sleep -Milliseconds 250
   } while ((Get-Date) -lt $deadline)
   if (!$newLog.Contains("Update installer completed successfully.")) { throw "Packaged update installer did not complete; see $logPath" }
+  if (!(Test-Path (Join-Path $attempt "accepted"))) { throw "Hub quit without an acknowledged handoff" }
+  if ((Get-Content (Join-Path $attempt "started-version") -Raw).Trim() -ne $version) { throw "The new Hub window did not confirm its running version" }
   $newLog | Set-Content (Join-Path $root "packaged-update-handoff.log")
   Wait-ForHub
   $reopened = Get-Process -Name "Gaurav POS Hub" | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1

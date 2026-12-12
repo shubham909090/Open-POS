@@ -86,3 +86,17 @@ it("clearly distinguishes NC, voided and zero-value bills", () => {
   expect(screen.queryByText(/₹.* due/)).toBeNull();
   expect(screen.queryByText("Cash")).toBeNull();
 });
+
+it("looks up a receipt by table, customer, or exact bill number before reprinting", () => {
+  const { onPrint } = show([paidBill, { ...paidBill, billId: "other", customerName: "Ravi", billNumber: 12, tableName: "Patio" }]);
+  const input = screen.getByRole("searchbox", { name: "Search order history" });
+  for (const term of ["rAvI", "patio", "#12"]) {
+    fireEvent.change(input, { target: { value: term } });
+    expect(screen.queryByText("T1")).toBeNull();
+    expect(screen.getByText("Patio")).toBeTruthy();
+  }
+  fireEvent.change(input, { target: { value: "#1" } });
+  expect(screen.queryByText("Patio")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Print" }));
+  expect(onPrint).toHaveBeenCalledWith("paid");
+});

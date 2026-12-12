@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChefHat, Pencil, Printer } from "lucide-react";
-import { useContext, useState } from "react";
+import { ChefHat, ListOrdered, Pencil, Printer, ReceiptText } from "lucide-react";
+import { useContext, useEffect, useRef, useState } from "react";
 
-import { hubApi, type BillPrinterProfile, type BillPrinterSlot, type Bootstrap } from "../../hub-api.js";
+import { hubApi, type BillPrinterProfile, type BillPrinterSlot, type Bootstrap, type NetworkPrinter } from "../../hub-api.js";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
 import { messageOf, type NoticeSetter } from "../../lib/format.js";
+import { printQueueCounts } from "../../lib/print-queue.js";
 import {
   BillPrinterEditor,
   billPrinterConnectionPayload,
@@ -12,6 +13,9 @@ import {
   defaultBillPrinterLabel,
   type BillPrinterDraft,
 } from "./bill-printer-editor.js";
+import { ConnectionStatus, PrinterFinder, rememberAssignment, usePrinterDiscovery } from "./printer-connections.js";
+import { UnitEditForm } from "./unit-edit-form.js";
+import { openHubSection } from "./settings-workspace.js";
 import { PrintLayoutEditor } from "./print-layout-editor.js";
 import { SettingsPageActiveContext, SetupCard } from "./setup-card.js";
 
@@ -30,11 +34,24 @@ export function PrinterSetupCard({
 }) {
   const queryClient = useQueryClient();
   const active = useContext(SettingsPageActiveContext);
-  const [editingSlot, setEditingSlot] = useState<BillPrinterSlot | null>(null);
-  const [systemPrintersLoading, setSystemPrintersLoading] = useState(false);
+  const overview = useRef<HTMLElement>(null);
+  const [editor, setEditor] = useState<{
+    target: BillPrinterSlot | { station: string };
+    suggestion?: NetworkPrinter;
+  } | null>(null);
+  useEffect(() => {
+    if (!editor?.suggestion) return;
+    const field = overview.current?.querySelector<HTMLInputElement>(".editing .lan-address input");
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView?.({ block: "center" });
+  }, [editor]);
+  const discovery = usePrinterDiscovery();
+  const { pc: systemPrinters, lan } = discovery;
+  const network = lan.isError ? undefined : lan.data;
+  const units = bootstrap.productionUnits.filter((unit) => unit.active);
+  const { failed } = printQueueCounts(bootstrap);
   const printerOutputMode = bootstrap.setup?.printerOutputMode ?? "test";
   const billPrinters = useQuery({ queryKey: ["bill-printers"], queryFn: hubApi.billPrinters, enabled: active });
-  const systemPrinters = useQuery({ queryKey: ["system-printers"], queryFn: () => hubApi.systemPrinters(), enabled: false });
   const printLayouts = useQuery({ queryKey: ["print-layouts"], queryFn: hubApi.printLayouts, enabled: active });
   const paymentQr = useQuery({
     queryKey: ["payment-qr"],
@@ -52,20 +69,6 @@ export function PrinterSetupCard({
   }${printers?.alternate.configured ? ` + ${printers.alternate.label}` : ""}`;
 
   const invalidate = () => onChanged();
-  const refreshSystemPrinters = async () => {
-    if (systemPrintersLoading) return;
-    setSystemPrintersLoading(true);
-    try {
-      const list = await hubApi.systemPrinters({ refresh: true });
-      queryClient.setQueryData(["system-printers"], list);
-      setNotice({ tone: "good", text: `${list.length} PC printers found.` });
-    } catch (error) {
-      setNotice({ tone: "bad", text: messageOf(error) });
-    } finally {
-      setSystemPrintersLoading(false);
-    }
-  };
-
   const updatePrinterMode = useMutation({
     mutationFn: (mode: "test" | "live") => hubApi.updatePrinterMode(mode),
     onSuccess: async (result) => {
@@ -82,7 +85,7 @@ export function PrinterSetupCard({
     if (mode === "live") {
       const approval = await requestManagerApproval({
         title: "Turn on live printing",
-        message: "Live mode sends real bills and kitchen tickets to connected printers. Run test prints first.",
+        message: "Live mode sends paper bills and kitchen tickets. Check the saved connections before you continue.",
         defaultReason: "Enable live printer output",
         requireReason: false,
         confirmLabel: "Turn on live mode",
@@ -110,9 +113,11 @@ export function PrinterSetupCard({
           : billPrinterConnectionPayload(billPrinterDraft(printers[target], target), target);
       return hubApi.updateBillPrinters({ default: payloadFor("default"), alternate: payloadFor("alternate") });
     },
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, { slot }) => {
+      const profile = saved[slot];
+      rememberAssignment(slot, profile.printerMode === "network" ? targetText(profile) : "", editor?.suggestion);
       queryClient.setQueryData(["bill-printers"], saved);
-      setEditingSlot(null);
+      setEditor(null);
       await invalidate();
       setNotice({ tone: "good", text: "Bill printer saved." });
     },
@@ -133,13 +138,13 @@ export function PrinterSetupCard({
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
   });
   const testKotPrint = useMutation({
-    mutationFn: hubApi.testKotPrint,
+    mutationFn: (stationId: string) => hubApi.testKotPrint(stationId),
     onSuccess: async (result) => {
       await invalidate();
       setNotice({
         tone: result.processed.failed ? "bad" : "good",
         text: result.processed.failed
-          ? "Test kitchen ticket failed. Check the print queue in Administration."
+          ? `Test kitchen ticket failed: ${result.processed.error ?? "Check the print queue in Administration."}`
           : printerOutputMode === "live" ? "Test kitchen ticket sent." : "Test kitchen ticket logged (test mode, nothing printed).",
       });
     },
@@ -158,14 +163,11 @@ export function PrinterSetupCard({
       icon={<Printer size={20} />}
       summary={cardSummary}
     >
-      <section className="printer-overview" aria-labelledby="bill-printers-title">
+      <section ref={overview} className="printer-overview" aria-label="Print destinations">
         <header className="printer-overview-head">
-          <div>
-            <h3 id="bill-printers-title">Bill printers</h3>
-          </div>
           <div className="printer-output" role="radiogroup" aria-label="Printer output">
             <span className={printerOutputMode === "live" ? "printer-output-state live" : "printer-output-state"}>
-              {printerOutputMode === "live" ? "Live — real tickets print" : "Test mode — nothing prints"}
+              {printerOutputMode === "live" ? "Live · real tickets print" : "Test mode · nothing prints"}
             </span>
             <div className="segmented-row">
               {(["test", "live"] as const).map((mode) => (
@@ -183,14 +185,24 @@ export function PrinterSetupCard({
               ))}
             </div>
           </div>
+          <button type="button" className={failed ? "danger-link" : "secondary-button"} onClick={() => openHubSection("print-queue")}>
+            <ListOrdered size={16} /> Print queue{failed ? ` · ${failed} to review` : ""}
+          </button>
         </header>
-
+        <PrinterFinder
+          discovery={discovery}
+          printers={printers}
+          units={units}
+          editing={Boolean(editor)}
+          onAssign={(target, suggestion) => setEditor({ target, suggestion })}
+        />
+        <h3><ReceiptText size={17} /> Bill printers</h3>
         {printers ? (
           <div className="bill-printer-list">
             {BILL_PRINTER_SLOTS.map((slot) => {
               const profile = printers[slot];
               const target = targetText(profile);
-              const editing = editingSlot === slot;
+              const editing = editor?.target === slot;
               return (
                 <article key={slot} className={`bill-printer-row${editing ? " editing" : ""}`} aria-label={profile.label}>
                   <div className="bill-printer-summary">
@@ -204,10 +216,13 @@ export function PrinterSetupCard({
                         <dd className={profile.configured ? "" : "missing"}>
                           {profile.configured ? `${profile.printerMode === "system" ? "PC" : "LAN"} · ${target}` : slot === "default" ? "Not set" : "Not used"}
                         </dd>
+                        {profile.configured && <ConnectionStatus id={slot} target={target} network={network}
+                          printerName={profile.printerMode === "system" ? profile.printerName : null}
+                          installed={systemPrinters.isError ? undefined : systemPrinters.data} />}
                       </div>
                       <div>
                         <dt>Roll</dt>
-                        <dd>{profile.paperWidthMm ? `${profile.paperWidthMm} mm` : `Uses layout width${receiptLayoutWidth ? ` (${paperLabelForChars(receiptLayoutWidth)})` : ""}`}</dd>
+                        <dd>{profile.paperWidthMm ? `${profile.paperWidthMm} mm` : `Layout${receiptLayoutWidth ? ` · ${paperLabelForChars(receiptLayoutWidth)}` : ""}`}</dd>
                       </div>
                       <div>
                         <dt>Images</dt>
@@ -222,18 +237,18 @@ export function PrinterSetupCard({
                         type="button"
                         className="secondary-button"
                         onClick={() => testBillPrint.mutate(slot)}
-                        disabled={testBillPrint.isPending || !profile.configured}
+                        disabled={testBillPrint.isPending || editing || !profile.configured}
                         aria-label={`Test print on ${profile.label}`}
                       >
-                        <Printer size={15} /> Test
+                        <Printer size={15} /> {testBillPrint.isPending && testBillPrint.variables === slot ? "Sending…" : "Test"}
                       </button>
                       <button
                         type="button"
                         className="secondary-button"
-                        onClick={() => setEditingSlot(editing ? null : slot)}
+                        onClick={() => setEditor({ target: slot })}
                         aria-expanded={editing}
                         aria-label={`Edit ${profile.label}`}
-                        disabled={Boolean(editingSlot && !editing) || savePrinter.isPending}
+                        disabled={Boolean(editor) || savePrinter.isPending}
                       >
                         <Pencil size={15} /> Edit
                       </button>
@@ -243,33 +258,20 @@ export function PrinterSetupCard({
                     <BillPrinterEditor
                       slot={slot}
                       initial={billPrinterDraft(profile, slot)}
+                      suggestion={editor?.suggestion}
                       layoutWidthChars={receiptLayoutWidth}
                       logoImageDataUrl={branding.data?.branding.logoImageDataUrl ?? null}
                       systemPrinters={systemPrinters.data}
-                      systemPrintersLoading={systemPrintersLoading}
-                      onLoadSystemPrinters={() => void refreshSystemPrinters()}
+                      systemPrintersLoading={systemPrinters.isFetching}
+                      onLoadSystemPrinters={() => void systemPrinters.refetch()}
                       saving={savePrinter.isPending}
                       onSave={(draft) => savePrinter.mutate({ slot, draft })}
-                      onCancel={() => setEditingSlot(null)}
+                      onCancel={() => setEditor(null)}
                     />
                   ) : null}
                 </article>
               );
             })}
-            <div className="bill-printer-row kitchen">
-              <div className="bill-printer-summary">
-                <div className="bill-printer-name">
-                  <strong>Kitchen tickets</strong>
-                  <span>Each station prints to its own printer</span>
-                </div>
-                <p className="bill-printer-note">Set station printers in Kitchen stations. Logos never print on kitchen tickets.</p>
-                <div className="bill-printer-actions">
-                  <button type="button" className="secondary-button" onClick={() => testKotPrint.mutate()} disabled={testKotPrint.isPending}>
-                    <ChefHat size={15} /> Test
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
         ) : (
           <div className="settings-info-row" role={billPrinters.isError ? "alert" : "status"}>
@@ -279,6 +281,49 @@ export function PrinterSetupCard({
                 Retry printers
               </button>
             ) : null}
+          </div>
+        )}
+        <h3><ChefHat size={18} /> Kitchen tickets</h3>
+        {units.length ? (
+          <div className="bill-printer-list">
+            {units.map((unit) => {
+              const editing = typeof editor?.target === "object" && editor.target.station === unit.id;
+              const lanMode = unit.printer_mode === "network";
+              const target = lanMode ? unit.printer_host && `${unit.printer_host}:${unit.printer_port ?? 9100}` : unit.printer_name;
+              return (
+                <article key={unit.id} className={`bill-printer-row kitchen${editing ? " editing" : ""}`} aria-label={unit.name}>
+                  <div className="bill-printer-summary">
+                    <div className="bill-printer-name">
+                      <strong>{unit.name}</strong>
+                      <span>{unit.kds_enabled ? "Kitchen display on" : "Kitchen display off"}</span>
+                    </div>
+                    <div className="station-target">
+                      {target ? `${lanMode ? "LAN" : "PC"} · ${target}` : "No printer set"}
+                      {target && <ConnectionStatus id={`station-${unit.id}`} target={target} network={network}
+                        printerName={lanMode ? null : unit.printer_name} installed={systemPrinters.isError ? undefined : systemPrinters.data} />}
+                    </div>
+                    <div className="bill-printer-actions">
+                      <button type="button" className="secondary-button" aria-label={`Test kitchen ticket on ${unit.name}`}
+                        onClick={() => testKotPrint.mutate(unit.id)} disabled={testKotPrint.isPending || editing || !target}>
+                        <Printer size={15} /> {testKotPrint.isPending && testKotPrint.variables === unit.id ? "Sending…" : "Test"}
+                      </button>
+                      <button type="button" className="secondary-button" aria-label={`Edit printer for ${unit.name}`} aria-expanded={editing}
+                        onClick={() => setEditor({ target: { station: unit.id } })} disabled={Boolean(editor)}>
+                        <Pencil size={15} /> Edit
+                      </button>
+                    </div>
+                  </div>
+                  {editing && (
+                    <UnitEditForm unit={unit} suggestion={editor?.suggestion} setNotice={setNotice} onCancel={() => setEditor(null)}
+                      onSaved={async () => { await invalidate(); setEditor(null); }} />
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="settings-info-row"><p>No active stations.</p>
+            <button type="button" className="secondary-button" onClick={() => openHubSection("stations")}>Set up stations</button>
           </div>
         )}
       </section>

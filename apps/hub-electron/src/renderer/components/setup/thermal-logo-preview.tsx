@@ -1,5 +1,6 @@
 import { RESTAURANT_LOGO_NORMALIZATION, renderLogoBitmap, type LogoPrintSettings } from "@gaurav-pos/shared";
 import { useEffect, useRef, useState } from "react";
+import "../../styles/setup-editors.css";
 
 /** Uses the same pixels and monochrome conversion as the receipt printer. */
 export function ThermalLogoPreview({ imageDataUrl, paperDots, settings }: {
@@ -8,14 +9,15 @@ export function ThermalLogoPreview({ imageDataUrl, paperDots, settings }: {
   settings?: LogoPrintSettings;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
   const logoWidthMm = settings?.logoWidthMm;
   const logoPrintMode = settings?.logoPrintMode;
   const logoThreshold = settings?.logoThreshold;
 
   useEffect(() => {
     let cancelled = false;
-    setFailed(false);
+    setStatus("loading");
     const image = new Image();
     image.onload = () => {
       if (cancelled || !canvas.current) return;
@@ -36,14 +38,28 @@ export function ThermalLogoPreview({ imageDataUrl, paperDots, settings }: {
         const pixels = targetContext.createImageData(bitmap.width, bitmap.height);
         pixels.data.set(bitmap.data);
         targetContext.putImageData(pixels, 0, 0);
+        setStatus("ready");
       } catch {
-        setFailed(true);
+        setStatus("failed");
       }
     };
-    image.onerror = () => { if (!cancelled) setFailed(true); };
+    image.onerror = () => { if (!cancelled) setStatus("failed"); };
     const timer = setTimeout(() => { image.src = imageDataUrl; }, 80);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [imageDataUrl, paperDots, logoWidthMm, logoPrintMode, logoThreshold]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [imageDataUrl, paperDots, logoWidthMm, logoPrintMode, logoThreshold, attempt]);
 
-  return failed ? <small role="status">Logo preview unavailable</small> : <canvas ref={canvas} width={paperDots} height={1} className="thermal-logo-preview" role="img" aria-label="Printed restaurant logo" />;
+  if (status === "failed") return (
+    <div className="thermal-logo-failure">
+      <small role="status">Logo preview unavailable</small>
+      <button type="button" className="quiet-button" aria-label="Retry logo preview" onClick={() => setAttempt((value) => value + 1)}>Retry</button>
+    </div>
+  );
+  return (
+    <canvas ref={canvas} width={paperDots} height={1} className="thermal-logo-preview" role="img" aria-busy={status === "loading"} aria-label="Printed restaurant logo" />
+  );
 }

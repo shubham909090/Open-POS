@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { platform } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
@@ -9,7 +9,7 @@ import { DomainError } from "../domain/errors.js";
 import type { OnlineUpdateMetadata, UpdatePackageManifest } from "./update-package.js";
 import { PACKAGED_SQLITE_NATIVE_PATH, UPDATE_APP_ID, sha256, validateOnlineUpdateMetadata, validateUpdatePackage, validateWindowsX64NativeModule } from "./update-package.js";
 import { GithubUpdateSource, compareVersions, type GithubFetch, type GithubUpdateCheckResult, type GithubUpdateInstallRequest } from "./github-update-source.js";
-import { UPDATE_FAILURE_FILE, powershellCommand, psQuote, startProcessCommand, writeWindowsHandoffScript, writeWindowsInstallerHandoff, type UpdateLaunchPlan } from "./windows-update-handoff.js";
+import { STARTED_VERSION_FILE, UPDATE_FAILURE_FILE, powershellCommand, psQuote, startProcessCommand, writeWindowsHandoffScript, writeWindowsInstallerHandoff, type UpdateLaunchPlan } from "./windows-update-handoff.js";
 import { launchUpdateProcess } from "./launch-update-process.js";
 export type { GithubFetch, GithubFetchResponse, GithubRelease, GithubReleaseAsset, GithubUpdateCheckResult, GithubUpdateCheckStatus, GithubUpdateInstallRequest } from "./github-update-source.js";
 export type { UpdateLaunchPlan } from "./windows-update-handoff.js";
@@ -34,6 +34,8 @@ export interface RollbackPackage extends CachedUpdatePackage {
 export interface AppUpdateState {
   current?: CachedUpdatePackage;
   pending?: CachedUpdatePackage;
+  pendingAttempt?: string;
+  pendingBackupFileName?: string;
   previous?: RollbackPackage;
   recoveryScriptPath?: string;
 }
@@ -97,6 +99,7 @@ export type OnlineUpdateInstallResult =
   | { installing: true; backup: BackupSummary; version: string; recoveryScriptPath?: string };
 
 export class AppUpdateService {
+  private startupAttempt?: string;
   private onlineState: OnlineUpdateState;
   private onlineUpdateRunning = false;
 
@@ -138,7 +141,10 @@ export class AppUpdateService {
       online: this.onlineState,
       baselineRegistered: state.current?.version === this.input.appVersion,
       rollbackAvailable: Boolean(state.previous && existsSync(state.previous.installerPath) && existsSync(state.previous.preUpdateBackupPath)),
-      ...state
+      current: state.current,
+      pending: state.pending,
+      previous: state.previous,
+      recoveryScriptPath: state.recoveryScriptPath
     };
   }
 
@@ -230,8 +236,7 @@ export class AppUpdateService {
       preparedAt: new Date().toISOString()
     };
     const recoveryScriptPath = this.writeRecoveryScript(previous);
-    this.writeState({ ...state, pending, previous, recoveryScriptPath });
-    await this.launchAndExit({ filePath: pending.installerPath, args: [] });
+    await this.launchAndExit({ filePath: pending.installerPath, args: [] }, { ...state, pending, pendingBackupFileName: backup.fileName, previous, recoveryScriptPath });
     return { installing: true, backup, package: pending, recoveryScriptPath };
   }
 
@@ -320,10 +325,9 @@ export class AppUpdateService {
         };
         recoveryScriptPath = this.writeRecoveryScript(previous);
       }
-      this.writeState({ ...state, pending, ...(previous ? { previous, recoveryScriptPath } : {}) });
+      const nextState = { ...state, pending, pendingBackupFileName: backup.fileName, ...(previous ? { previous, recoveryScriptPath } : {}) };
       this.setOnlineState({ status: "installing", lastBackupFileName: backup.fileName, message: null });
-      await this.launchAndExit({ filePath: pending.installerPath, args: installPlan.args });
-      this.onlineUpdateRunning = true;
+      await this.launchAndExit({ filePath: pending.installerPath, args: installPlan.args }, nextState);
       return { installing: true, backup, version, ...(recoveryScriptPath ? { recoveryScriptPath } : {}) };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Online update failed";
@@ -440,19 +444,44 @@ export class AppUpdateService {
     });
   }
 
+  // A constructed service does not mean the local server or Electron window
+  // started. Acknowledge only this attempt, after loadURL has resolved.
+  confirmWindowReady(): void {
+    if (!this.startupAttempt) return;
+    const path = join(this.input.updateDir, this.startupAttempt, STARTED_VERSION_FILE);
+    if (existsSync(path)) return;
+    try {
+      writeFileSync(`${path}.tmp`, this.input.appVersion);
+      renameSync(`${path}.tmp`, path);
+      this.startupAttempt = undefined;
+    } catch (error) {
+      console.warn("Could not confirm startup to the update helper", error);
+    }
+  }
+
   private completePendingInstall(): void {
     const state = this.readState();
     if (!state.pending || typeof state.pending.version !== "string") return;
+    if (typeof state.pendingAttempt === "string" && /^handoff-[A-Za-z0-9]{6}$/.test(state.pendingAttempt)) {
+      this.startupAttempt = state.pendingAttempt;
+    }
     if (compareVersions(state.pending.version, this.input.appVersion) > 0) {
       this.setOnlineState({
         status: "error",
         availableVersion: state.pending.version,
-        message: `Update ${state.pending.version} was not applied. Hub is still running ${this.input.appVersion}. Retry Update app or install the verified installer.`
+        lastBackupFileName: state.pendingBackupFileName ?? state.previous?.preUpdateBackupFileName,
+        message: `Update ${state.pending.version} was not applied. Hub is still running ${this.input.appVersion}. Try again after closing any open setup windows.`
       });
       return;
     }
     if (state.pending.version !== this.input.appVersion) return;
-    this.writeState({ ...state, current: state.pending, pending: undefined });
+    this.writeState({ ...state, current: state.pending, pending: undefined, pendingAttempt: undefined, pendingBackupFileName: undefined });
+    this.setOnlineState({ message: `Update installed. Hub ${this.input.appVersion} is running.` });
+    try {
+      rmSync(join(this.input.updateDir, UPDATE_FAILURE_FILE), { force: true });
+    } catch (error) {
+      console.warn("Could not clear a previous installer failure", error);
+    }
   }
 
   private restoreInstallerFailure(): void {
@@ -477,15 +506,25 @@ export class AppUpdateService {
     return row.count;
   }
 
-  private async launchAndExit(plan: UpdateLaunchPlan): Promise<void> {
+  private async launchAndExit(plan: UpdateLaunchPlan, nextState?: AppUpdateState): Promise<void> {
+    const launchPlan = this.installerLaunchPlan(plan, nextState?.pending?.version);
+    const priorState = this.readState();
     rmSync(join(this.input.updateDir, UPDATE_FAILURE_FILE), { force: true });
-    const launchPlan = this.installerLaunchPlan(plan);
-    if (this.input.launchInstaller) await this.input.launchInstaller(launchPlan);
-    else await launchUpdateProcess(launchPlan, this.input.updateDir);
+    if (nextState) {
+      const pendingAttempt = launchPlan.handoff ? basename(dirname(launchPlan.handoff.readyPath)) : undefined;
+      this.writeState({ ...nextState, pendingAttempt });
+    }
+    try {
+      if (this.input.launchInstaller) await this.input.launchInstaller(launchPlan);
+      else await launchUpdateProcess(launchPlan, this.input.updateDir);
+    } catch (error) {
+      if (nextState) this.writeState(priorState);
+      throw error;
+    }
     if (this.input.exitApp) this.input.exitApp();
   }
 
-  private installerLaunchPlan(plan: UpdateLaunchPlan): UpdateLaunchPlan {
+  private installerLaunchPlan(plan: UpdateLaunchPlan, expectedVersion?: string): UpdateLaunchPlan {
     const targetPlatform = this.input.platform ?? platform();
     if (targetPlatform !== "win32" || ![".exe", ".cmd"].includes(extname(plan.filePath).toLowerCase())) return plan;
     mkdirSync(this.input.updateDir, { recursive: true });
@@ -494,6 +533,7 @@ export class AppUpdateService {
       scriptPath: join(attemptDir, "Install Gaurav POS Update.ps1"),
       logPath: join(this.input.updateDir, "install-handoff.log"),
       installer: plan,
+      expectedVersion,
       appExecutablePath: process.execPath,
       parentPid: process.pid
     });
@@ -510,16 +550,20 @@ export class AppUpdateService {
     const path = this.statePath();
     if (!existsSync(path)) return {};
     try {
-      return JSON.parse(readFileSync(path, "utf8")) as AppUpdateState;
+      const state: unknown = JSON.parse(readFileSync(path, "utf8"));
+      if (!state || typeof state !== "object" || Array.isArray(state)) return {};
+      return state as AppUpdateState;
     } catch {
-      rmSync(path, { force: true });
+      // A transient read failure must not delete the record of a backup.
       return {};
     }
   }
 
   private writeState(state: AppUpdateState): void {
     mkdirSync(dirname(this.statePath()), { recursive: true });
-    writeFileSync(this.statePath(), JSON.stringify(state, null, 2));
+    const path = this.statePath();
+    writeFileSync(`${path}.tmp`, JSON.stringify(state, null, 2));
+    renameSync(`${path}.tmp`, path);
   }
 
   private setOnlineState(patch: Partial<OnlineUpdateState>): void {

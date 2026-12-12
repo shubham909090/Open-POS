@@ -28,7 +28,8 @@ export function createElectronOnlineUpdater(): OnlineAppUpdater {
       if (!installerPath) throw new Error("Electron updater did not expose a downloaded Windows installer path");
       return {
         filePath: installerPath,
-        args: ["--updated", "/S", "--force-run"]
+        // Show NSIS progress and any Windows prompts while Electron is closed.
+        args: ["--updated", "--force-run"]
       };
     },
     async readUpdateMetadata(version: string): Promise<OnlineUpdateMetadata> {

@@ -154,6 +154,7 @@ export function RestaurantBrandingPanel({
   return (
     <SetupCard
       title="Restaurant identity"
+      showHeading
       done={Boolean(branding?.restaurantName)}
       icon={<Store size={20} />}
       summary={branding ? `${branding.restaurantName || "No name set"} · ${branding.logoImageDataUrl ? "custom logo" : "name only"}` : "Name and logo for bills"}
@@ -178,12 +179,12 @@ export function RestaurantBrandingPanel({
               <div className="branding-logo-frame">
                 {shownLogo ? <LogoIconPreview image={shownLogo} crop={shownCrop} alt={newLogo ? "New icon preview" : "Restaurant icon"} /> : <span className="branding-name-mark">{(trimmedName || "Restaurant").slice(0, 1).toLocaleUpperCase()}</span>}
               </div>
-              <figcaption>{newLogo ? "New logo · not saved" : shownLogo ? "App icon" : "Restaurant name"}</figcaption>
+              <figcaption>{newLogo ? "New logo · not saved" : "App icon"}</figcaption>
             </figure>
             <figure>
               <div className="branding-logo-frame paper">
                 {shownLogo ? <ThermalLogoPreview imageDataUrl={shownLogo} paperDots={384} /> : null}
-                {trimmedName ? <strong>{trimmedName}</strong> : null}
+                {trimmedName ? <strong>{trimmedName}</strong> : !shownLogo ? <span>No header</span> : null}
               </div>
               <figcaption>Bill header</figcaption>
             </figure>
@@ -205,6 +206,8 @@ export function RestaurantBrandingPanel({
               <input
                 ref={fileInput}
                 type="file"
+                disabled={busy || locked}
+                tabIndex={-1}
                 accept="image/png,image/jpeg"
                 aria-label="Choose restaurant logo"
                 className="sr-only"

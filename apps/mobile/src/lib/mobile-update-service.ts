@@ -67,14 +67,26 @@ export async function verifyMobileApk(update: MobileUpdate, uri: string, signal:
   verifyDownloadedMobileUpdate(update, file.size, sha256);
 }
 
+function updateDirectory() {
+  if (!FileSystem.cacheDirectory) throw new Error("The phone's download storage is unavailable.");
+  return `${FileSystem.cacheDirectory}mobile-update/`;
+}
+
+// Only consider this app's own cache location. A size match avoids another
+// download but never replaces the full hash check at installer handoff.
+export function cachedMobileApkUri(update: MobileUpdate): string | null {
+  const uri = `${updateDirectory()}update.apk`;
+  const file = new File(uri);
+  return file.exists && file.size === update.apk.sizeBytes ? uri : null;
+}
+
 export async function downloadMobileApk(
   update: MobileUpdate,
   signal: AbortSignal,
   onProgress: (fraction: number) => void,
   onVerifying: () => void
 ): Promise<string> {
-  if (!FileSystem.cacheDirectory) throw new Error("The phone's download storage is unavailable.");
-  const directory = `${FileSystem.cacheDirectory}mobile-update/`;
+  const directory = updateDirectory();
   const uri = `${directory}update.apk`;
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
   assertNotCancelled(signal);
@@ -117,19 +129,31 @@ export async function downloadMobileApk(
   }
 }
 
-export async function openMobileInstaller(update: MobileUpdate, uri: string, signal: AbortSignal, onVerified?: () => void): Promise<void> {
+export async function openMobileInstaller(
+  update: MobileUpdate,
+  uri: string,
+  signal: AbortSignal,
+  onVerified?: () => void | Promise<void>
+): Promise<"accepted" | "cancelled" | "failed"> {
   if (!mobileUpdatesSupported) throw new Error("Install this update on an Android phone.");
   // Recheck the cached APK before every retry, including after returning from
   // Android's install-source permission screen. Android verifies its signature.
   await verifyMobileApk(update, uri, signal);
-  onVerified?.();
+  await onVerified?.();
+  assertNotCancelled(signal);
   const contentUri = await FileSystem.getContentUriAsync(uri);
   assertNotCancelled(signal);
-  await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+  const result = await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
     data: contentUri,
     type: config.apkMimeType,
+    extra: { "android.intent.extra.RETURN_RESULT": true },
     flags: 1 // FLAG_GRANT_READ_URI_PERMISSION; never grant persistent access.
   });
+  // Expo resolves on activity return, not when the prompt opens. Some Android
+  // installers return Canceled even if they pass the request to another app.
+  if (result.resultCode === IntentLauncher.ResultCode.Success) return "accepted";
+  if (result.resultCode === IntentLauncher.ResultCode.Canceled) return "cancelled";
+  return "failed";
 }
 
 export async function openMobileInstallPermission(): Promise<void> {

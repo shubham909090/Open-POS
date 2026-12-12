@@ -1,37 +1,28 @@
-import { formatInr, getTableDisplayState, searchMenuItems, tableDisplayClass, tableDisplayLabel, type SaleGroupKind, type TableDisplayState } from "@gaurav-pos/shared";
-import { Clock3, PanelLeftClose, Search, X } from "lucide-react";
+import { getTableDisplayState, searchMenuItems, tableDisplayClass, tableDisplayLabel, type SaleGroupKind } from "@gaurav-pos/shared";
+import { ChefHat, Clock3, NotebookPen, PanelLeftClose, Printer, ReceiptText, Search, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NoticeSetter } from "../../lib/format.js";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
 import { useKeyboardListNavigation } from "../../hooks/use-keyboard-list-navigation.js";
 import type { Bootstrap } from "../../hub-api.js";
 import { useHubStore, type OrderPanel } from "../../store.js";
-import { sortTables } from "../../lib/table-order.js";
-import { EmptyState } from "../ui/empty-state.js";
+import { formatTableDuration, TableMap } from "./table-map.js";
 import { getMenuActionVariants, MenuResultSection } from "./menu-card.js";
 import { TableWorkspace } from "./table-workspace.js";
 
-/** A running table older than this gets a warning timer so forgotten checks stand out. */
-const LONG_RUNNING_TABLE_MINUTES = 180;
+export { formatTableDuration } from "./table-map.js";
 
-type FloorFilter = "all" | "running" | "billed" | "free";
-
-const floorFilters: Array<{ value: FloorFilter; label: string }> = [
-  { value: "all", label: "All" },
-  { value: "running", label: "Running" },
-  { value: "billed", label: "Billed" },
-  { value: "free", label: "Free" }
-];
-
-const orderPanels: Array<{ value: OrderPanel; label: string }> = [
-  { value: "new", label: "New order" },
-  { value: "sent", label: "Sent items" },
-  { value: "bill", label: "Bill" }
-];
+const MENU_PAGE_SIZE = 80;
+const orderPanels = [
+  { value: "new", label: "New order", icon: NotebookPen },
+  { value: "sent", label: "Sent items", icon: ChefHat },
+  { value: "bill", label: "Bill", icon: ReceiptText }
+] as const;
 
 export function OrdersView({ bootstrap, setNotice, requestManagerApproval, operationNotice }: { bootstrap: Bootstrap; setNotice: NoticeSetter; requestManagerApproval: ManagerApprovalRequest; operationNotice?: Parameters<NoticeSetter>[0] | null }) {
   const selectedTableId = useHubStore((state) => state.selectedTableId);
+  const sending = useHubStore((state) => Boolean(selectedTableId && state.submittingDrafts[selectedTableId]));
   const selectTable = useHubStore((state) => state.selectTable);
   const clearSelectedTable = useHubStore((state) => state.clearSelectedTable);
   const orderPanel = useHubStore((state) => state.orderPanel);
@@ -40,9 +31,9 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
   const setSearch = useHubStore((state) => state.setMenuSearch);
   const addDraftItem = useHubStore((state) => state.addDraftItem);
   const drafts = useHubStore((state) => state.drafts);
-  const tableOrderMode = useHubStore((state) => state.tableOrderMode);
   const [saleGroupFilter, setSaleGroupFilter] = useState<SaleGroupKind | null>(null);
-  const [floorFilter, setFloorFilter] = useState<FloorFilter>("all");
+  const [menuLimit, setMenuLimit] = useState(MENU_PAGE_SIZE);
+  const searchInput = useRef<HTMLInputElement>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const tableTriggerRef = useRef<HTMLElement | null>(null);
   const activeTables = bootstrap.tables.filter((table) => table.active);
@@ -50,22 +41,16 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
   const selectedTableDuration = selectedTable ? formatTableDuration(selectedTable, nowMs) : null;
   const selectedTableState = selectedTable ? getTableDisplayState(selectedTable) : null;
 
-  const counts = {
-    all: activeTables.length,
-    running: activeTables.filter((table) => getTableDisplayState(table) === "running").length,
-    billed: activeTables.filter((table) => getTableDisplayState(table) === "bill_printed").length,
-    free: activeTables.filter((table) => getTableDisplayState(table) === "free").length
-  };
-  const onTablesPaise = activeTables
-    .filter((table) => table.current_order_id && getTableDisplayState(table) !== "free")
-    .reduce((total, table) => total + table.current_order_total_paise, 0);
-
   const saleGroupKinds = Array.from(new Map(bootstrap.saleGroups.filter((group) => group.active).map((group) => [group.kind, group.name])).entries());
   const activeSaleGroup = saleGroupFilter;
   const hasSearch = search.trim().length > 0;
   const menuOpen = orderPanel === "new" && (hasSearch || activeSaleGroup !== null);
   // A search looks across every group; tabs only narrow an empty search.
-  const activeItems = menuOpen ? searchMenuItems(bootstrap.menuItems, search, hasSearch ? {} : { saleGroupKind: activeSaleGroup ?? undefined }).slice(0, 80) : [];
+  const menuMatches = useMemo(() => menuOpen
+    ? searchMenuItems(bootstrap.menuItems, search, hasSearch ? {} : { saleGroupKind: activeSaleGroup ?? undefined })
+    : [], [activeSaleGroup, bootstrap.menuItems, hasSearch, menuOpen, search]);
+  const activeItems = menuMatches.slice(0, menuLimit);
+  useEffect(() => { setMenuLimit(MENU_PAGE_SIZE); }, [search, activeSaleGroup]);
   const activeItemIds = activeItems.map((item) => item.id).join("|");
   const addKeyboardMenuItem = useCallback(
     (item: Bootstrap["menuItems"][number]) => {
@@ -78,20 +63,22 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
   );
   const menuKeyboard = useKeyboardListNavigation({
     items: activeItems,
-    enabled: Boolean(selectedTable && menuOpen),
+    enabled: Boolean(selectedTable && menuOpen && !sending),
     resetKey: `${search}|${activeSaleGroup ?? ""}|${activeItemIds}`,
     onCommit: addKeyboardMenuItem
   });
   const activeKeyboardItemId = activeItems[menuKeyboard.activeIndex]?.id;
   const selectedDraftCounts = new Map<string, number>();
-  for (const item of Object.values(selectedTable ? drafts[selectedTable.id] ?? {} : {})) {
+  const selectedDraft = Object.values(selectedTable ? drafts[selectedTable.id] ?? {} : {});
+  const selectedDraftQuantity = selectedDraft.reduce((total, item) => total + item.quantity, 0);
+  for (const item of selectedDraft) {
     if (item.menuItemId) selectedDraftCounts.set(item.menuItemId, (selectedDraftCounts.get(item.menuItemId) ?? 0) + item.quantity);
   }
-  const openTablePanel = (tableId: string, panel: OrderPanel) => {
+  const openTablePanel = useCallback((tableId: string, panel: OrderPanel) => {
     if (!selectedTable && document.activeElement instanceof HTMLElement) tableTriggerRef.current = document.activeElement;
     selectTable(tableId);
     setOrderPanel(panel);
-  };
+  }, [selectTable, setOrderPanel, selectedTable]);
 
   useEffect(() => {
     setSearch("");
@@ -103,120 +90,9 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
     return () => window.clearInterval(interval);
   }, []);
 
-  const matchesFilter = (state: TableDisplayState, hasDraft: boolean) => {
-    if (floorFilter === "all") return true;
-    if (floorFilter === "running") return state === "running" || state === "needs_attention" || hasDraft;
-    if (floorFilter === "billed") return state === "bill_printed";
-    return state === "free" && !hasDraft;
-  };
-
   return (
     <div className="floor-view">
-      <div className="floor-toolbar">
-        <div className="floor-filter" role="group" aria-label="Show tables">
-          {floorFilters.map((filter) => (
-            <button
-              key={filter.value}
-              type="button"
-              className={`floor-filter-chip ${filter.value}${floorFilter === filter.value ? " active" : ""}`}
-              aria-pressed={floorFilter === filter.value}
-              aria-label={`${filter.label} ${counts[filter.value]}`}
-              onClick={() => setFloorFilter(filter.value)}
-            >
-              <span>{filter.label}</span>
-              <b>{counts[filter.value]}</b>
-            </button>
-          ))}
-        </div>
-        {onTablesPaise > 0 ? (
-          <p className="floor-open-value" aria-label={`Open on tables ${formatInr(onTablesPaise)}`}>
-            <span>Open on tables</span>
-            <strong>{formatInr(onTablesPaise)}</strong>
-          </p>
-        ) : null}
-      </div>
-      <div className="floor-table-list">
-        {bootstrap.floors.filter((floor) => floor.active).map((floor) => {
-          const floorTables = sortTables(activeTables.filter((table) => table.floor_id === floor.id), tableOrderMode);
-          if (!floorTables.length) return null;
-          const liveCount = floorTables.filter((table) => getTableDisplayState(table) !== "free").length;
-          const visibleTables = floorTables.filter((table) => {
-            const hasDraft = Object.values(drafts[table.id] ?? {}).some((item) => item.quantity > 0);
-            return matchesFilter(getTableDisplayState(table), getTableDisplayState(table) === "free" && hasDraft);
-          });
-          if (!visibleTables.length) return null;
-          return (
-            <section className="floor-group" key={floor.id} aria-labelledby={`floor-${floor.id}`}>
-              <header className="floor-group-header">
-                <h3 id={`floor-${floor.id}`}>{floor.name}</h3>
-                <span>{liveCount ? `${liveCount} live · ${floorTables.length}` : floorTables.length}</span>
-              </header>
-              <div className="table-list">
-                {visibleTables.map((table) => {
-                  const displayState = getTableDisplayState(table);
-                  const tableDraft = Object.values(drafts[table.id] ?? {});
-                  const draftQuantity = tableDraft.reduce((total, item) => total + item.quantity, 0);
-                  const draftTotal = tableDraft.reduce((total, item) => total + item.pricePaise * item.quantity, 0);
-                  const hasLocalDraftWarning = displayState === "free" && draftQuantity > 0;
-                  const isLiveTable = Boolean(table.current_order_id) && displayState !== "free";
-                  const duration = formatTableDuration(table, nowMs);
-                  const longRunning = displayState === "running" && tableMinutes(table, nowMs) >= LONG_RUNNING_TABLE_MINUTES;
-                  const tileClass = [
-                    "table-tile",
-                    hasLocalDraftWarning ? "draft-warning" : tableDisplayClass(displayState),
-                    isLiveTable || hasLocalDraftWarning ? "live" : "",
-                    longRunning ? "long-running" : "",
-                    table.id === selectedTable?.id ? "active" : ""
-                  ].filter(Boolean).join(" ");
-                  return (
-                    <article key={table.id} className={tileClass}>
-                      <button
-                        type="button"
-                        className="table-tile-main"
-                        aria-label={`Open table ${table.name}, ${hasLocalDraftWarning ? `${draftQuantity} unsent items` : tableDisplayLabel(displayState)}${duration ? displayState === "bill_printed" ? `, ${duration}` : `, open for ${duration}` : ""}`}
-                        onClick={() => openTablePanel(table.id, "new")}
-                      >
-                        <span className="table-tile-topline">
-                          <strong className="table-tile-name">{table.name}</strong>
-                          {duration ? (
-                            <span className="table-tile-duration" title={duration} aria-hidden="true">
-                              {displayState !== "bill_printed" ? <Clock3 size={11} strokeWidth={2.2} /> : null}
-                              <span>{displayState === "bill_printed" ? duration.replace(/^Billed /, "").replace(/(\d+)h \d+m/, "$1h") : duration}</span>
-                            </span>
-                          ) : null}
-                        </span>
-                        {isLiveTable || hasLocalDraftWarning ? (
-                          <span className="table-tile-meta">
-                            <span className="table-tile-state">
-                              {hasLocalDraftWarning ? `Draft ${draftQuantity} ${draftQuantity === 1 ? "item" : "items"}` : tileStateLabel(displayState)}
-                            </span>
-                            <b className="table-tile-total">{formatTileInr(hasLocalDraftWarning ? draftTotal : table.current_order_total_paise)}</b>
-                          </span>
-                        ) : null}
-                      </button>
-                      {isLiveTable ? (
-                        <div className="table-tile-actions" aria-label={`${table.name} shortcuts`}>
-                          <button type="button" className="table-tile-shortcut" onClick={() => openTablePanel(table.id, "sent")}>
-                            Sent {table.sent_item_count}
-                          </button>
-                          <button type="button" className="table-tile-shortcut primary" onClick={() => openTablePanel(table.id, "bill")}>
-                            Bill
-                          </button>
-                        </div>
-                      ) : null}
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
-        {!activeTables.length ? <EmptyState title="Add a table first" description="Setup needs at least one active table before orders can start." /> : null}
-        {activeTables.length > 0 && floorFilter !== "all" && counts[floorFilter] === 0 ? (
-          <p className="floor-filter-empty">No {floorFilter} tables right now.</p>
-        ) : null}
-      </div>
-
+      <TableMap bootstrap={bootstrap} nowMs={nowMs} onOpen={openTablePanel} />
       {selectedTable ? (
         <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) clearSelectedTable(); }}>
           <DialogPrimitive.Portal>
@@ -238,7 +114,7 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
                 <DialogPrimitive.Title asChild><h2 title={selectedTable.name}>{selectedTable.name}<span className="sr-only"> order workspace</span></h2></DialogPrimitive.Title>
                 <span className="order-modal-meta">
                   <span className="order-modal-floor" title={selectedTable.floor_name}>{selectedTable.floor_name}</span>
-                  <span className="order-modal-state">{selectedTableState ? tileStateLabel(selectedTableState) : "Free"}</span>
+                  <span className="order-modal-state">{selectedTableState ? tableDisplayLabel(selectedTableState) : "Free"}</span>
                   {selectedTableDuration ? (
                     <span className="order-modal-duration" aria-label={selectedTableState === "bill_printed" ? `${selectedTable.name}, ${selectedTableDuration}` : `${selectedTable.name} open for ${selectedTableDuration}`}>
                       <Clock3 size={12} aria-hidden="true" />
@@ -246,6 +122,9 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
                     </span>
                   ) : null}
                 </span>
+                {bootstrap.setup?.printerOutputMode === "test" && (
+                  <span className="workspace-print-test" title="Print jobs are logged without printing"><Printer size={13} aria-hidden="true" /> Test mode</span>
+                )}
                 <DialogPrimitive.Description className="sr-only">Add items, review kitchen tickets and settle this table's bill.</DialogPrimitive.Description>
               </div>
               <div className="order-panel-tabs" role="group" aria-label={`${selectedTable.name} order panels`}>
@@ -257,7 +136,9 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
                     className={orderPanel === panel.value ? "active" : ""}
                     onClick={() => setOrderPanel(panel.value)}
                   >
+                    <panel.icon size={15} aria-hidden="true" />
                     {panel.label}
+                    {panel.value === "new" && selectedDraftQuantity > 0 && <span className="order-panel-count" aria-hidden="true">{selectedDraftQuantity}</span>}
                     {panel.value === "sent" && selectedTable.sent_item_count > 0 ? <span className="order-panel-count" aria-hidden="true">{selectedTable.sent_item_count}</span> : null}
                   </button>
                 ))}
@@ -268,7 +149,7 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
                   className="order-header-icon"
                   aria-label="Hide menu"
                   title="Hide menu"
-                  onClick={() => { setSearch(""); setSaleGroupFilter(null); }}
+                  onClick={() => { setSearch(""); setSaleGroupFilter(null); searchInput.current?.focus(); }}
                 >
                   <PanelLeftClose size={17} />
                 </button> : null}
@@ -279,12 +160,13 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
             </header>
             <div className={`order-modal-layout ${menuOpen ? "menu-open" : "menu-closed"}${orderPanel === "new" ? " has-menu-controls" : ""}`}>
               {orderPanel === "new" ? (
-                <section className="menu-browser order-menu-panel" aria-label="Menu">
+                <section className="menu-browser order-menu-panel" aria-label="Menu" inert={sending}>
                   <div className="menu-browser-head">
                     <label className="menu-search">
                       <Search size={15} aria-hidden="true" />
                       <input
                         autoFocus
+                        ref={searchInput}
                         aria-label="Search dishes"
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
@@ -292,7 +174,7 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
                         placeholder="Search dish"
                       />
                       {hasSearch ? (
-                        <button type="button" className="menu-search-clear" aria-label="Clear search" onClick={() => setSearch("")}>
+                        <button type="button" className="menu-search-clear" aria-label="Clear search" onClick={() => { setSearch(""); searchInput.current?.focus(); }}>
                           <X size={14} />
                         </button>
                       ) : null}
@@ -312,7 +194,8 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
                     </div>
                   </div>
                   {menuOpen ? <MenuResultSection
-                    title={hasSearch ? `${activeItems.length} ${activeItems.length === 1 ? "match" : "matches"}` : (saleGroupKinds.find(([kind]) => kind === activeSaleGroup)?.[1] ?? "Menu")}
+                    title={hasSearch ? `${menuMatches.length} ${menuMatches.length === 1 ? "match" : "matches"}` : `${menuMatches.length} ${menuMatches.length === 1 ? "dish" : "dishes"}`}
+                    onShowMore={menuMatches.length > activeItems.length ? () => setMenuLimit((limit) => limit + MENU_PAGE_SIZE) : undefined}
                     items={activeItems}
                     mixed={hasSearch}
                     draftCounts={selectedDraftCounts}
@@ -321,11 +204,12 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
                     activeItemId={activeKeyboardItemId}
                     onItemPointerMove={menuKeyboard.onPointerMove}
                     setItemElement={menuKeyboard.setItemElement}
-                    emptyText={hasSearch ? "No dishes found. Check spelling or clear filters." : "No dishes found. Add active dishes in setup."}
+                    emptyText={hasSearch ? "Check the spelling or clear your search." : "Add active dishes in Settings."}
                   /> : null}
                 </section>
               ) : null}
               <TableWorkspace
+                key={selectedTable.id}
                 tableId={selectedTable.id}
                 tableName={selectedTable.name}
                 bootstrap={bootstrap}
@@ -341,31 +225,4 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
       ) : null}
     </div>
   );
-}
-
-// Tiles are narrow; "Billed" matches the filter wording. Screen readers get the full label from the button.
-function tileStateLabel(state: TableDisplayState): string {
-  return state === "bill_printed" ? "Billed" : tableDisplayLabel(state);
-}
-
-/** Tiles drop zero paise ("₹540", "₹3,220.50") so the amount fits beside the state. */
-function formatTileInr(paise: number): string {
-  return formatInr(paise).replace(/\.00$/, "");
-}
-
-function tableMinutes(table: Pick<Bootstrap["tables"][number], "occupied_at">, nowMs: number): number {
-  if (!table.occupied_at) return 0;
-  const startMs = new Date(table.occupied_at).getTime();
-  return Number.isFinite(startMs) ? Math.max(0, Math.floor((nowMs - startMs) / 60_000)) : 0;
-}
-
-export function formatTableDuration(table: Pick<Bootstrap["tables"][number], "occupied_at" | "timer_ended_at" | "status">, nowMs = Date.now()): string | null {
-  const billed = getTableDisplayState(table) === "bill_printed";
-  const timestamp = billed ? table.timer_ended_at : table.occupied_at;
-  if (!timestamp) return null;
-  const startMs = new Date(timestamp).getTime();
-  if (!Number.isFinite(startMs)) return null;
-  const minutes = Math.max(0, Math.floor((nowMs - startMs) / 60_000));
-  const duration = minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-  return billed ? `Billed ${duration} ago` : duration;
 }

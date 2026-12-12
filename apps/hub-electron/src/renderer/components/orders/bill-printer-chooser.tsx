@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Printer } from "lucide-react";
+import { Printer, PrinterCheck, PrinterX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { hubApi, type BillPrinterProfile, type BillPrinterSlot } from "../../hub-api.js";
 import { Dialog } from "../ui/dialog.js";
@@ -21,6 +21,7 @@ export function BillPrinterChooser({
   open,
   title,
   busy,
+  printTestMode = false,
   onClose,
   onChoose,
   returnFocusRef
@@ -28,12 +29,14 @@ export function BillPrinterChooser({
   open: boolean;
   title: string;
   busy?: boolean;
+  printTestMode?: boolean;
   onClose: () => void;
   onChoose: (slot: BillPrinterSlot) => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const billPrinters = useQuery({ queryKey: ["bill-printers"], queryFn: hubApi.billPrinters, enabled: open });
-  const profiles = billPrinters.data;
+  // A failed refresh can leave a stale address in the query cache.
+  const profiles = billPrinters.isError ? undefined : billPrinters.data;
   const [activeSlot, setActiveSlot] = useState<BillPrinterSlot>("default");
   const options: Array<{ slot: BillPrinterSlot; profile: BillPrinterProfile }> = useMemo(() => (
     profiles
@@ -95,6 +98,7 @@ export function BillPrinterChooser({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }} title={title} onKeyDown={handleKeyDown} returnFocusRef={returnFocusRef}>
       <div className="printer-choice-panel">
+        {printTestMode && <div className="printer-choice-test"><PrinterX size={16} aria-hidden="true" /> Test mode is on. This bill will be logged without printing.</div>}
         {billPrinters.isLoading ? <p className="plain-state" role="status">Loading bill printers…</p> : null}
         {billPrinters.isError ? <div className="printer-choice-note" role="alert"><p>Bill printers could not load. Try again before printing.</p><button type="button" className="secondary-button compact" onClick={() => void billPrinters.refetch()} disabled={billPrinters.isFetching}>{billPrinters.isFetching ? "Retrying…" : "Retry"}</button></div> : null}
         <div className="printer-choice-list" ref={listRef}>
@@ -120,23 +124,27 @@ export function BillPrinterChooser({
               }}
             >
               <span className="printer-choice-icon" aria-hidden="true">
-                <Printer size={20} />
+                {activeSlot === slot && profile.configured ? <PrinterCheck size={20} /> : <Printer size={20} />}
               </span>
               <span className="printer-choice-copy">
                 <span>{slotLabel(slot)}</span>
                 <strong>{profile.label}</strong>
                 <small>{profile.printerMode === "system" ? "PC printer" : "LAN printer"} · {printerTarget(profile)}</small>
-                <small>{profile.paperWidthMm ? `${profile.paperWidthMm} mm roll` : "Bill layout roll width"} · Payment QR {profile.paymentQrSizeMm} mm</small>
+                {profile.configured && <small>
+                  {profile.paperWidthMm ? `${profile.paperWidthMm} mm roll` : "Layout roll width"}
+                  {profile.paymentQrSizeMm ? ` · QR ${profile.paymentQrSizeMm} mm` : ""}
+                </small>}
               </span>
               <b>{profile.configured ? "Select" : "Not set"}</b>
             </button>
           ))}
         </div>
-        {profiles && !profiles.alternate.configured ? (
-          <p className="printer-choice-note">Add a second bill printer in Setup to show an alternate option here.</p>
-        ) : null}
+        {enabledOptions.length > 0 && <p className="printer-choice-keys">
+          {enabledOptions.length > 1 && <><kbd>↑</kbd><kbd>↓</kbd> Choose</>}
+          <kbd>Enter</kbd> Select <kbd>Esc</kbd> Cancel
+        </p>}
         {profiles && !profiles.default.configured ? (
-          <p className="warning-text">Default bill printer is not configured.</p>
+          <p className="warning-text">Set the default bill printer in Settings › Printers &amp; receipts.</p>
         ) : null}
       </div>
     </Dialog>

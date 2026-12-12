@@ -78,7 +78,7 @@ function renderVisibilitySettings() {
   vi.mocked(hubApi.updatePrintLayout).mockImplementation(async (_scope, layout) => layout);
   render(<QueryClientProvider client={client}><PrintLayoutEditor
     layouts={{ default: printLayoutSettingsSchema.parse({ scope: "default" }), receipt, units: [{ productionUnitId: "kitchen", name: "Kitchen", layout: unit }] }}
-    units={[{ id: "kitchen", name: "Kitchen", active: true }]}
+    units={[{ id: "kitchen", name: "Kitchen", active: true, printer_mode: "network" }]}
     paymentQr={{ imageDataUrl: "data:image/png;base64,QR", upiUri: "upi://pay?pa=demo", upiId: "demo", payeeName: "Demo", sizeMm: 32, updatedAt: "2026-11-09T00:00:00.000Z" }}
     setNotice={vi.fn()} requestManagerApproval={approval} onSaved={vi.fn()}
   /></QueryClientProvider>);
@@ -160,4 +160,75 @@ it("keeps typography for remaining bill and station details and labels alignment
   fireEvent.change(screen.getByRole("combobox", { name: "Layout for" }), { target: { value: "kitchen" } });
   for (const name of ["Table", "Captain", "Time"]) fireEvent.click(screen.getByRole("checkbox", { name }));
   expect(screen.getByLabelText("Ticket details text size")).toBeTruthy();
+});
+
+it("keeps header and footer alignment in sync with the preview, typography and stored layout", async () => {
+  renderVisibilitySettings();
+  const header = screen.getByRole<HTMLSelectElement>("combobox", { name: "Header alignment" });
+  fireEvent.change(header, { target: { value: "left" } });
+  expect(screen.getByText("Welcome", { selector: ".print-paper > div" }).style.textAlign).toBe("left");
+  fireEvent.click(screen.getByText("Text size and style"));
+  expect(screen.getByLabelText<HTMLSelectElement>("Header text alignment").value).toBe("left");
+  fireEvent.change(screen.getByLabelText("Footer text alignment"), { target: { value: "right" } });
+  expect(screen.getByLabelText<HTMLSelectElement>("Footer alignment").value).toBe("right");
+  expect(screen.getByText("Visit again", { selector: ".print-paper > div" }).style.textAlign).toBe("right");
+  fireEvent.click(screen.getByRole("button", { name: "Save layout" }));
+  await waitFor(() => expect(hubApi.updatePrintLayout).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(hubApi.updatePrintLayout).mock.calls[0]![1]).toMatchObject({
+    headerAlign: "left",
+    sectionStyles: { header: { align: "left" }, footer: { align: "right" } },
+  });
+});
+
+it("previews split payments and adjustments and undoes only the active layout", () => {
+  renderVisibilitySettings();
+  const paper = document.querySelector<HTMLElement>(".print-paper")!;
+  expect(paper.textContent).toMatch(/Discount.+Tip.+CASH.+UPI/);
+  for (const name of ["Discount and tip", "Payment split"]) fireEvent.click(screen.getByRole("checkbox", { name }));
+  expect(paper.textContent).not.toMatch(/Discount|Tip|CASH|UPI/);
+  const layout = screen.getByRole("combobox", { name: "Layout for" });
+  fireEvent.change(layout, { target: { value: "kitchen" } });
+  const footer = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Footer text" });
+  fireEvent.change(footer, { target: { value: "Prep copy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
+  expect(footer.value).toBe("Kitchen footer");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save layout" }).disabled).toBe(true);
+  fireEvent.change(layout, { target: { value: "receipt" } });
+  expect(paper.textContent).not.toMatch(/Discount|Tip|CASH|UPI/);
+  fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
+  expect(paper.textContent).toMatch(/Discount.+Tip.+CASH.+UPI/);
+});
+
+it("never shows or saves a bill in place of a missing station layout", () => {
+  const client = new QueryClient();
+  const unit = printLayoutSettingsSchema.parse({ scope: "unit", productionUnitId: "kitchen", kotFooter: "Prep copy" });
+  const renderLayout = (available: boolean) => (
+    <QueryClientProvider client={client}>
+      <PrintLayoutEditor
+        layouts={{
+          default: printLayoutSettingsSchema.parse({ scope: "default" }),
+          receipt: printLayoutSettingsSchema.parse({ scope: "receipt", billFooter: "Guest copy" }),
+          units: available ? [{ productionUnitId: "kitchen", name: "Kitchen", layout: unit }] : [],
+        }}
+        units={[{ id: "kitchen", name: "Kitchen", active: true }]}
+        requestManagerApproval={vi.fn()} setNotice={vi.fn()} onSaved={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+  const view = render(renderLayout(true));
+  fireEvent.change(screen.getByRole("combobox", { name: "Layout for" }), { target: { value: "kitchen" } });
+  view.rerender(renderLayout(false));
+  expect(screen.queryByRole("button", { name: "Save layout" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Back to customer bill" }));
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Footer text" }).value).toBe("Guest copy");
+  expect(screen.getByRole<HTMLOptionElement>("option", { name: /Kitchen ticket/ }).disabled).toBe(true);
+});
+
+it("shows the network printer's actual type scale in the station sample", () => {
+  renderVisibilitySettings();
+  fireEvent.change(screen.getByRole("combobox", { name: "Layout for" }), { target: { value: "kitchen" } });
+  const size = screen.getByLabelText("Item rows text size");
+  fireEvent.change(size, { target: { value: "6" } });
+  expect(size.getAttribute("aria-valuetext")).toBe("150%");
+  expect(screen.getByText(/Paneer Tikka/, { selector: ".print-paper > div" }).style.fontSize).toBe("1.5em");
 });

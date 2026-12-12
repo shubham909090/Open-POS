@@ -45,23 +45,27 @@ export async function launchUpdateProcess(
     });
     if (handoff) {
       appendFileSync(handoff.startupLogPath, `${new Date().toISOString()} launcher started, PID ${child.pid}\n`);
-      const deadline = Date.now() + timing.startupTimeoutMs;
-      while (!existsSync(handoff.readyPath)) {
-        if (launchError) throw launchError;
-        if ((!separateConsole && child.exitCode !== null) || (child.exitCode !== null && child.exitCode !== 0) || child.signalCode !== null) {
-          throw new Error(`Update helper exited before becoming ready (code ${child.exitCode}, signal ${child.signalCode}).`);
+      const waitForSignal = async (path: string, stage: string, timeoutMessage: string) => {
+        const deadline = Date.now() + timing.startupTimeoutMs;
+        while (!existsSync(path)) {
+          if (launchError) throw launchError;
+          if ((child.exitCode !== null && (!separateConsole || child.exitCode !== 0)) || child.signalCode !== null) {
+            throw new Error(`Update helper exited before ${stage} (code ${child.exitCode}, signal ${child.signalCode}).`);
+          }
+          if (Date.now() >= deadline) throw new Error(timeoutMessage);
+          await delay(timing.pollIntervalMs);
         }
-        if (Date.now() >= deadline) throw new Error("Update helper did not become ready in time.");
-        await delay(timing.pollIntervalMs);
-      }
-      appendFileSync(handoff.startupLogPath, `${new Date().toISOString()} helper ready; shutdown authorized\n`);
+      };
+      await waitForSignal(handoff.readyPath, "becoming ready", "Update helper did not become ready in time.");
       writeFileSync(handoff.decisionPath, "go", { flag: "wx" });
+      await waitForSignal(handoff.acceptedPath, "confirming shutdown", "Update helper did not confirm shutdown in time.");
+      appendFileSync(handoff.startupLogPath, `${new Date().toISOString()} helper ready; shutdown authorized\n`);
     }
     child.unref();
   } catch (error) {
     if (handoff) {
       // Keep cancellation on disk: even a delayed helper must never install later.
-      if (!existsSync(handoff.decisionPath)) writeFileSync(handoff.decisionPath, "cancel", { flag: "wx" });
+      writeFileSync(handoff.decisionPath, "cancel");
       appendFileSync(handoff.startupLogPath, `${new Date().toISOString()} ${String(error)}\n`);
     }
     child.kill();

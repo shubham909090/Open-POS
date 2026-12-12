@@ -21,6 +21,7 @@ export function Select({
   const control = (
     <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
       <SelectPrimitive.Trigger
+        aria-label={label ?? placeholder}
         className={cn(
           "ui-select-trigger",
           className
@@ -32,7 +33,7 @@ export function Select({
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
-        <SelectPrimitive.Content className="ui-select-content">
+        <SelectPrimitive.Content position="popper" sideOffset={5} collisionPadding={10} className="ui-select-content">
           <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>

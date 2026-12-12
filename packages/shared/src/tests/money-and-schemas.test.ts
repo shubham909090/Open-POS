@@ -155,7 +155,7 @@ describe("shared table display state", () => {
     expect(getTableDisplayState({ status: "billed" })).toBe("bill_printed");
     expect(getTableDisplayState({ status: "attention" })).toBe("needs_attention");
     expect(getTableDisplayState({ status: "occupied", active: false })).toBe("disabled");
-    expect(tableDisplayLabel("bill_printed")).toBe("Bill printed");
+    expect(tableDisplayLabel("bill_printed")).toBe("Billed");
     expect(tableDisplayClass("needs_attention")).toBe("needs-attention");
   });
 

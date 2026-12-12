@@ -1,4 +1,6 @@
+import { printNotice } from "../../lib/print-queue.js";
 import { formatInr, searchMenuItems } from "@gaurav-pos/shared";
+import { CirclePlus, Printer, Send, Users } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -7,11 +9,9 @@ import { isKeyboardScopeActive } from "../../lib/keyboard-scope.js";
 import { messageOf, type NoticeSetter } from "../../lib/format.js";
 import { useKeyboardListNavigation } from "../../hooks/use-keyboard-list-navigation.js";
 import { useOperationKeys } from "../../hooks/use-operation-keys.js";
-import { type DraftItem, useHubStore } from "../../store.js";
+import { type DraftItem, type DraftPrintMode, useHubStore } from "../../store.js";
 import { LineItems } from "./line-items.js";
 import { CategoryBadge, getMenuActionVariants, MenuItemActionGroup } from "./menu-card.js";
-
-type PrintMode = "kot" | "kot_print";
 
 export function NewOrderPanel({
   tableId,
@@ -21,6 +21,7 @@ export function NewOrderPanel({
   refreshTable,
   showSearch = true,
   tableTotalPaise = 0,
+  tableGuests = 2,
 }: {
   tableId: string;
   bootstrap: Bootstrap;
@@ -29,6 +30,7 @@ export function NewOrderPanel({
   refreshTable: () => Promise<void>;
   showSearch?: boolean;
   tableTotalPaise?: number;
+  tableGuests?: number;
 }) {
   const orderScope = useRef<HTMLDivElement>(null);
   const setOrderPanel = useHubStore((state) => state.setOrderPanel);
@@ -37,18 +39,24 @@ export function NewOrderPanel({
   const changeDraftQty = useHubStore((state) => state.changeDraftQty);
   const setDraftItemNote = useHubStore((state) => state.setDraftItemNote);
   const clearDraft = useHubStore((state) => state.clearDraft);
-  const [guests, setGuests] = useState("2");
+  const submitting = useHubStore((state) => state.submittingDrafts[tableId]);
+  const setDraftSubmission = useHubStore((state) => state.setDraftSubmission);
+  const guests = useHubStore((state) => state.draftGuests[tableId] ?? String(tableGuests));
+  const setDraftGuests = useHubStore((state) => state.setDraftGuests);
+  const setGuests = (value: string) => setDraftGuests(tableId, value);
+  const guestCount = Math.max(1, Number(guests) || 1);
   const [openName, setOpenName] = useState("");
   const [openPrice, setOpenPrice] = useState("");
   const [openGroup, setOpenGroup] = useState("sg-food");
   const [openUnit, setOpenUnit] = useState("");
   const [draftSearch, setDraftSearch] = useState("");
   const draftSearchInputRef = useRef<HTMLInputElement | null>(null);
-  const operationKeys = useOperationKeys();
+  const draftRecord = useHubStore((state) => state.drafts[tableId]);
+  const operationKeys = useOperationKeys(draftRecord);
   const menuById = useMemo(() => new Map(bootstrap.menuItems.map((item) => [item.id, item])), [bootstrap.menuItems]);
   const saleGroupById = useMemo(() => new Map(bootstrap.saleGroups.map((group) => [group.id, group])), [bootstrap.saleGroups]);
   const draftTotal = draft.reduce((total, item) => total + item.pricePaise * item.quantity, 0);
-  const draftMatches = searchMenuItems(bootstrap.menuItems, draftSearch, {}).slice(0, 8);
+  const draftMatches = showSearch && draftSearch.trim() ? searchMenuItems(bootstrap.menuItems, draftSearch, { limit: 8 }) : [];
   const draftMatchIds = draftMatches.map((item) => item.id).join("|");
   const addKeyboardDraftItem = useCallback(
     (item: MenuItem) => {
@@ -61,17 +69,17 @@ export function NewOrderPanel({
   );
   const draftKeyboard = useKeyboardListNavigation({
     items: draftMatches,
-    enabled: Boolean(draftSearch.trim()),
+    enabled: !submitting && Boolean(draftSearch.trim()),
     resetKey: `${draftSearch}|${draftMatchIds}`,
     onCommit: addKeyboardDraftItem
   });
 
   const submitOrder = useMutation({
-    mutationFn: (printMode: PrintMode) => {
+    mutationFn: async (printMode: DraftPrintMode) => {
       if (draft.length === 0) throw new Error("Add at least one new dish before sending KOT.");
       const payload = {
         tableId,
-        pax: Number(guests || 1),
+        pax: guestCount,
         printMode,
         items: draft.map((item) =>
           item.openName
@@ -86,54 +94,54 @@ export function NewOrderPanel({
             : { menuItemId: item.menuItemId, menuItemVariantId: item.menuItemVariantId, quantity: item.quantity, note: item.note?.trim() || undefined }
         )
       };
-      return hubApi.submitOrder(payload, operationKeys.keyFor("orders-submit", payload));
+      const result = await hubApi.submitOrder(payload, operationKeys.keyFor("orders-submit", payload));
+      operationKeys.clear("orders-submit", payload);
+      return result;
     },
-    onSuccess: async (_result, printMode) => {
+    onSuccess: async (result, printMode) => {
       clearDraft(tableId);
       await refreshTable();
-      setOrderPanel("sent");
-      setNotice({
-        tone: "good",
-        text: printMode === "kot" ? "KOT saved. New item list is clear now." : "Print and KOT sent. New item list is clear now."
-      });
+      const current = useHubStore.getState();
+      if (current.selectedTableId !== tableId) return;
+      if (current.orderPanel === "new") setOrderPanel("sent");
+      setNotice(printMode === "kot"
+        ? { tone: "good", text: "KOT sent without printing." }
+        : printNotice("KOT saved.", result?.processed, bootstrap.setup?.printerOutputMode));
     },
-    onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
+    onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
+    onSettled: () => setDraftSubmission(tableId, undefined)
   });
-  const canSendDraft = draft.length > 0 && !submitOrder.isPending;
+  const canSendDraft = draft.length > 0 && !submitting;
+  const sendDraft = useCallback((mode: DraftPrintMode) => {
+    // The workspace can be closed and reopened before this request returns.
+    const state = useHubStore.getState();
+    if (!canSendDraft || state.updating || state.submittingDrafts[tableId]) return;
+    setDraftSubmission(tableId, mode);
+    submitOrder.mutate(mode);
+  }, [canSendDraft, setDraftSubmission, submitOrder.mutate, tableId]);
 
   useEffect(() => {
     if (!canSendDraft) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !isKeyboardScopeActive(orderScope.current)) return;
+      if (event.defaultPrevented || event.repeat || !isKeyboardScopeActive(orderScope.current)) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key === "F3") {
-        event.preventDefault();
-        submitOrder.mutate("kot");
-      }
-      if (event.key === "F6") {
-        event.preventDefault();
-        submitOrder.mutate("kot_print");
-      }
+      if (event.key !== "F3" && event.key !== "F6") return;
+      event.preventDefault();
+      sendDraft(event.key === "F3" ? "kot" : "kot_print");
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canSendDraft, submitOrder]);
+  }, [canSendDraft, sendDraft]);
 
   useEffect(() => {
     draftSearchInputRef.current?.focus();
   }, []);
 
-  const sendDraft = (printMode: PrintMode) => {
-    if (!canSendDraft) return;
-    submitOrder.mutate(printMode);
-  };
-
   const draftQuantity = draft.reduce((total, item) => total + item.quantity, 0);
-  const guestCount = Math.max(1, Number(guests) || 1);
 
   return (
-    <div ref={orderScope} className="ticket-section new-order-section">
-      {showSearch ? <section className="state-editor draft-menu-search">
+    <div ref={orderScope} className="ticket-section new-order-section" aria-busy={Boolean(submitting)}>
+      {showSearch ? <section className="state-editor draft-menu-search" inert={Boolean(submitting)}>
         <div className="state-search">
           <label className="state-search-field">
             <span>Add dish</span>
@@ -147,6 +155,7 @@ export function NewOrderPanel({
           </label>
           {draftSearch.trim() ? (
             <div className="state-search-results">
+              {!draftMatches.length && <p className="plain-state" role="status">No dishes found</p>}
               {draftMatches.map((item, index) => {
                 const variants = getMenuActionVariants(item);
                 return (
@@ -183,10 +192,10 @@ export function NewOrderPanel({
         <strong>New items{draftQuantity ? <span className="ticket-head-count">{draftQuantity}</span> : null}</strong>
         {tableTotalPaise > 0 ? <span>On table <b>{formatInr(tableTotalPaise)}</b></span> : null}
       </header>
-      <div className="ticket-lines">
+      <div className="ticket-lines" inert={Boolean(submitting)}>
         <LineItems
           emptyTitle="Add items to this order"
-          emptyText=""
+          emptyText="Search for a dish or choose a menu category."
           rows={draft.map((item) => ({
             id: item.lineKey,
             title: item.variantLabel ? `${item.name} ${item.variantLabel}` : item.name,
@@ -203,13 +212,13 @@ export function NewOrderPanel({
           }))}
         />
         <details className="open-item-details">
-          <summary>Custom item</summary>
+          <summary><CirclePlus size={15} aria-hidden="true" /> Custom item</summary>
           <form
             className="open-item-form"
             onSubmit={(event) => {
               event.preventDefault();
               const pricePaise = Math.round(Number(openPrice || 0) * 100);
-              if (!openName.trim() || pricePaise <= 0) {
+              if (!openName.trim() || !Number.isSafeInteger(pricePaise) || pricePaise <= 0) {
                 setNotice({ tone: "bad", text: "Enter open item name and price." });
                 return;
               }
@@ -256,12 +265,12 @@ export function NewOrderPanel({
       </div>
       <div className="order-action-bar guest-row">
         <div className="order-action-summary">
-          <div className="guest-count-field">
-            <label htmlFor={`guests-${tableId}`}>Guests</label>
+          <div className="guest-count-field" inert={Boolean(submitting)}>
+            <label htmlFor={`guests-${tableId}`}><Users size={13} aria-hidden="true" /> Guests</label>
             <div className="guest-stepper">
               <button type="button" aria-label="Fewer guests" disabled={guestCount <= 1} onClick={() => setGuests(String(Math.max(1, guestCount - 1)))}>−</button>
-              <input id={`guests-${tableId}`} value={guests} onChange={(event) => setGuests(event.target.value.replace(/\D/g, "").slice(0, 3))} inputMode="numeric" />
-              <button type="button" aria-label="More guests" onClick={() => setGuests(String(guestCount + 1))}>+</button>
+              <input id={`guests-${tableId}`} value={guests} onBlur={() => setGuests(String(guestCount))} onChange={(event) => setGuests(event.target.value.replace(/\D/g, "").slice(0, 3))} inputMode="numeric" />
+              <button type="button" aria-label="More guests" disabled={guestCount >= 999} onClick={() => setGuests(String(guestCount + 1))}>+</button>
             </div>
           </div>
           <div className="order-action-total" aria-live="polite">
@@ -271,11 +280,11 @@ export function NewOrderPanel({
         </div>
         <div className="send-action-row">
           <button type="button" className="action-kot" aria-label="Send KOT F3" disabled={!canSendDraft} onClick={() => sendDraft("kot")}>
-            <span>{submitOrder.isPending ? "Sending…" : "Send KOT"}</span>
+            <span><Send size={15} aria-hidden="true" /> {submitting === "kot" ? "Sending…" : "Send KOT"}</span>
             <kbd>F3</kbd>
           </button>
           <button type="button" className="secondary-button" aria-label="Print + KOT F6" disabled={!canSendDraft} onClick={() => sendDraft("kot_print")}>
-            <span>Print + KOT</span>
+            <span><Printer size={15} aria-hidden="true" /> {submitting === "kot_print" ? "Sending…" : "Print + KOT"}</span>
             <kbd>F6</kbd>
           </button>
         </div>

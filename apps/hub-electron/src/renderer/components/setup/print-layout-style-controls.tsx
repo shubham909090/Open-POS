@@ -1,5 +1,6 @@
 import type { PrintLayoutSettings } from "../../hub-api.js";
-import { printSizeLevel } from "@gaurav-pos/shared";
+import { printSizeLevel, printFontPoints } from "@gaurav-pos/shared";
+import { networkTextScale } from "./print-layout-preview.js";
 
 const defaultSectionStyle: PrintLayoutSettings["sectionStyles"][keyof PrintLayoutSettings["sectionStyles"]] = { size: "normal", bold: false, align: "left" };
 type SectionStyleKey = keyof PrintLayoutSettings["sectionStyles"];
@@ -24,41 +25,49 @@ const billOnly = new Set<string>(["restaurantName", "address", "totals"]);
 export function PrintLayoutStyleControls({
   draft,
   scope,
+  networkPrinter,
   updateSectionStyle,
 }: {
   draft: PrintLayoutSettings;
   scope: "receipt" | "unit";
+  networkPrinter: boolean;
   updateSectionStyle: (key: SectionStyleKey, patch: SectionStylePatch) => void;
 }) {
   return (
     <details className="setup-subdetails print-style-panel">
       <summary>
         <span>Text size and style</span>
-        <small>Size, bold and alignment for each part of the {scope === "receipt" ? "bill" : "ticket"}</small>
+        <small>Adjust each printed section</small>
       </summary>
       <div className="print-style-grid">
         {sectionStyleKeys.filter(([key]) => !(scope === "receipt" ? kitchenOnly : billOnly).has(key) && sectionIsVisible(key, draft, scope)).map(([key, label]) => {
           const style = draft.sectionStyles[key] ?? defaultSectionStyle;
           const shownLabel = key === "metadata" ? (scope === "receipt" ? "Bill details" : "Ticket details") : key === "footer" && draft.showFooter === false ? "QR caption" : label;
+          const level = printSizeLevel(style.size, style.sizeLevel);
+          const sizeLabel = networkPrinter
+            ? `${networkTextScale(style.size, style.sizeLevel) * 100}%`
+            : `${Number(printFontPoints(style.size, style.sizeLevel).toFixed(1))} pt`;
           return (
-            <div key={key} className="print-style-row">
+            <div key={key} className="print-style-row" role="group" aria-label={shownLabel}>
               <strong>{shownLabel}</strong>
               <div className="print-style-fields">
                 <label className="print-size-control">
-                  <span>Size <output>{printSizeLevel(style.size, style.sizeLevel)} / 10</output></span>
+                  <span>Size <output>{sizeLabel}</output></span>
                   <input
                     aria-label={`${shownLabel} text size`}
                     type="range"
                     min={0}
                     max={10}
                     step={1}
-                    value={printSizeLevel(style.size, style.sizeLevel)}
+                    value={level}
+                    aria-valuetext={sizeLabel}
                     onChange={(event) => updateSectionStyle(key, { sizeLevel: Number(event.target.value) })}
                   />
                 </label>
                 <label>
                   <span>Align</span>
                   <select
+                    aria-label={`${shownLabel} text alignment`}
                     value={style.align}
                     onChange={(event) => updateSectionStyle(key, { align: event.target.value as "left" | "center" | "right" })}
                   >
@@ -70,6 +79,7 @@ export function PrintLayoutStyleControls({
                 <label className="inline-check print-bold-check">
                   <input
                     type="checkbox"
+                    aria-label={`${shownLabel} bold`}
                     checked={style.bold}
                     onChange={(event) => updateSectionStyle(key, { bold: event.target.checked })}
                   />

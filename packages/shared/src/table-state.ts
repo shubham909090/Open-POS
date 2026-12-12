@@ -18,7 +18,7 @@ export function tableDisplayLabel(state: TableDisplayState): string {
     case "running":
       return "Running";
     case "bill_printed":
-      return "Bill printed";
+      return "Billed";
     case "needs_attention":
       return "Needs attention";
     case "disabled":

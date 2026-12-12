@@ -4,7 +4,7 @@ import { colors } from "@gaurav-pos/shared";
 import { getAndroidStatusBarTopInset } from "../lib/safe-area";
 
 /**
- * Mobile palette, mapped from the shared "pass" tokens.
+ * Mobile palette, mapped from the shared restaurant tokens.
  * Legacy key names (green*, amber*, blueBill*) are kept so screens stay readable,
  * but "green" is now the brand action colour (saffron) and money settled uses `success`.
  */
@@ -20,12 +20,15 @@ export const palette = {
   line: colors.line,
   lineSoft: colors.line,
   lineStrong: colors.lineStrong,
-  lineSubtle: "rgba(28,25,23,0.08)",
+  lineSubtle: "rgba(16,46,51,0.08)",
   white: "#ffffff",
   chrome: colors.chrome,
   chromeRaised: colors.chromeRaised,
   chromeText: colors.chromeText,
   chromeMuted: colors.chromeMuted,
+  teal: colors.teal,
+  tealSoft: colors.tealSoft,
+  tealLine: colors.tealLine,
   green: colors.accent,
   greenSoft: colors.accentSoft,
   greenBold: colors.accentDark,
@@ -44,9 +47,9 @@ export const palette = {
   surfaceElevated: "#ffffff",
   inverseText: "#ffffff",
   inverseMuted: colors.chromeMuted,
-  shadow: "rgba(28,25,23,0.08)",
-  shadowMedium: "rgba(28,25,23,0.16)",
-  shadowStrong: "rgba(20,16,12,0.30)",
+  shadow: "rgba(16,46,51,0.08)",
+  shadowMedium: "rgba(16,46,51,0.16)",
+  shadowStrong: "rgba(16,46,51,0.30)",
   blueBill: colors.blue,
   blueBillSoft: colors.blueSoft,
   blueBillLine: colors.blueLine,

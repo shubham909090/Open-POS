@@ -25,7 +25,7 @@ describe("windows update handoff", () => {
       expect(script).toContain("$_.Path -eq");
       expect(script).toContain("Get-Process -Name 'Gaurav POS Hub'");
       expect(script).toContain("-PassThru -ErrorAction Stop");
-      expect(script).toContain("$installer.WaitForExit()");
+      expect(script).toContain("$installer.WaitForExit(300000)");
       expect(script).not.toContain("-Wait -PassThru");
       expect(script).toContain("$installer.ExitCode -ne 0");
       expect(script).toContain("Start-Transcript");
@@ -48,7 +48,7 @@ describe("windows update handoff", () => {
         parentPid: 12345,
         installer: { filePath: "C:\\Temp\\setup.exe", args: ["--updated", "/S", "--force-run"] }
       });
-      expect(plan.handoff).toEqual({ readyPath: join(attemptDir, "ready"), decisionPath: join(attemptDir, "decision"), startupLogPath: join(attemptDir, "startup.log") });
+      expect(plan.handoff).toEqual({ readyPath: join(attemptDir, "ready"), decisionPath: join(attemptDir, "decision"), acceptedPath: join(attemptDir, "accepted"), startupLogPath: join(attemptDir, "startup.log") });
       const script = readFileSync(scriptPath, "utf8");
       expect(UPDATE_FAILURE_FILE).toBe("last-update-error.json");
       expect(script).toContain(`[System.IO.File]::AppendAllText(${psQuote(join(attemptDir, "startup.log"))}`);
@@ -67,7 +67,7 @@ describe("windows update handoff", () => {
       expect(failureHandler).toContain(`if ($runningHub.Count -eq 0 -and (Test-Path -LiteralPath ${psQuote(appPath)} -PathType Leaf)) {`);
       expect(failureHandler).toContain(`Start-Process -FilePath ${psQuote(appPath)} -ErrorAction Stop | Out-Null`);
       expect(failureHandler.indexOf("if ($decision -eq 'go')")).toBeLessThan(failureHandler.indexOf("Start-Process"));
-      expect(failureHandler).toContain('catch { Write-HandoffLog ("Could not reopen Hub: " + $_.Exception.Message) }');
+      expect(failureHandler).toContain('catch { $showFailure = $true; Write-HandoffLog ("Could not reopen Hub: " + $_.Exception.Message) }');
       expect(failureHandler).toContain('try { Stop-Transcript } catch { Write-HandoffLog ("Could not stop transcript: " + $_.Exception.Message) }');
       expect(script.trimEnd()).toMatch(/exit \$exitCode$/);
     } finally {

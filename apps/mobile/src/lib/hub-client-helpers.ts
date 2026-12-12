@@ -32,9 +32,9 @@ export function getLocalOnlyHubUrlMessage(hubUrl: string): string | null {
   try {
     const parsed = new URL(hubUrl);
     const hostname = parsed.hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1");
-    const isLocalOnly = hostname === "localhost" || hostname === "0.0.0.0" || hostname === "::1" || hostname.startsWith("127.");
+    const isLocalOnly = hostname === "localhost" || hostname === "localhost." || hostname === "0.0.0.0" || hostname === "::" || hostname === "::1" || hostname.startsWith("127.");
     if (!isLocalOnly) return null;
-    return `This QR points to ${hubUrl}. On Android, that address means this phone, not the hub. In the hub app, set Hub public URL to the hub PC LAN address, for example http://192.168.1.20:3737, then create a fresh QR.`;
+    return `The address ${hubUrl} points to this phone. Enter the hub PC’s network address, or update Hub public URL on the PC and create a fresh QR.`;
   } catch {
     return null;
   }

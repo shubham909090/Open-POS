@@ -5,6 +5,8 @@ import { formatPosDateTime } from "@gaurav-pos/shared";
 import { hubApi, type BackupSummary, type PendingRestoreSummary } from "../../hub-api.js";
 import type { ManagerApproval, ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
 import { messageOf } from "../../lib/format.js";
+import { openHubSection } from "../setup/settings-workspace.js";
+import { Notice } from "../ui/notice.js";
 import { EmptyState } from "../ui/empty-state.js";
 
 export function BackupPanel({
@@ -29,17 +31,19 @@ export function BackupPanel({
   const [restoreConfirmation, setRestoreConfirmation] = useState("");
   const [deleteFile, setDeleteFile] = useState<string | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ variant: "error" | "success"; text: string } | null>(null);
+  const showError = (error: unknown) => setStatus({ variant: "error", text: messageOf(error) });
+  const showSuccess = (text: string) => setStatus({ variant: "success", text });
 
   const createBackup = useMutation({
     mutationFn: () => hubApi.createBackup(label.trim() || "Manual backup"),
-    onMutate: () => setStatusMessage(null),
+    onMutate: () => setStatus(null),
     onSuccess: async (backup) => {
       setLabel("");
-      setStatusMessage(`Created ${backup.label}.`);
+      showSuccess(`Created ${backup.label}.`);
       await onChanged();
     },
-    onError: () => setStatusMessage(null),
+    onError: showError,
   });
   const scheduleRestore = useMutation({
     mutationFn: (payload: { backup: BackupSummary; masterApproval: ManagerApproval; restartNow: boolean }) =>
@@ -49,13 +53,13 @@ export function BackupPanel({
         restartNow: payload.restartNow,
         masterApproval: payload.masterApproval,
       }),
-    onMutate: () => setStatusMessage(null),
+    onMutate: () => setStatus(null),
     onSuccess: async (result) => {
       closeRestorePanel();
-      setStatusMessage(result.restartNow ? "Restore scheduled and restart requested." : "Restore scheduled for next restart.");
+      showSuccess(result.restartNow ? "Restore scheduled and restart requested." : "Restore scheduled for next restart.");
       await onChanged();
     },
-    onError: () => setStatusMessage(null),
+    onError: showError,
   });
   const deleteBackup = useMutation({
     mutationFn: (payload: { backup: BackupSummary; masterApproval: ManagerApproval }) =>
@@ -65,29 +69,29 @@ export function BackupPanel({
       }),
     onSuccess: async () => {
       closeDeletePanel();
-      setStatusMessage("Backup deleted.");
+      showSuccess("Backup deleted.");
       await onChanged();
     },
-    onMutate: () => setStatusMessage(null),
-    onError: () => setStatusMessage(null),
+    onMutate: () => setStatus(null),
+    onError: showError,
   });
   const cancelPendingRestore = useMutation({
     mutationFn: (masterApproval: ManagerApproval) => hubApi.cancelPendingRestore(masterApproval),
-    onMutate: () => setStatusMessage(null),
+    onMutate: () => setStatus(null),
     onSuccess: async (result) => {
-      setStatusMessage(result.canceled ? "Pending restore cancelled." : "No pending restore was scheduled.");
+      showSuccess(result.canceled ? "Pending restore cancelled." : "No pending restore was scheduled.");
       await onChanged();
     },
-    onError: () => setStatusMessage(null),
+    onError: showError,
   });
   const restartPendingRestore = useMutation({
     mutationFn: (masterApproval: ManagerApproval) => hubApi.restartPendingRestore(masterApproval),
     onSuccess: async () => {
-      setStatusMessage("Restart requested.");
+      showSuccess("Restart requested.");
       await onChanged();
     },
-    onMutate: () => setStatusMessage(null),
-    onError: () => setStatusMessage(null),
+    onMutate: () => setStatus(null),
+    onError: showError,
   });
 
   const selectedRestoreBackup = backups.find((backup) => backup.fileName === restoreFile) ?? null;
@@ -174,7 +178,7 @@ export function BackupPanel({
     <section className="panel reports-wide backup-panel">
       <div className="panel-title">
         <h2>Backups</h2>
-        <span>{loading ? "Loading" : `${backups.length} manual saved`}</span>
+        <span>{loading ? "Loading" : `${backups.length} manual backup${backups.length === 1 ? "" : "s"}`}</span>
       </div>
 
       {pendingRestore ? (
@@ -198,7 +202,12 @@ export function BackupPanel({
         <p className="small-muted">Checking pending restore...</p>
       ) : null}
 
-      {!masterPinConfigured ? <p className="warning-text">Create Master PIN first.</p> : null}
+      {!masterPinConfigured ? (
+        <Notice variant="warning" className="backup-access">
+          <span>Create a Master PIN to restore or delete backups.</span>
+          <button type="button" className="secondary-button" onClick={() => openHubSection("security")}>Open Security</button>
+        </Notice>
+      ) : null}
 
       <form
         className="inline-form backup-create-form"
@@ -217,15 +226,12 @@ export function BackupPanel({
         </button>
       </form>
 
-      <BackupMutationMessage
-        errors={[createBackup.error, scheduleRestore.error, deleteBackup.error, cancelPendingRestore.error, restartPendingRestore.error]}
-        success={statusMessage}
-      />
+      {status ? <Notice variant={status.variant}>{status.text}</Notice> : null}
 
       <div className="record-list backup-list">
         {loading ? <p className="small-muted">Loading backups...</p> : null}
         {!loading && backups.length === 0 ? (
-          <EmptyState title="No manual backups yet" description="Create one before major setup changes or a risky restore test." />
+          <EmptyState icon={<DatabaseBackup size={22} aria-hidden="true" />} title="No manual backups yet" description="Create a local backup before changing the menu, prices or tax rates." />
         ) : null}
         {backups.map((backup) => (
           <article key={backup.fileName} className="record-row backup-row">
@@ -238,6 +244,7 @@ export function BackupPanel({
               <button
                 type="button"
                 className="secondary-button"
+                aria-expanded={selectedRestoreBackup?.fileName === backup.fileName}
                 onClick={() => openRestorePanel(backup)}
                 disabled={!masterPinConfigured || restoreBlocked}
               >
@@ -247,6 +254,7 @@ export function BackupPanel({
               <button
                 type="button"
                 className="secondary-button danger-outline"
+                aria-expanded={selectedDeleteBackup?.fileName === backup.fileName}
                 onClick={() => openDeletePanel(backup)}
                 disabled={!masterPinConfigured || destructiveBusy || pendingRestore?.backup.fileName === backup.fileName}
               >
@@ -262,7 +270,7 @@ export function BackupPanel({
                 <code className="backup-confirmation-target">{backup.fileName}</code>
                 <label>
                   Filename confirmation
-                  <input value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)} />
+                  <input autoFocus value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)} />
                 </label>
                 <div className="form-actions">
                   <button type="button" className="secondary-button" onClick={closeRestorePanel}>
@@ -295,7 +303,7 @@ export function BackupPanel({
                 <code className="backup-confirmation-target">{backup.fileName}</code>
                 <label>
                   Filename confirmation
-                  <input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} />
+                  <input autoFocus value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} />
                 </label>
                 <div className="form-actions">
                   <button type="button" className="secondary-button" onClick={closeDeletePanel}>
@@ -317,13 +325,6 @@ export function BackupPanel({
       </div>
     </section>
   );
-}
-
-function BackupMutationMessage({ errors, success }: { errors: unknown[]; success: string | null }) {
-  const error = errors.find(Boolean);
-  if (error) return <p className="warning-text">{messageOf(error)}</p>;
-  if (success) return <p className="small-muted">{success}</p>;
-  return null;
 }
 
 function formatBackupSize(sizeBytes: number): string {

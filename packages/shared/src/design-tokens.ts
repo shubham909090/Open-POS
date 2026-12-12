@@ -5,46 +5,50 @@
  * Mobile reads them directly as TypeScript imports.
  *
  * Keep this minimal — only values used by both apps belong here.
- * Direction "the pass": graphite chrome, warm paper, white cards; colour carries meaning only.
+ * Petrol and teal identify navigation. Order and payment states keep distinct colors.
  */
 
 export const colors = {
-  ink: "#1c1917",
-  ink2: "#44403c",
-  focusRing: "#44403c",
-  muted: "#6f675f",
-  faint: "#a1988e",
-  paper: "#ece8e1",
+  ink: "#142b30",
+  ink2: "#344e54",
+  focusRing: "#116760",
+  muted: "#52676d",
+  faint: "#617479",
+  paper: "#eef3f4",
   panel: "#ffffff",
-  wash: "#f6f3ef",
-  sunken: "#e4dfd7",
-  line: "#e5dfd6",
-  lineStrong: "#cbc2b5",
-  chrome: "#1f1c19",
-  chromeRaised: "#2b2723",
-  chromeText: "#f1ede7",
-  chromeMuted: "#a8a097",
+  wash: "#f6f9f9",
+  sunken: "#e1e9ea",
+  line: "#dce5e6",
+  lineStrong: "#bacbcc",
+  chrome: "#102e33",
+  chromeRaised: "#1d4045",
+  chromeText: "#f4fbfa",
+  chromeMuted: "#b1c9cc",
+  chromeLine: "#34565c",
+  teal: "#116760",
+  tealSoft: "#e0f3ee",
+  tealLine: "#a8d9cf",
   /** Saffron: kitchen and running table. */
-  accent: "#c2410c",
-  accentDark: "#9a3412",
-  accentBright: "#f26a1b",
-  accentSoft: "#fff0e5",
-  accentLine: "#f6c7a3",
-  /** Green: money settled only. */
-  success: "#157f3c",
-  successSoft: "#e9f6ee",
-  successLine: "#b5dfc4",
-  warning: "#9a5b06",
-  warningSoft: "#fdf5df",
-  warningLine: "#ecd08f",
-  danger: "#b42318",
-  dangerSoft: "#fef0ef",
-  dangerLine: "#f3c0bb",
+  accent: "#bc430e",
+  accentDark: "#91330d",
+  accentBright: "#ff884e",
+  accentSoft: "#fff1e7",
+  accentLine: "#f6c6a4",
+  /** Green: settlement or successful action. */
+  success: "#137342",
+  successSoft: "#e7f6ec",
+  successLine: "#acdebd",
+  warning: "#8c5507",
+  warningSoft: "#fff5dc",
+  warningLine: "#ecd18c",
+  danger: "#b42328",
+  dangerSoft: "#fff0ef",
+  dangerLine: "#f4bfbe",
   /** Indigo: bill printed, waiting for money. */
-  blue: "#4338ca",
-  blueSoft: "#eef0fd",
-  blueLine: "#c8cdf6",
-  sidebar: "#1f1c19",
+  blue: "#384fb3",
+  blueSoft: "#edf1ff",
+  blueLine: "#c4cdf9",
+  sidebar: "#102e33",
 } as const;
 
 export const radius = {
@@ -75,7 +79,7 @@ export const fontSize = {
   "2xl": 25,
 } as const;
 
-export const controlHeight = { desktop: 32, touch: 44 } as const;
+export const controlHeight = { desktop: 34, touch: 44 } as const;
 export const feedbackTiming = { successNoticeMs: 4000 } as const;
 
 export type ColorToken = keyof typeof colors;

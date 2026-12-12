@@ -34,5 +34,6 @@ export function kitchenTicketAge(createdAt?: string, now = Date.now()): string |
   const timestamp = Date.parse(createdAt);
   if (!Number.isFinite(timestamp)) return null;
   const minutes = Math.max(0, Math.floor((now - timestamp) / 60_000));
+  if (minutes === 0) return "Just now";
   return minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`;
 }

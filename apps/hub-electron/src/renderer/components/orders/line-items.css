@@ -1,0 +1,11 @@
+.line-row .line-change { font-size: 11.5px; color: var(--accent-dark); font-weight: 650; }
+.line-row.removed .line-change { color: var(--danger); }
+.line-list .line-row .line-note-field { min-width: 0; }
+.line-list .line-row .line-note-field > summary { max-width: 100%; gap: 5px; white-space: nowrap; }
+.line-note-field summary > svg { flex-shrink: 0; }
+.line-note-field:not([open]) summary > svg { transform: rotate(-90deg); }
+.line-note-field summary > span { overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--muted); }
+.line-row .line-note-entry { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.line-row .line-note-entry input { min-width: 0; width: 100%; min-height: 32px; }
+.line-note-entry small { flex-shrink: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.line-row .line-note-text { overflow-wrap: anywhere; }

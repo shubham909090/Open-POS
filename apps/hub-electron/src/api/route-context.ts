@@ -1,3 +1,4 @@
+import type { DeliveryConfig } from "../config/delivery.js";
 import type { FastifyInstance } from "fastify";
 import type { BackupService } from "../db/backup-service.js";
 import type { HubDatabase } from "../db/database.js";
@@ -19,6 +20,7 @@ export type HubServerInput = {
   syncBridge?: ConvexSyncBridge;
   licenseRequired?: boolean;
   eventBus: EventBus<unknown>;
+  delivery?: DeliveryConfig;
   publicUrl?: string;
   requestRestart?: () => void;
 };

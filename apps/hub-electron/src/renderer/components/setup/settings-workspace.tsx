@@ -1,5 +1,6 @@
 import { Search, X, type LucideIcon } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -10,6 +11,25 @@ import {
   SettingsPageActiveContext,
   SettingsPageContext,
 } from "./setup-card.js";
+import { useHubStore } from "../../store.js";
+import { advancedSections, setupSections } from "./settings-sections.js";
+
+type SectionId = (typeof setupSections | typeof advancedSections)[number]["id"];
+const navigateEvent = "hub:open-section";
+
+/** Open a section even if its workspace is mounted with an active search. */
+export function openHubSection(id: SectionId) {
+  const isSetup = setupSections.some((section) => section.id === id);
+  const view = isSetup ? "setup" : "advanced";
+  const key = isSetup ? "hub-settings-section" : "hub-advanced-section";
+  const store = useHubStore.getState();
+  window.localStorage.setItem(key, id);
+  if (store.view === view) {
+    window.dispatchEvent(new CustomEvent(navigateEvent, { detail: id }));
+  } else {
+    store.setView(view);
+  }
+}
 
 export interface SettingsSection<Id extends string = string> {
   id: Id;
@@ -72,12 +92,24 @@ export function SettingsWorkspace<Id extends string>({
     return () => window.removeEventListener("keydown", focusSearch);
   }, []);
 
-  function select(id: Id) {
-    if (id !== selected) window.scrollTo({ top: 0, behavior: "instant" });
+  const select = useCallback((id: Id) => {
+    window.scrollTo({ top: 0, behavior: "instant" });
     setSelected(id);
     setVisited((value) => (value.includes(id) ? value : [...value, id]));
     window.localStorage.setItem(storageKey, id);
-  }
+  }, [storageKey]);
+
+  useEffect(() => {
+    const open = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      const match = sections.find((section) => section.id === event.detail);
+      if (!match) return;
+      setSearch("");
+      select(match.id);
+    };
+    window.addEventListener(navigateEvent, open);
+    return () => window.removeEventListener(navigateEvent, open);
+  }, [sections, select]);
 
   function navigateByKey(event: KeyboardEvent<HTMLElement>) {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -178,6 +210,7 @@ export function SettingsWorkspace<Id extends string>({
       <div className="settings-content">
         <header className="settings-page-heading">
           <h2>{current.title}</h2>
+          <p>{current.description}</p>
         </header>
         <SettingsPageContext.Provider value>
           {visited.map((id) => (

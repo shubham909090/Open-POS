@@ -1,0 +1,24 @@
+.csv-import-box .csv-import-copy { display: grid; gap: 4px; }
+.csv-import-box .csv-import-copy strong { color: var(--ink); font-size: 14px; }
+.csv-import-box .csv-import-copy span,
+.csv-import-box .csv-file-name { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.csv-import-box .csv-file-button { position: relative; font-size: 13px; }
+.csv-import-box .csv-file-button:has(:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.csv-import-box .csv-file-button:has(:disabled) { opacity: .65; cursor: wait; }
+.csv-import-box .csv-file-button:hover:not(:has(:disabled)) { background: var(--chrome-raised); }
+
+.csv-import-box .csv-import-result { display: grid; gap: 8px; padding: 0; }
+.csv-import-box .csv-import-errors { margin: 0; padding: 0; list-style: none; }
+.csv-import-box .csv-import-errors li {
+  display: grid;
+  grid-template-columns: minmax(5em, max-content) minmax(0, 1fr);
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.csv-import-box .csv-import-errors strong { color: var(--warning); }
+.csv-import-box .csv-error-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.csv-import-box .csv-error-pages span { margin-right: auto; color: var(--muted); font-size: 12px; }

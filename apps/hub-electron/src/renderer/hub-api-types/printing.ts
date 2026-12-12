@@ -10,24 +10,20 @@ export interface PrintJob {
   bill_number?: number | null;
   ticket_sequence?: number | null;
   printer_name?: string | null;
+  printer_host?: string | null;
+  printer_port?: number | null;
+  production_unit_id?: string | null;
   status: string;
   attempts: number;
   last_error?: string | null;
   created_at: string;
+  updated_at?: string;
 }
 
-export interface PrintProcessSummary {
-  printed: number;
-  failed: number;
-  skipped?: number;
-}
+export type { PrintProcessSummary } from "@gaurav-pos/shared";
 
-export interface SystemPrinterInfo {
-  name: string;
-  displayName: string;
-  isDefault: boolean;
-  status?: string;
-}
+export type { SystemPrinterInfo } from "../../printing/printer-discovery.js";
+export type { NetworkPrinter, PrinterNetwork } from "../../printing/network-printers.js";
 
 export type BillPrinterSlot = "default" | "alternate";
 

@@ -1,5 +1,5 @@
 import { formatCompactInr } from "@gaurav-pos/shared";
-import { Beer, Coffee, Package, Utensils, Wine } from "lucide-react";
+import { Beer, Coffee, Package, Plus, Utensils, Wine } from "lucide-react";
 import type { MenuItem } from "../../hub-api.js";
 import { EmptyState } from "../ui/empty-state.js";
 import type { PointerEvent } from "react";
@@ -21,6 +21,7 @@ export function MenuResultSection({
   onItemPointerMove,
   setItemElement,
   emptyText,
+  onShowMore,
   mixed = false,
   draftCounts
 }: {
@@ -35,10 +36,14 @@ export function MenuResultSection({
   onItemPointerMove?: (index: number, event: PointerEvent<HTMLElement>) => void;
   setItemElement?: (index: number, element: HTMLElement | null) => void;
   emptyText?: string;
+  onShowMore?: () => void;
 }) {
   return (
     <div className={`menu-result-section${mixed ? " mixed" : ""}`}>
-      <h3 className="menu-result-title">{title}</h3>
+      <div className="menu-result-head">
+        <h3 className="menu-result-title">{title}</h3>
+        {items.length > 0 && <span><kbd>↑</kbd><kbd>↓</kbd> Move <kbd>Enter</kbd> Add</span>}
+      </div>
       {items.length ? (
         <div className="menu-grid">
           {items.map((item, index) => (
@@ -52,6 +57,7 @@ export function MenuResultSection({
               onAdd={(variantId) => onAdd(selectedTableId, item, variantId)}
             />
           ))}
+          {onShowMore && <button type="button" className="secondary-button menu-show-more" onClick={onShowMore}>Show more dishes</button>}
         </div>
       ) : emptyText ? (
         <EmptyState title="No dishes found" description={emptyText} />
@@ -87,7 +93,7 @@ export function MenuCard({
       <article ref={rowRef} className={className} onPointerMove={onActive}>
         <button type="button" className="menu-tile-button" onClick={() => onAdd(single.id || undefined)} aria-label={`${item.name} + ${actionLabel}`}>
           <strong className="menu-tile-name" title={item.name}>{item.name}</strong>
-          <span className="menu-tile-price">{actionLabel}</span>
+          <span className="menu-tile-price">{actionLabel}<Plus size={16} aria-hidden="true" /></span>
         </button>
         {countBadge}
       </article>

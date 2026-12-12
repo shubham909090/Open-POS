@@ -66,6 +66,7 @@ async function createWindow() {
   refreshBranding();
 
   await mainWindow.loadURL(hub.url);
+  hub.confirmWindowReady();
   mainWindow.on("closed", () => {
     unsubscribeBranding();
     mainWindow = null;

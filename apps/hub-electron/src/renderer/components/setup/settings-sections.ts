@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  Bike,
   ChefHat,
   Cloud,
   KeyRound,
@@ -57,17 +58,17 @@ export const setupSections = [
     id: "printers",
     title: "Printers & receipts",
     description:
-      "Choose bill printers, test the output and fine-tune receipt and kitchen layouts.",
+      "Find printers, update network addresses and check receipt and kitchen layouts.",
     group: "Devices & payments",
     keywords:
-      "printer receipt bill kot text font size layout usb network lan test",
+      "printer receipt bill kot text font size layout usb network lan test ip address change changed discovery devices wifi ethernet port",
     icon: Printer,
   },
   {
     id: "payment",
     title: "Payment QR",
     description:
-      "One reusable payment QR for customer bills and every paired staff phone.",
+      "Customer bills and paired staff phones share this payment destination.",
     group: "Devices & payments",
     keywords:
       "payment qr upi gpay google pay upload replace download master pin size",
@@ -77,10 +78,18 @@ export const setupSections = [
     id: "devices",
     title: "Staff devices",
     description:
-      "Pair staff phones with the right role and manage their access to this hub.",
+      "See which staff devices are connected to this hub and manage their access.",
     group: "Devices & payments",
-    keywords: "device pair phone captain waiter kitchen scan qr revoke",
+    keywords: "device pair phone captain waiter kitchen scan qr revoke tablet network online offline session",
     icon: Smartphone,
+  },
+  {
+    id: "delivery",
+    title: "Delivery channels",
+    description: "Connect Swiggy and Zomato orders to this Hub through UrbanPiper.",
+    group: "Connection",
+    keywords: "swiggy zomato online aggregator orders delivery urbanpiper integration outlet",
+    icon: Bike,
   },
   {
     id: "cloud",
@@ -88,7 +97,7 @@ export const setupSections = [
     description:
       "Manage this hub’s cloud connection, license and optional cloud backup.",
     group: "Connection",
-    keywords: "cloud url license backup secret security sync activation",
+    keywords: "cloud url license backup secret security sync activation public hub address",
     icon: Cloud,
   },
 ] as const satisfies readonly SettingsSection[];
@@ -123,7 +132,7 @@ export const advancedSections = [
     id: "print-queue",
     title: "Print queue",
     description:
-      "Inspect recent print jobs and retry processing queued output.",
+      "Review failed tickets, check destinations and run waiting jobs.",
     group: "Maintenance",
     keywords: "print jobs failed queue attempts printer",
     icon: ReceiptText,

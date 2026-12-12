@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { formatInr } from "@gaurav-pos/shared";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Search, Trash2 } from "lucide-react";
 import { hubApi, type AlcoholCatalog, type Bootstrap } from "../../hub-api.js";
 import { type NoticeSetter, messageOf } from "../../lib/format.js";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
 import { AlcoholEditForm } from "./alcohol-edit-form.js";
 import { AlcoholItemCreatePanel } from "./alcohol-item-create-panel.js";
+import { EmptyState } from "../ui/empty-state.js";
 import { Segmented } from "../ui/segmented.js";
 
 export function AlcoholItemsPanel({
@@ -87,27 +88,28 @@ export function AlcoholItemsPanel({
           <h2>Alcohol catalog</h2>
           <span>{filteredCatalogItems.length} {status} items</span>
         </div>
-        <div className="setup-search-row">
-          <input
-            value={catalogSearch}
-            aria-label="Search alcohol catalog"
-            onChange={(event) => setCatalogSearch(event.target.value)}
-            placeholder="Search liquor, cocktails, variants, or counter"
+        <div className="alcohol-catalog-tools">
+          <label className="alcohol-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              value={catalogSearch}
+              aria-label="Search alcohol catalog"
+              onChange={(event) => setCatalogSearch(event.target.value)}
+              placeholder="Search liquor, cocktails, variants or counter"
+            />
+          </label>
+          <Segmented
+            className="catalog-status-filter"
+            value={status}
+            onChange={(value) => { setStatus(value); setEditingId(null); }}
+            options={[
+              { value: "active", label: `Active (${activeCount})` },
+              { value: "disabled", label: `Disabled (${catalog.items.length - activeCount})` },
+            ]}
           />
-          <button type="button" className="danger-link" disabled={catalog.items.length === 0 || bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>
-            Delete all alcohol
-          </button>
-          {catalogSearchCapped ? <small>Showing first {filteredCatalogItems.length} matches. Keep typing to narrow.</small> : null}
         </div>
-        <Segmented
-          className="catalog-status-filter"
-          value={status}
-          onChange={(value) => { setStatus(value); setEditingId(null); }}
-          options={[
-            { value: "active", label: `Active (${activeCount})` },
-            { value: "disabled", label: `Disabled (${catalog.items.length - activeCount})` },
-          ]}
-        />
+        {catalogSearchCapped ? <small className="soft-note">Showing the first {filteredCatalogItems.length} matches. Keep typing to narrow.</small> : null}
         <div className="report-table-wrap alcohol-catalog-wrap">
           <table className="data-table alcohol-catalog-table">
             <thead>
@@ -120,81 +122,94 @@ export function AlcoholItemsPanel({
               </tr>
             </thead>
             <tbody>
-          {filteredCatalogItems.map((item) => (
-            <Fragment key={item.id}>
-              <tr>
-                <td className="strong-cell">{item.name}<span className={`record-status ${item.active ? "active" : "disabled"}`}>{item.active ? "Active" : "Disabled"}</span></td>
-                <td>{item.type === "plain_liquor" ? "Plain liquor" : "Prepared product"}</td>
-                <td className="wrap-cell">
-                  {item.type === "plain_liquor"
-                    ? `${item.large_bottle_ml} ml / ${item.small_bottle_ml} ml`
-                    : item.recipeIngredients
-                        .map(
-                          (entry) =>
-                            `${entry.ml_per_unit} ml ${entry.liquor_name}`,
-                        )
-                        .join(", ") || "No liquor recipe"}
-                </td>
-                <td>
-                  <div className="variant-price-list">
-                    {(item.variants ?? [])
-                      .filter((variant) => !item.active || Boolean(variant.active))
-                      .map((variant) => (
-                        <span key={variant.id}>
-                          {variant.label} {formatInr(variant.price_paise)}
-                        </span>
-                      ))}
-                  </div>
-                </td>
-                <td className="action-cell">
-                  <button
-                    type="button"
-                    className="secondary-inline compact"
-                    onClick={() =>
-                      setEditingId((current) =>
-                        current === item.id ? null : item.id,
-                      )
-                    }
-                  >
-                    <Pencil size={14} />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-inline compact danger"
-                    disabled={deleteItem.isPending}
-                    onClick={() => deleteItem.mutate(item)}
-                    aria-label={`Delete ${item.name}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </td>
-              </tr>
-              {editingId === item.id ? (
-                <tr>
-                  <td colSpan={5} className="report-table-detail alcohol-edit-cell">
-                    <AlcoholEditForm
-                      item={item}
-                      plainLiquors={plainLiquors}
-                      units={bootstrap.productionUnits.filter(
-                        (unit) => unit.active,
-                      )}
-                      onCancel={() => setEditingId(null)}
-                      onSaved={async () => {
-                        setEditingId(null);
-                        await invalidate();
-                      }}
-                      setNotice={setNotice}
-                    />
-                  </td>
-                </tr>
-              ) : null}
-            </Fragment>
-          ))}
+              {filteredCatalogItems.map((item) => (
+                <Fragment key={item.id}>
+                  <tr>
+                    <td className="strong-cell">
+                      <strong>{item.name}</strong>
+                      {item.production_unit_name ? <small>{item.production_unit_name}</small> : null}
+                    </td>
+                    <td>{item.type === "plain_liquor" ? "Plain liquor" : "Prepared product"}</td>
+                    <td className="wrap-cell">
+                      {item.type === "plain_liquor"
+                        ? `${item.large_bottle_ml} ml / ${item.small_bottle_ml} ml`
+                        : item.recipeIngredients
+                            .map(
+                              (entry) =>
+                                `${entry.ml_per_unit} ml ${entry.liquor_name}`,
+                            )
+                            .join(", ") || "No liquor recipe"}
+                    </td>
+                    <td>
+                      <div className="variant-price-list">
+                        {(item.variants ?? [])
+                          .filter((variant) => !item.active || Boolean(variant.active))
+                          .map((variant) => (
+                            <span key={variant.id}>
+                              {variant.label} {formatInr(variant.price_paise)}
+                            </span>
+                          ))}
+                      </div>
+                    </td>
+                    <td className="action-cell">
+                      <button
+                        type="button"
+                        className="secondary-inline compact"
+                        aria-expanded={editingId === item.id}
+                        onClick={() =>
+                          setEditingId((current) =>
+                            current === item.id ? null : item.id,
+                          )
+                        }
+                      >
+                        <Pencil size={14} />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-inline compact danger"
+                        disabled={deleteItem.isPending}
+                        onClick={() => deleteItem.mutate(item)}
+                        aria-label={`Delete ${item.name}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                  {editingId === item.id ? (
+                    <tr>
+                      <td colSpan={5} className="report-table-detail alcohol-edit-cell">
+                        <AlcoholEditForm
+                          item={item}
+                          plainLiquors={plainLiquors}
+                          units={bootstrap.productionUnits.filter(
+                            (unit) => unit.active,
+                          )}
+                          onCancel={() => setEditingId(null)}
+                          onSaved={async () => {
+                            setEditingId(null);
+                            await invalidate();
+                          }}
+                          setNotice={setNotice}
+                        />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              ))}
             </tbody>
           </table>
-          {!filteredCatalogItems.length ? <p className="plain-state">No {status} alcohol items{catalogNeedle ? " match this search" : ""}.</p> : null}
+          {!filteredCatalogItems.length ? (
+            <EmptyState
+              title={`No ${status} alcohol items${catalogNeedle ? " match this search" : ""}.`}
+              description={!catalog.items.length ? "Add an item or import a CSV above to start your catalog." : undefined}
+              action={catalogNeedle ? <button type="button" className="secondary-button" onClick={() => setCatalogSearch("")}>Clear search</button> : null}
+            />
+          ) : null}
         </div>
+        <button type="button" className="quiet-danger-button alcohol-delete-all" disabled={catalog.items.length === 0 || bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>
+          <Trash2 size={14} aria-hidden="true" /> Delete all alcohol
+        </button>
       </section>
     </div>
   );

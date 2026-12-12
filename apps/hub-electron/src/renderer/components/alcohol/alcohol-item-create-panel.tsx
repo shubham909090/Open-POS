@@ -1,7 +1,7 @@
 import { AlcoholNumberField } from "./alcohol-number-field.js";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { FileUp, Plus, X } from "lucide-react";
 import { hubApi, type AlcoholCatalog, type Bootstrap, type CsvImportResult } from "../../hub-api.js";
 import { messageOf, rupeesToPaise, type NoticeSetter } from "../../lib/format.js";
 import { CsvImportBox } from "../ui/csv-import-box.js";
@@ -157,128 +157,130 @@ function AlcoholItemCreatePanel({
       : rupeesToPaise(productPrice) > 0);
 
   return (
-    <details className="create-disclosure alcohol-form-panel alcohol-create-details">
-      <summary>Add alcohol item</summary>
-      <form
-        className="alcohol-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          create.mutate();
-        }}
-      >
-        <label>
-          Type
-          <select value={type} onChange={(event) => setType(event.target.value as "plain_liquor" | "prepared_product")}>
-            <option value="plain_liquor">Plain liquor</option>
-            <option value="prepared_product">Prepared alcohol product</option>
-          </select>
-        </label>
-        <label>
-          Name
-          <input value={name} onChange={(event) => setName(event.target.value)} placeholder={type === "plain_liquor" ? "Royal Stag" : "Whisky Sour"} />
-        </label>
-        <label>
-          Bar counter
-          <select value={unitId} onChange={(event) => setUnitId(event.target.value)}>
-            <option value="">Alcohol group default</option>
-            {bootstrap.productionUnits
-              .filter((unit) => unit.active)
-              .map((unit) => (
-                <option key={unit.id} value={unit.id}>
-                  {unit.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        {type === "plain_liquor" ? (
-          <div className="alcohol-form-groups">
-            <fieldset>
-              <legend>Bottle sizes</legend>
-              <AlcoholNumberField label="Large" unit="ml" value={largeMl} onChange={(event) => setLargeMl(event.target.value)} inputMode="numeric" aria-label="Large ml" />
-              <AlcoholNumberField label="Small" unit="ml" value={smallMl} onChange={(event) => setSmallMl(event.target.value)} inputMode="numeric" aria-label="Small ml" />
-            </fieldset>
-            <fieldset>
-              <legend>Opening stock</legend>
-              <label>
-                Large bottles
-                <input value={sealedLarge} onChange={(event) => setSealedLarge(event.target.value)} inputMode="numeric" />
-              </label>
-              <label>
-                Small bottles
-                <input value={sealedSmall} onChange={(event) => setSealedSmall(event.target.value)} inputMode="numeric" />
-              </label>
-              <AlcoholNumberField label="Open large" unit="ml" value={openMl} onChange={(event) => setOpenMl(event.target.value)} inputMode="numeric" aria-label="Open large ml" />
-            </fieldset>
-            <fieldset>
-              <legend>Menu prices</legend>
-              <AlcoholNumberField label="30 ml peg" unit="₹" value={shotPrice} onChange={(event) => setShotPrice(event.target.value)} inputMode="decimal" placeholder="120" aria-label="30 ml price" />
-              <AlcoholNumberField label="Small bottle" unit="₹" value={smallPrice} onChange={(event) => setSmallPrice(event.target.value)} inputMode="decimal" placeholder="480" aria-label="Small bottle price" />
-              <AlcoholNumberField label="Large bottle" unit="₹" value={largePrice} onChange={(event) => setLargePrice(event.target.value)} inputMode="decimal" placeholder="1800" aria-label="Large bottle price" />
-            </fieldset>
-          </div>
-        ) : (
-          <>
-            <label className="alcohol-product-price">
-              Price
-              <input value={productPrice} onChange={(event) => setProductPrice(event.target.value)} inputMode="decimal" placeholder="350" />
-            </label>
-            <div className="recipe-list">
-              {recipe.map((row, index) => (
-                <div className="recipe-row" key={index}>
-                  <select
-                    value={row.liquorMenuItemId}
-                    onChange={(event) =>
-                      setRecipe((current) =>
-                        current.map((entry, entryIndex) =>
-                          entryIndex === index ? { ...entry, liquorMenuItemId: event.target.value } : entry,
-                        ),
-                      )
-                    }
-                  >
-                    <option value="">Choose liquor</option>
-                    {plainLiquors.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    value={row.mlPerUnit}
-                    onChange={(event) =>
-                      setRecipe((current) =>
-                        current.map((entry, entryIndex) =>
-                          entryIndex === index ? { ...entry, mlPerUnit: event.target.value } : entry,
-                        ),
-                      )
-                    }
-                    inputMode="numeric"
-                    placeholder="ml"
-                  />
-                  <button type="button" onClick={() => setRecipe((current) => current.filter((_, entryIndex) => entryIndex !== index))}>
-                    <X size={14} />
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                className="secondary-inline"
-                onClick={() => setRecipe((current) => [...current, { liquorMenuItemId: plainLiquors[0]?.id ?? "", mlPerUnit: "30" }])}
-              >
-                <Plus size={14} />
-                Add liquor
-              </button>
+    <div className="catalog-create-actions alcohol-create-actions">
+      <details className="create-disclosure alcohol-form-panel alcohol-create-details">
+        <summary><Plus size={16} aria-hidden="true" /> Add alcohol item</summary>
+        <form
+          className="alcohol-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            create.mutate();
+          }}
+        >
+          <label>
+            Type
+            <select value={type} onChange={(event) => setType(event.target.value as "plain_liquor" | "prepared_product")}>
+              <option value="plain_liquor">Plain liquor</option>
+              <option value="prepared_product">Prepared alcohol product</option>
+            </select>
+          </label>
+          <label>
+            Name
+            <input value={name} onChange={(event) => setName(event.target.value)} placeholder={type === "plain_liquor" ? "Royal Stag" : "Whisky Sour"} />
+          </label>
+          <label>
+            Bar counter
+            <select value={unitId} onChange={(event) => setUnitId(event.target.value)}>
+              <option value="">Alcohol group default</option>
+              {bootstrap.productionUnits
+                .filter((unit) => unit.active)
+                .map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {type === "plain_liquor" ? (
+            <div className="alcohol-form-groups">
+              <fieldset>
+                <legend>Bottle sizes</legend>
+                <AlcoholNumberField label="Large" unit="ml" value={largeMl} onChange={(event) => setLargeMl(event.target.value)} inputMode="numeric" aria-label="Large ml" />
+                <AlcoholNumberField label="Small" unit="ml" value={smallMl} onChange={(event) => setSmallMl(event.target.value)} inputMode="numeric" aria-label="Small ml" />
+              </fieldset>
+              <fieldset>
+                <legend>Opening stock</legend>
+                <label>
+                  Large bottles
+                  <input value={sealedLarge} onChange={(event) => setSealedLarge(event.target.value)} inputMode="numeric" />
+                </label>
+                <label>
+                  Small bottles
+                  <input value={sealedSmall} onChange={(event) => setSealedSmall(event.target.value)} inputMode="numeric" />
+                </label>
+                <AlcoholNumberField label="Open large" unit="ml" min={-1_000_000} value={openMl} onChange={(event) => setOpenMl(event.target.value)} inputMode="numeric" aria-label="Open large ml" />
+              </fieldset>
+              <fieldset>
+                <legend>Menu prices</legend>
+                <AlcoholNumberField label="30 ml peg" unit="₹" value={shotPrice} onChange={(event) => setShotPrice(event.target.value)} inputMode="decimal" placeholder="120" aria-label="30 ml price" />
+                <AlcoholNumberField label="Small bottle" unit="₹" value={smallPrice} onChange={(event) => setSmallPrice(event.target.value)} inputMode="decimal" placeholder="480" aria-label="Small bottle price" />
+                <AlcoholNumberField label="Large bottle" unit="₹" value={largePrice} onChange={(event) => setLargePrice(event.target.value)} inputMode="decimal" placeholder="1800" aria-label="Large bottle price" />
+              </fieldset>
             </div>
-          </>
-        )}
-        <button type="submit" disabled={!canSubmit || create.isPending}>
-          {create.isPending ? "Adding…" : "Add alcohol item"}
-        </button>
-      </form>
-      <details className="setup-subdetails csv-import-details alcohol-import-details">
-        <summary>
-          <span>Import alcohol from CSV</span>
-          <small>Stock and products</small>
-        </summary>
+          ) : (
+            <>
+              <label className="alcohol-product-price">
+                Price
+                <input value={productPrice} onChange={(event) => setProductPrice(event.target.value)} inputMode="decimal" placeholder="350" />
+              </label>
+              <div className="recipe-list">
+                {recipe.map((row, index) => (
+                  <div className="recipe-row" key={index}>
+                    <select
+                      aria-label={`Liquor ${index + 1}`}
+                      value={row.liquorMenuItemId}
+                      onChange={(event) =>
+                        setRecipe((current) =>
+                          current.map((entry, entryIndex) =>
+                            entryIndex === index ? { ...entry, liquorMenuItemId: event.target.value } : entry,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="">Choose liquor</option>
+                      {plainLiquors.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label={`Liquor ${index + 1} quantity in ml`}
+                      value={row.mlPerUnit}
+                      onChange={(event) =>
+                        setRecipe((current) =>
+                          current.map((entry, entryIndex) =>
+                            entryIndex === index ? { ...entry, mlPerUnit: event.target.value } : entry,
+                          ),
+                        )
+                      }
+                      inputMode="numeric"
+                      placeholder="ml"
+                    />
+                    <button type="button" className="secondary-inline" aria-label={`Remove liquor ${index + 1}`} onClick={() => setRecipe((current) => current.filter((_, entryIndex) => entryIndex !== index))}>
+                      <X size={14} />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="secondary-inline"
+                  onClick={() => setRecipe((current) => [...current, { liquorMenuItemId: plainLiquors[0]?.id ?? "", mlPerUnit: "30" }])}
+                >
+                  <Plus size={14} />
+                  Add liquor
+                </button>
+              </div>
+            </>
+          )}
+          {!canSubmit ? <p className="soft-note">Enter a name and at least one menu price to add an item.</p> : null}
+          <button type="submit" disabled={!canSubmit || create.isPending}>
+            {create.isPending ? "Adding…" : "Add alcohol item"}
+          </button>
+        </form>
+      </details>
+      <details className="create-disclosure csv-import-details alcohol-import-details">
+        <summary><FileUp size={16} aria-hidden="true" /> Import alcohol from CSV</summary>
         <div className="csv-import-grid">
           <CsvImportBox
             title="Plain liquor stock"
@@ -298,7 +300,7 @@ function AlcoholItemCreatePanel({
           />
         </div>
       </details>
-    </details>
+    </div>
   );
 }
 

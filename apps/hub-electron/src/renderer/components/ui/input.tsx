@@ -8,7 +8,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ className, label, hint, error, id, ...props }, ref) => {
+  ({ className, label, hint, error, id, "aria-describedby": describedBy, ...props }, ref) => {
     const generatedId = useId();
     const inputId = id ?? generatedId;
     const descriptionId = `${inputId}-help`;
@@ -16,7 +16,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       <input
         id={inputId}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error || hint ? descriptionId : undefined}
+        aria-describedby={[describedBy, (error || hint) && descriptionId].filter(Boolean).join(" ") || undefined}
         ref={ref}
         className={cn(
           "ui-input",
@@ -30,11 +30,11 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     if (!label && !hint && !error) return input;
 
     return (
-      <label htmlFor={inputId} className="ui-field">
-        {label ? <span>{label}</span> : null}
+      <div className="ui-field">
+        {label ? <label htmlFor={inputId}>{label}</label> : null}
         {input}
-        {error ? <span id={descriptionId} className="ui-field-error">{error}</span> : hint ? <span id={descriptionId} className="ui-field-help">{hint}</span> : null}
-      </label>
+        {error ? <span id={descriptionId} role="alert" className="ui-field-error">{error}</span> : hint ? <span id={descriptionId} className="ui-field-help">{hint}</span> : null}
+      </div>
     );
   }
 );

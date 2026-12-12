@@ -1,4 +1,4 @@
-import { CheckCheck } from "lucide-react";
+import { CheckCheck, Monitor } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { hubApi, type Bootstrap } from "../../hub-api.js";
@@ -59,19 +59,14 @@ export function KdsOperationsCard({
   const busy = markServed.isPending || updateKds.isPending;
 
   return (
-    <section className="panel">
-      <div className="panel-title">
-        <div>
-          <h2>Kitchen display</h2>
-          <span>Live preparation queues for your kitchen and counters.</span>
-        </div>
-      </div>
+    <section className="setup-section kitchen-display-preferences">
+      <h3 className="settings-section-title"><Monitor size={20} /> Kitchen display</h3>
       <div className="settings-info-row">
         <div>
-          <h3>Enable kitchen display</h3>
+          <h4>Enable kitchen display</h4>
           <p>
-            {visibleKdsUnits} counters visible. Turning this off also marks
-            current display tickets served.
+            {visibleKdsUnits} {visibleKdsUnits === 1 ? "counter" : "counters"} visible.
+            {kdsEnabled && " Turning this off marks all current display tickets served."}
           </p>
         </div>
         <button
@@ -90,7 +85,7 @@ export function KdsOperationsCard({
       </div>
       <div className="settings-info-row">
         <div>
-          <h3>Clear the preparation queue</h3>
+          <h4>Clear the preparation queue</h4>
           <p>
             Mark queued, preparing and ready display tickets served. Orders and
             payments stay unchanged.

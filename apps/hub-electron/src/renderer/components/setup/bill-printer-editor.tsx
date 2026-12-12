@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { LOGO_PRINT_DEFAULTS, billPrinterLineWidthChars, printPaperDotsForChars, logoPrintWidthMm, type LogoPrintSettings } from "@gaurav-pos/shared";
+import { LanPrinterFields, validPrinterPort } from "./printer-connections.js";
 import { ThermalLogoPreview } from "./thermal-logo-preview.js";
-import type { BillPrinterProfile, BillPrinterSlot, SystemPrinterInfo } from "../../hub-api.js";
+import type { BillPrinterProfile, BillPrinterSlot, NetworkPrinter, SystemPrinterInfo } from "../../hub-api.js";
 
 export type PaperWidthMm = 45 | 50 | 58 | 80;
 export const PAPER_WIDTH_OPTIONS: PaperWidthMm[] = [80, 58, 50, 45];
@@ -45,13 +46,14 @@ export function billPrinterConnectionPayload(draft: BillPrinterDraft, slot: Bill
     printerMode: draft.printerMode,
     printerName: draft.printerMode === "system" ? draft.printerName || undefined : undefined,
     printerHost: draft.printerMode === "network" ? draft.printerHost.trim() : "",
-    printerPort: Number(draft.printerPort || 9100),
+    printerPort: draft.printerMode === "network" ? Number(draft.printerPort || 9100) : 9100,
   };
 }
 
 export function BillPrinterEditor({
   slot,
   initial,
+  suggestion,
   systemPrinters,
   systemPrintersLoading,
   onLoadSystemPrinters,
@@ -63,6 +65,7 @@ export function BillPrinterEditor({
 }: {
   slot: BillPrinterSlot;
   initial: BillPrinterDraft;
+  suggestion?: NetworkPrinter;
   systemPrinters: SystemPrinterInfo[] | undefined;
   systemPrintersLoading: boolean;
   onLoadSystemPrinters: () => void;
@@ -72,11 +75,15 @@ export function BillPrinterEditor({
   layoutWidthChars?: number;
   logoImageDataUrl?: string | null;
 }) {
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState<BillPrinterDraft>(() => suggestion?.rawPort
+    ? { ...initial, printerMode: "network", printerHost: suggestion.address, printerPort: String(suggestion.rawPort) }
+    : initial);
   const set = <K extends keyof BillPrinterDraft>(key: K, value: BillPrinterDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
   const hasTarget = draft.printerMode === "system" ? Boolean(draft.printerName) : Boolean(draft.printerHost.trim());
   // The second printer may be left empty; the main printer must point somewhere.
-  const canSave = slot === "alternate" || hasTarget;
+  const canSave = (slot === "alternate" || hasTarget) && (draft.printerMode === "system" || validPrinterPort(draft.printerPort));
+  const original = initial.printerMode === "network" && initial.printerHost
+    ? initial.printerHost + ":" + initial.printerPort : initial.printerName;
   const idPrefix = `bill-printer-${slot}`;
   const paperDots = printPaperDotsForChars(billPrinterLineWidthChars(draft.paperWidthMm, layoutWidthChars ?? 28));
   const printableWidthMm = Math.floor(logoPrintWidthMm(paperDots, LOGO_PRINT_DEFAULTS.maxWidthMm));
@@ -87,7 +94,7 @@ export function BillPrinterEditor({
       aria-label={`Edit ${draft.label || defaultBillPrinterLabel(slot)}`}
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSave) onSave(draft);
+        if (canSave && !saving) onSave(draft);
       }}
     >
       <fieldset disabled={saving}>
@@ -119,7 +126,7 @@ export function BillPrinterEditor({
               <span className="field-with-action">
                 <select value={draft.printerName} onChange={(event) => set("printerName", event.target.value)}>
                   <option value="">
-                    {systemPrinters?.length ? (slot === "alternate" ? "Not used" : "Choose PC printer") : draft.printerName || "Load PC printers first"}
+                    {systemPrinters?.length ? (slot === "alternate" ? "Not used" : "Choose PC printer") : slot === "alternate" ? "Not used" : "Load PC printers first"}
                   </option>
                   {draft.printerName && !systemPrinters?.some((printer) => printer.name === draft.printerName) ? (
                     <option value={draft.printerName}>{draft.printerName}</option>
@@ -137,16 +144,12 @@ export function BillPrinterEditor({
               </span>
             </label>
           ) : (
-            <>
-              <label>
-                Printer IP
-                <input value={draft.printerHost} onChange={(event) => set("printerHost", event.target.value)} placeholder="192.168.1.50" inputMode="decimal" />
-              </label>
-              <label>
-                Port
-                <input value={draft.printerPort} onChange={(event) => set("printerPort", event.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="9100" />
-              </label>
-            </>
+            <LanPrinterFields
+              host={draft.printerHost}
+              port={draft.printerPort}
+              original={original}
+              onChange={(printerHost, printerPort) => setDraft((current) => ({ ...current, printerHost, printerPort }))}
+            />
           )}
           <label>
             Paper roll
@@ -258,7 +261,7 @@ export function BillPrinterEditor({
           <button type="button" className="secondary-button" onClick={onCancel}>
             Cancel
           </button>
-          {!canSave ? <small role="status">Choose a PC printer or enter the LAN printer IP.</small> : null}
+          {!canSave && !hasTarget ? <small role="status">Choose a PC printer or enter the LAN printer IP.</small> : null}
         </div>
       </fieldset>
     </form>

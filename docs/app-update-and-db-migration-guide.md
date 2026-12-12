@@ -70,18 +70,20 @@ If any of these checks fail, do not use that build.
 
 ## Update Flow
 
-On your brother's Hub app:
+1. Finish or discard unsent items, then close or settle all running orders.
+2. In **Administration → App updates**, check the running app version, database version and rollback status. Click **Update app**.
+3. Hub checks the published GitHub release against the current database schema. It downloads the installer, checks SQLite integrity and saves a pre-update backup.
+4. The Windows helper signals that it is ready and acknowledges the shutdown request. If it fails to acknowledge, Hub stays open and shows the error.
+5. Hub closes. Windows setup runs after the Hub processes exit. Leave the PC on and respond to any setup prompts.
+6. The helper waits for Hub to reopen. If setup does not start Hub, the helper starts the installed executable. The new Hub window reports its running version. An installer exit code of zero alone cannot confirm an update.
 
-1. Open **App Updates** in admin.
-2. Click **Update app**.
-3. The app checks the published GitHub Release metadata and refuses the update if the target build is not compatible with the current local DB schema.
-4. Make sure there are no open or billed/running orders.
-5. The app downloads the update through the Electron updater feed.
-6. The app runs SQLite `integrity_check`.
-7. The app creates a pre-update database backup.
-8. The Hub writes and starts `Install Gaurav POS Update.cmd`.
-9. The Hub quits through its normal shutdown lifecycle.
-10. The handoff script waits until the Hub process is fully closed, then starts the Windows installer.
+### If Hub closes and the version does not change
+
+Open **Gaurav POS Hub** from the Start menu if setup has finished and no Hub window appears. Unlock it and choose **Review update**, or open **Administration → App updates**. Check the running version and the error before choosing **Retry update**. **Installer and backup details** shows the cached installer path and any recorded rollback backup for an unapplied update. Do not start another installer while Windows setup is running.
+
+For support, the default update folder is `%APPDATA%\Gaurav POS Hub\updates`. If `HUB_UPDATE_DIR` is configured, use that folder. Check the most recent `handoff-*\startup.log`, the shared `install-handoff.log` and any `last-update-error.json`. The per-attempt `started-version` file records the version that opened a window.
+
+A previously installed build still runs its original update helper. If that helper cannot complete an upgrade, close Hub once setup has finished and use the official Windows installer for the new release. Keep the existing application data and backups.
 
 On startup, the updated app checks the database schema. If the DB is newer than the app supports, startup is blocked instead of corrupting data.
 
@@ -134,7 +136,7 @@ Installer.exe -> app installed -> new local SQLite DB/setup starts
 Normal update:
 
 ```text
-Update app -> check GitHub release -> download -> backup DB -> quit cleanly -> handoff script starts installer -> migrate DB on startup
+Update app -> check GitHub release -> download -> backup DB -> helper acknowledges -> quit cleanly -> Windows setup -> migrate DB -> confirm window and version
 ```
 
 Rollback:

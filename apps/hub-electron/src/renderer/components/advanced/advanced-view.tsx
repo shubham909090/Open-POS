@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { CloudDownload, Printer } from "lucide-react";
+import { CloudDownload, KeyRound, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { formatPosDateTime } from "@gaurav-pos/shared";
 import { hubApi, type Bootstrap } from "../../hub-api.js";
 import { type NoticeSetter, messageOf } from "../../lib/format.js";
@@ -9,6 +9,8 @@ import type {
   ManagerApprovalRequest,
 } from "../../hooks/use-manager-approval.js";
 import { AppUpdatePanel } from "./app-update-panel.js";
+import { PrintQueuePanel } from "./print-queue-panel.js";
+import "./administration.css";
 import { SaleGroupRow } from "./sale-group-row.js";
 import { SettingsWorkspace } from "../setup/settings-workspace.js";
 import { advancedSections } from "../setup/settings-sections.js";
@@ -59,17 +61,6 @@ export function AdvancedView({
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
   });
   const syncBusy = pullCloud.isPending || requeueSync.isPending;
-  const prints = useMutation({
-    mutationFn: hubApi.processPrints,
-    onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
-      setNotice({
-        tone: "good",
-        text: `Print queue checked. Printed ${result.printed}, failed ${result.failed}.`,
-      });
-    },
-    onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
-  });
   const resolveCommandFailure = useMutation({
     mutationFn: hubApi.resolveCloudCommandFailure,
     onSuccess: async (result) => {
@@ -159,8 +150,8 @@ export function AdvancedView({
                 aria-labelledby="manager-pin-title"
               >
                 <header className="pin-card-header">
-                  <h3 id="manager-pin-title">Manager PIN</h3>
-                  <p>Daily approvals: reprints, cancellations, NC bills and setup unlock. Saving locks setup.</p>
+                  <h3 id="manager-pin-title"><KeyRound size={17} aria-hidden="true" /> Manager PIN</h3>
+                  <p>Approve reprints, cancellations and NC bills. Saving a new PIN locks setup.</p>
                 </header>
                 <input
                   className="sr-only"
@@ -226,8 +217,8 @@ export function AdvancedView({
                   aria-hidden="true"
                 />
                 <header className="pin-card-header">
-                  <h3 id="master-pin-title">Master PIN</h3>
-                  <p>Owner only: payment QR, branding, bill audit, backups and reset.</p>
+                  <h3 id="master-pin-title"><ShieldCheck size={17} aria-hidden="true" /> Master PIN</h3>
+                  <p>Protect payment QR, branding, bill audits, backups and reset with an owner PIN.</p>
                 </header>
                 {masterPinConfigured ? (
                   <label className="current-master-pin-field">
@@ -294,11 +285,12 @@ export function AdvancedView({
               <div className="panel-title">
                 <h2>Sale & tax categories</h2>
               </div>
+              <p className="soft-note">Choose KOT for kitchen tickets or BOT for bar tickets. Add one row per tax and check the total before saving.</p>
               <div className="record-rows sale-group-list">
                 <div className="sale-group-head" aria-hidden="true">
                   <span>Category</span>
                   <span>Ticket</span>
-                  <span>Taxes (name:percent, …)</span>
+                  <span>Taxes</span>
                   <span />
                 </div>
                 {bootstrap.saleGroups.map((group) => (
@@ -320,6 +312,12 @@ export function AdvancedView({
               <div className="panel-title">
                 <h2>Support tools</h2>
               </div>
+              <dl className="sync-summary">
+                <div><dt>Cloud backup</dt><dd>{cloudBackupEnabled ? "On" : "Off"}</dd></div>
+                <div><dt>Pending sync</dt><dd>{bootstrap.syncStatus.counts?.pending ?? 0}</dd></div>
+                <div><dt>Failed sync</dt><dd className={bootstrap.syncStatus.counts?.failed ? "sync-error" : ""}>{bootstrap.syncStatus.counts?.failed ?? 0}</dd></div>
+                <div><dt>Setup warnings</dt><dd className={bootstrap.syncStatus.commandFailures?.length ? "sync-error" : ""}>{bootstrap.syncStatus.commandFailures?.length ?? 0}</dd></div>
+              </dl>
               <div className="support-tool-actions utility-actions">
                 <button
                   type="button"
@@ -340,7 +338,7 @@ export function AdvancedView({
                   }}
                   disabled={syncBusy || !cloudBackupEnabled}
                 >
-                  {requeueSync.isPending ? "Retrying..." : "Retry failed sync"}
+                  <RefreshCw size={16} aria-hidden="true" /> {requeueSync.isPending ? "Retrying..." : "Retry failed sync"}
                 </button>
               </div>
               {!cloudBackupEnabled ? (
@@ -349,7 +347,7 @@ export function AdvancedView({
                 </p>
               ) : null}
               {bootstrap.syncStatus.commandFailures?.length ? (
-                <div className="record-list compact-list">
+                <div className="record-list compact-list sync-failures">
                   <p className="soft-note">
                     These cloud setup updates failed on this hub. Fix the setup
                     in the cloud portal, send a new update, then mark the old
@@ -381,44 +379,7 @@ export function AdvancedView({
           ) : null}
 
           {section === "print-queue" ? (
-            <section className="panel">
-              <div className="panel-title">
-                <div>
-                  <h2>Recent print jobs</h2>
-                  <span>Check output status and process waiting jobs.</span>
-                </div>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => prints.mutate()}
-                  disabled={prints.isPending}
-                >
-                  <Printer size={15} />
-                  {prints.isPending ? "Processing…" : "Run print queue"}
-                </button>
-              </div>
-              {bootstrap.printJobs.length === 0 ? (
-                <p className="soft-note">
-                  No print jobs yet. Send a test from Printers & receipts to
-                  check the connection.
-                </p>
-              ) : null}
-              {bootstrap.printJobs.length ? (
-                <div className="record-rows print-job-list">
-                  {bootstrap.printJobs.map((job) => (
-                    <article key={job.id} className={`record-row print-job-row status-${job.status}`}>
-                      <div className="print-job-description">
-                        <strong>{job.target_type}{job.bill_number != null ? ` #${job.bill_number}` : job.ticket_sequence != null ? ` #${job.ticket_sequence}` : ""}{job.table_name ? ` · ${job.table_name}` : ""} {job.printer_name ? <small>· {job.printer_name}</small> : null}</strong>
-                        {job.last_error ? <span className="print-job-error">{job.last_error}</span> : null}
-                      </div>
-                      <span className="print-job-time">{formatPosDateTime(job.created_at)}</span>
-                      <span className="print-job-attempts">{job.attempts} attempt{job.attempts === 1 ? "" : "s"}</span>
-                      <span className={`record-status ${job.status === "failed" ? "danger" : job.status === "printed" ? "active" : "warning"}`}>{job.status}</span>
-                    </article>
-                  ))}
-                </div>
-              ) : null}
-            </section>
+            <PrintQueuePanel bootstrap={bootstrap} setNotice={setNotice} />
           ) : null}
 
           {section === "updates" ? (
@@ -432,7 +393,7 @@ export function AdvancedView({
                 <span>Reset this hub PC</span>
               </div>
               <div className="reset-warning" role="note">
-                <strong>Erases this hub&apos;s restaurant database</strong>
+                <strong><TriangleAlert size={17} aria-hidden="true" /> Erases this hub&apos;s restaurant database</strong>
                 <p>
                   Menu, tables, orders, bills and reports on this PC are removed and setup
                   starts from zero. Take a backup in Reports → Backups first.

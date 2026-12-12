@@ -1,4 +1,5 @@
 import { Fragment, type KeyboardEvent, useEffect, useState } from "react";
+import { CalendarDays, CalendarRange, DatabaseBackup, FileClock } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatInr, formatPosDateTime } from "@gaurav-pos/shared";
 import { hubApi, type RangeReportDetail } from "../../hub-api.js";
@@ -14,6 +15,12 @@ import { ReportDetailPanels } from "./report-detail-panels.js";
 const REPORT_PAGE_SIZE = 8;
 const REPORT_TABS = ["daily", "range", "modified", "backups"] as const;
 type ReportTab = (typeof REPORT_TABS)[number];
+const tabDetails = {
+  daily: { title: "Daily", icon: CalendarDays },
+  range: { title: "Date range", icon: CalendarRange },
+  modified: { title: "Modified bills", icon: FileClock },
+  backups: { title: "Backups", icon: DatabaseBackup },
+};
 
 export function ReportsView({ requestManagerApproval }: { requestManagerApproval: ManagerApprovalRequest }) {
   const queryClient = useQueryClient();
@@ -78,7 +85,12 @@ export function ReportsView({ requestManagerApproval }: { requestManagerApproval
     queryFn: () => hubApi.rangeReport(rangeRequest.from, rangeRequest.to, rangeRequest.includeBills),
     enabled: reportTab === "range" && Boolean(rangeRequest.from && rangeRequest.to)
   });
-  const selectReportTab = (nextTab: ReportTab) => setReportTab(nextTab);
+  const selectRange = (from: string, to: string) => {
+    setRangeTouched(true);
+    setRangeFrom(from);
+    setRangeTo(to);
+    setRangeRequest({ from, to, includeBills: false });
+  };
   const handleReportTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -92,7 +104,7 @@ export function ReportsView({ requestManagerApproval }: { requestManagerApproval
             ? Math.max(0, currentIndex - 1)
             : Math.min(REPORT_TABS.length - 1, currentIndex + 1);
     const nextTab = REPORT_TABS[nextIndex] ?? reportTab;
-    selectReportTab(nextTab);
+    setReportTab(nextTab);
     window.requestAnimationFrame(() => document.getElementById(`report-tab-${nextTab}`)?.focus());
   };
   const refreshBackups = async () => {
@@ -103,163 +115,128 @@ export function ReportsView({ requestManagerApproval }: { requestManagerApproval
   };
   return (
     <div className="reports-layout">
-      <section className="panel reports-wide">
-        <div className="panel-title">
-          <div className="report-tabs" role="tablist" aria-label="Report views" onKeyDown={handleReportTabKeyDown}>
+      <div className="report-tabs" role="tablist" aria-label="Report views" onKeyDown={handleReportTabKeyDown}>
+        {REPORT_TABS.map((tab) => {
+          const { title, icon: Icon } = tabDetails[tab];
+          return (
             <button
-              id="report-tab-daily"
+              key={tab}
+              id={`report-tab-${tab}`}
               type="button"
               role="tab"
-              aria-selected={reportTab === "daily"}
-              aria-controls="report-panel-daily"
-              tabIndex={reportTab === "daily" ? 0 : -1}
-              className={reportTab === "daily" ? "active" : ""}
-              onClick={() => selectReportTab("daily")}
+              aria-selected={reportTab === tab}
+              aria-controls={`report-panel-${tab}`}
+              tabIndex={reportTab === tab ? 0 : -1}
+              onClick={() => setReportTab(tab)}
             >
-              Daily
+              <Icon size={16} aria-hidden="true" />
+              {title}
             </button>
-            <button
-              id="report-tab-range"
-              type="button"
-              role="tab"
-              aria-selected={reportTab === "range"}
-              aria-controls="report-panel-range"
-              tabIndex={reportTab === "range" ? 0 : -1}
-              className={reportTab === "range" ? "active" : ""}
-              onClick={() => selectReportTab("range")}
-            >
-              Date range
-            </button>
-            <button
-              id="report-tab-modified"
-              type="button"
-              role="tab"
-              aria-selected={reportTab === "modified"}
-              aria-controls="report-panel-modified"
-              tabIndex={reportTab === "modified" ? 0 : -1}
-              className={reportTab === "modified" ? "active" : ""}
-              onClick={() => selectReportTab("modified")}
-            >
-              Modified bills
-            </button>
-            <button
-              id="report-tab-backups"
-              type="button"
-              role="tab"
-              aria-selected={reportTab === "backups"}
-              aria-controls="report-panel-backups"
-              tabIndex={reportTab === "backups" ? 0 : -1}
-              className={reportTab === "backups" ? "active" : ""}
-              onClick={() => selectReportTab("backups")}
-            >
-              Backups
-            </button>
-          </div>
-        </div>
-      </section>
+          );
+        })}
+      </div>
 
       {reportTab === "daily" ? (
         <div id="report-panel-daily" role="tabpanel" aria-labelledby="report-tab-daily" className="reports-tab-panel">
-      <section className="panel">
-        <div className="panel-title">
-          <h2>Current business day</h2>
-          <span>
-            {summary?.businessDay.business_date ?? "6 AM IST boundary"}
-          </span>
-        </div>
-        {summary ? (
-          <>
-            <div className="report-metrics">
-              <Metric
-                label="Sales"
-                value={formatInr(summary.finalSalesPaise)}
-                className="report-metric sales"
-              />
-              <Metric
-                label="Cash"
-                value={formatInr(summary.cashPaymentsPaise)}
-                className="report-metric cash"
-              />
-              <Metric
-                label="Non-cash"
-                value={formatInr(summary.nonCashPaymentsPaise)}
-                className="report-metric noncash"
-              />
-              <Metric label="Bills" value={String(summary.billCount)} className="report-metric bills" />
+          <section className="panel">
+            <div className="panel-title">
+              <h2>Current business day</h2>
+              {currentBusinessDate ? <time dateTime={currentBusinessDate}>{currentBusinessDate}</time> : null}
             </div>
-            <ReportDetailPanels summary={summary} />
-          </>
-        ) : currentSummary.isPending ? <div className="report-load-state" role="status">Loading today’s report…</div> : null}
-        {currentSummary.isError ? <ReportQueryError error={currentSummary.error} busy={currentSummary.isFetching} onRetry={() => void currentSummary.refetch()} /> : null}
-      </section>
+            {summary ? (
+              <>
+                <div className="report-metrics">
+                  <Metric
+                    label="Sales"
+                    value={formatInr(summary.finalSalesPaise)}
+                    className="report-metric sales"
+                  />
+                  <Metric
+                    label="Cash"
+                    value={formatInr(summary.cashPaymentsPaise)}
+                    className="report-metric cash"
+                  />
+                  <Metric
+                    label="Non-cash"
+                    value={formatInr(summary.nonCashPaymentsPaise)}
+                    className="report-metric noncash"
+                  />
+                  <Metric label="Bills" value={String(summary.billCount)} className="report-metric bills" />
+                </div>
+                <ReportDetailPanels summary={summary} />
+              </>
+            ) : currentSummary.isPending ? <div className="report-load-state" role="status">Loading today’s report…</div> : null}
+            {currentSummary.isError ? <ReportQueryError error={currentSummary.error} busy={currentSummary.isFetching} onRetry={() => void currentSummary.refetch()} /> : null}
+          </section>
 
-      <section className="panel">
-        <div className="panel-title">
-          <h2>Closed day reports</h2>
-          <span>{closedReports.length} saved</span>
-        </div>
-        <div className="report-table-wrap">
-          {dailyReports.isError ? <ReportQueryError error={dailyReports.error} busy={dailyReports.isFetching} onRetry={() => void dailyReports.refetch()} /> : null}
-          {dailyReports.isPending ? <div className="report-load-state" role="status">Loading closed day reports…</div> : null}
-          <table className="data-table closed-report-table">
-            <thead>
-              <tr>
-                <th>Business day</th>
-                <th className="numeric-cell">Bills</th>
-                <th className="numeric-cell">Sales</th>
-                <th className="numeric-cell">Payments</th>
-                <th>Finalized</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {closedReports.slice(0, closedLimit).map((report) => (
-                <Fragment key={report.pos_day_id}>
+          <section className="panel">
+            <div className="panel-title">
+              <h2>Closed day reports</h2>
+              <span>{closedReports.length} saved</span>
+            </div>
+            <div className="report-table-wrap">
+              {dailyReports.isError ? <ReportQueryError error={dailyReports.error} busy={dailyReports.isFetching} onRetry={() => void dailyReports.refetch()} /> : null}
+              {dailyReports.isPending ? <div className="report-load-state" role="status">Loading closed day reports…</div> : null}
+              <table className="data-table closed-report-table">
+                <thead>
                   <tr>
-                    <td className="strong-cell">{report.business_date}</td>
-                    <td className="numeric-cell">{report.bill_count}</td>
-                    <td className="numeric-cell">{formatInr(report.final_sales_paise)}</td>
-                    <td className="numeric-cell">{formatInr(report.total_payments_paise)}</td>
-                    <td>{formatPosDateTime(report.finalized_at)}</td>
-                    <td className="action-cell">
-                      <button
-                        type="button"
-                        className="secondary-button compact"
-                        onClick={() => setExpandedReportId(expandedReportId === report.pos_day_id ? null : report.pos_day_id)}
-                      >
-                        {expandedReportId === report.pos_day_id ? "Hide" : "Open"}
-                      </button>
-                    </td>
+                    <th>Business day</th>
+                    <th className="numeric-cell">Bills</th>
+                    <th className="numeric-cell">Sales</th>
+                    <th className="numeric-cell">Payments</th>
+                    <th>Finalized</th>
+                    <th aria-label="Actions" />
                   </tr>
-                  {expandedReportId === report.pos_day_id ? (
-                    <tr>
-                      <td colSpan={6} className="report-table-detail">
-                        {dailyReportDetail.isLoading ? (
-                          <p className="plain-state">Loading report...</p>
-                        ) : dailyReportDetail.data ? (
-                          <ReportDetailPanels summary={dailyReportDetail.data} />
-                        ) : null}
-                        {dailyReportDetail.isError ? <ReportQueryError error={dailyReportDetail.error} busy={dailyReportDetail.isFetching} onRetry={() => void dailyReportDetail.refetch()} /> : null}
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-          {!dailyReports.isPending && !dailyReports.isError && !closedReports.length ? (
-            <EmptyState
-              title="No finalized reports yet"
-              description="Reports finalize automatically after the 6 AM boundary once that day's tables are settled or cancelled."
-            />
-          ) : null}
-          {closedReports.length > closedLimit ? (
-            <button type="button" className="load-more-button" onClick={() => setClosedLimit((limit) => limit + REPORT_PAGE_SIZE)}>
-              Load more reports
-            </button>
-          ) : null}
-        </div>
-      </section>
+                </thead>
+                <tbody>
+                  {closedReports.slice(0, closedLimit).map((report) => (
+                    <Fragment key={report.pos_day_id}>
+                      <tr>
+                        <td className="strong-cell">{report.business_date}</td>
+                        <td className="numeric-cell">{report.bill_count}</td>
+                        <td className="numeric-cell">{formatInr(report.final_sales_paise)}</td>
+                        <td className="numeric-cell">{formatInr(report.total_payments_paise)}</td>
+                        <td>{formatPosDateTime(report.finalized_at)}</td>
+                        <td className="action-cell">
+                          <button
+                            type="button"
+                            className="secondary-button compact"
+                            aria-expanded={expandedReportId === report.pos_day_id}
+                            onClick={() => setExpandedReportId(expandedReportId === report.pos_day_id ? null : report.pos_day_id)}
+                          >
+                            {expandedReportId === report.pos_day_id ? "Hide" : "Open"}
+                          </button>
+                        </td>
+                      </tr>
+                      {expandedReportId === report.pos_day_id ? (
+                        <tr>
+                          <td colSpan={6} className="report-table-detail">
+                            {dailyReportDetail.isLoading ? (
+                              <p className="plain-state">Loading report...</p>
+                            ) : dailyReportDetail.data ? (
+                              <ReportDetailPanels summary={dailyReportDetail.data} />
+                            ) : null}
+                            {dailyReportDetail.isError ? <ReportQueryError error={dailyReportDetail.error} busy={dailyReportDetail.isFetching} onRetry={() => void dailyReportDetail.refetch()} /> : null}
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+              {!dailyReports.isPending && !dailyReports.isError && !closedReports.length ? (
+                <EmptyState
+                  title="No finalized reports yet"
+                  description="Reports finalize automatically after the 6 AM boundary once that day's tables are settled or cancelled."
+                />
+              ) : null}
+              {closedReports.length > closedLimit ? (
+                <button type="button" className="load-more-button" onClick={() => setClosedLimit((limit) => limit + REPORT_PAGE_SIZE)}>
+                  Load more reports
+                </button>
+              ) : null}
+            </div>
+          </section>
         </div>
       ) : null}
 
@@ -274,8 +251,7 @@ export function ReportsView({ requestManagerApproval }: { requestManagerApproval
             onSubmit={(event) => {
               event.preventDefault();
               if (invalidRange || rangeReport.isFetching) return;
-              setRangeTouched(true);
-              setRangeRequest({ from: rangeFrom, to: rangeTo, includeBills: false });
+              selectRange(rangeFrom, rangeTo);
             }}
           >
             <label>
@@ -286,10 +262,24 @@ export function ReportsView({ requestManagerApproval }: { requestManagerApproval
               To
               <input type="date" required value={rangeTo} min={rangeFrom} max={maxRangeDate} onChange={(event) => { setRangeTouched(true); setRangeTo(event.target.value); }} />
             </label>
-            <button type="submit" className="secondary-button" disabled={rangeReport.isFetching || invalidRange}>
-              {rangeReport.isFetching ? "Loading..." : "Apply"}
+            <button type="submit" disabled={rangeReport.isFetching || invalidRange}>
+              {rangeReport.isFetching ? "Loading…" : "Apply"}
             </button>
+            <div className="range-presets">
+              <button type="button" className="secondary-button" disabled={rangeReport.isFetching}
+                onClick={() => selectRange(previousBusinessDate(maxRangeDate, 6), maxRangeDate)}>
+                Last 7 days
+              </button>
+              <button type="button" className="secondary-button" disabled={rangeReport.isFetching}
+                onClick={() => selectRange(defaultRangeFrom, maxRangeDate)}>
+                Month to date
+              </button>
+            </div>
           </form>
+          {rangeTo > maxRangeDate ? <p className="field-error" role="status">Choose a date on or before {maxRangeDate}.</p> : null}
+          {rangeReport.data && (rangeFrom !== rangeRequest.from || rangeTo !== rangeRequest.to) ? (
+            <p className="warning-text" role="status">Showing {rangeRequest.from} through {rangeRequest.to}. Apply your dates to refresh totals.</p>
+          ) : null}
           {rangeFrom && rangeTo && rangeFrom > rangeTo ? <p className="field-error" role="status">The end date must be on or after the start date.</p> : null}
           {rangeReport.isError ? <ReportQueryError error={rangeReport.error} busy={rangeReport.isFetching} onRetry={() => void rangeReport.refetch()} /> : null}
           {rangeReport.data ? (
@@ -369,9 +359,9 @@ export function ReportsView({ requestManagerApproval }: { requestManagerApproval
                   <td className="strong-cell">{movement.item_name}</td>
                   <td>{alcoholMovementSourceLabel(movement.source_type)}</td>
                   <td>{alcoholMovementDeltaText(movement)}</td>
-                  <td className="numeric-cell">{movement.balance_sealed_large}</td>
-                  <td className="numeric-cell">{movement.balance_open_large_ml}</td>
-                  <td className="numeric-cell">{movement.balance_sealed_small}</td>
+                  <td className="numeric-cell" data-shortage={movement.balance_sealed_large < 0}>{movement.balance_sealed_large}</td>
+                  <td className="numeric-cell" data-shortage={movement.balance_open_large_ml < 0}>{movement.balance_open_large_ml}</td>
+                  <td className="numeric-cell" data-shortage={movement.balance_sealed_small < 0}>{movement.balance_sealed_small}</td>
                   <td>{formatPosDateTime(movement.created_at)}</td>
                 </tr>
               ))}
@@ -497,9 +487,9 @@ function monthStart(date: string): string {
   return `${date.slice(0, 7)}-01`;
 }
 
-function previousBusinessDate(date: string): string {
+function previousBusinessDate(date: string, days = 1): string {
   const parsed = new Date(`${date}T00:00:00.000Z`);
-  if (Number.isNaN(parsed.getTime())) return new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  parsed.setUTCDate(parsed.getUTCDate() - 1);
+  if (Number.isNaN(parsed.getTime())) return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  parsed.setUTCDate(parsed.getUTCDate() - days);
   return parsed.toISOString().slice(0, 10);
 }

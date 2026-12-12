@@ -1,3 +1,4 @@
+import { registerDeliveryRoutes } from "./delivery-routes.js";
 import fastifyStatic from "@fastify/static";
 import websocket from "@fastify/websocket";
 import { eq } from "drizzle-orm";
@@ -75,7 +76,7 @@ export function createHubServer(input: HubServerInput) {
   const { anyRole, adminOnly, captainOrAdmin, orderRole, orderMoveRole, kitchenRole, getSession } = routeAuth;
   const publicBootstrapForRole = (bootstrap: Record<string, unknown>, role: UserRole): Record<string, unknown> => {
     if (role === "admin" || role === "captain") return bootstrap;
-    const { ticketTemplate: _ticketTemplate, printJobs: _printJobs, syncStatus: _syncStatus, ...safeBootstrap } = bootstrap;
+    const { ticketTemplate: _ticketTemplate, printJobs: _printJobs, printQueue: _printQueue, syncStatus: _syncStatus, ...safeBootstrap } = bootstrap;
     return safeBootstrap;
   };
   const currentLicenseState = () =>
@@ -236,13 +237,21 @@ export function createHubServer(input: HubServerInput) {
     return { commandId: params.commandId, resolved: Number(result.changes ?? 0) > 0 };
   });
   registerCatalogRoutes({ app, input, auth: licensedAuth });
+  registerDeliveryRoutes({ app, input, auth: licensedAuth });
   app.get("/tables/:id/order", { preHandler: licensedAuth.orderRole }, async (request) => {
     const params = request.params as { id: string };
     const session = getSession(request);
     return tableOrderForRole(input.orderService.getTableOrder(params.id), session.role);
   });
   registerSettingsRoutes({ app, input, auth: routeAuth });
-  app.get("/devices", { preHandler: adminOnly }, async () => input.authService.listDevices());
+  // A device may briefly have two sockets when Wi-Fi reconnects.
+  const connections = new Map<string, number>();
+  app.get("/devices", { preHandler: adminOnly }, async () =>
+    input.authService.listDevices().map((device) => ({
+      ...device,
+      connected: device.status === "active" && connections.has(device.id)
+    }))
+  );
   app.post("/devices/pairing-codes", { preHandler: adminOnly }, async (request) => {
     const body = createPairingCodeSchema.parse(request.body);
     if (!body.managerApproval) throw new DomainError("Manager PIN is required to create a device pairing QR", 403);
@@ -312,7 +321,21 @@ export function createHubServer(input: HubServerInput) {
         if (!visibleEvent) return;
         socket.send(JSON.stringify(visibleEvent));
       });
-      socket.on("close", unsubscribe);
+      connections.set(session.id, (connections.get(session.id) ?? 0) + 1);
+      let alive = true;
+      socket.on("pong", () => { alive = true; });
+      const heartbeat = setInterval(() => {
+        if (!alive) return socket.terminate();
+        alive = false;
+        socket.ping();
+      }, 30_000);
+      socket.once("close", () => {
+        clearInterval(heartbeat);
+        unsubscribe();
+        const remaining = (connections.get(session.id) ?? 1) - 1;
+        if (remaining) connections.set(session.id, remaining);
+        else connections.delete(session.id);
+      });
     });
   });
 

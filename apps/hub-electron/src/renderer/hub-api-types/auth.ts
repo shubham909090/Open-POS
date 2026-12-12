@@ -6,6 +6,7 @@ export interface LocalDevice {
   role: Role;
   status: "active" | "revoked" | string;
   created_at: string;
+  connected?: boolean;
   last_seen_at: string | null;
   revoked_at: string | null;
 }
@@ -15,6 +16,7 @@ export interface PairingCodeResult {
   code: string;
   expiresAt: string;
   qrDataUrl: string;
+  pairingPayload: { hubUrl: string };
   pairingPayloadText: string;
 }
 

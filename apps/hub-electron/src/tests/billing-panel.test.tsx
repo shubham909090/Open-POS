@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TableOrder } from "../renderer/hub-api.js";
 
@@ -56,6 +56,62 @@ describe("hub billing shortcuts", () => {
     expect(settleBillMock).not.toHaveBeenCalled();
   });
 
+  it("holds payment and revision while NC approval is open and recovers on cancel", async () => {
+    const { BillingPanel } = await importBillingPanel();
+    let cancel!: () => void;
+    requestManagerApprovalMock.mockReturnValue(new Promise((_resolve, reject) => { cancel = () => reject(new Error("Cancelled")); }));
+    renderBillingPanel(BillingPanel);
+    fireEvent.click(screen.getByRole("button", { name: "Full Cash" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark NC bill" }));
+    expect(screen.getByRole("button", { name: /Punch bill/ })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Revise bill" })).toHaveProperty("disabled", true);
+    fireEvent.keyDown(window, { key: "F8" });
+    await act(async () => { cancel(); });
+    expect(settleBillMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Punch bill/ })).toHaveProperty("disabled", false);
+  });
+
+  it("prevents repeated F8 and conflicting bill actions while settlement is in flight", async () => {
+    const { BillingPanel } = await importBillingPanel();
+    let complete!: () => void;
+    settleBillMock.mockReturnValue(new Promise<void>((resolve) => { complete = resolve; }));
+    renderBillingPanel(BillingPanel);
+    fireEvent.click(screen.getByRole("button", { name: "Full Cash" }));
+    fireEvent.keyDown(window, { key: "F8", repeat: true });
+    await act(async () => {});
+    expect(settleBillMock).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "F8" });
+    fireEvent.keyDown(window, { key: "F8" });
+    await waitFor(() => expect(settleBillMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mark NC bill" })).toHaveProperty("disabled", true));
+    expect(screen.getByRole("button", { name: "Revise bill" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Reprint bill" })).toHaveProperty("disabled", true);
+    await act(async () => { complete(); });
+    expect(settleBillMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets payment amounts, change and notes on a replacement bill", async () => {
+    const { BillingPanel } = await importBillingPanel();
+    const { replaceBill } = renderBillingPanel(BillingPanel);
+    fireEvent.click(screen.getByRole("button", { name: "Full Cash" }));
+    fireEvent.change(screen.getByLabelText("Received amount"), { target: { value: "600" } });
+    fireEvent.change(screen.getByPlaceholderText("UPI ref, card slip"), { target: { value: "old reference" } });
+    replaceBill("bill-2");
+    expect(screen.getByLabelText("Cash amount")).toHaveProperty("value", "0");
+    expect(screen.getByLabelText("Received amount")).toHaveProperty("value", "");
+    expect(screen.getByPlaceholderText("UPI ref, card slip")).toHaveProperty("value", "");
+    expect(screen.getByRole("button", { name: /Punch bill/ })).toHaveProperty("disabled", true);
+  });
+
+  it.each([{ status: "paid", is_nc: false }, { status: "pending", is_nc: true }])("does not collect against a closed bill $status / NC $is_nc", async (status) => {
+    const { BillingPanel } = await importBillingPanel();
+    renderBillingPanel(BillingPanel, { bill: { id: "bill-1", order_id: "order-1", ...status, total_paise: 50000, final_total_paise: 50000, discount_paise: 0, tip_paise: 0 } });
+    expect(screen.getByText("No payment is due.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Punch bill/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark NC bill" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Reprint bill" })).toHaveProperty("disabled", false);
+  });
+
   it("ignores F8 while an unrelated approval dialog covers the workspace", async () => {
     const { BillingPanel } = await importBillingPanel();
     renderBillingPanel(BillingPanel);
@@ -85,7 +141,7 @@ describe("hub billing shortcuts", () => {
     const { BillingPanel } = await importBillingPanel();
     renderBillingPanel(BillingPanel);
     fireEvent.click(screen.getByRole("button", { name: "Fill remaining into cash" }));
-    fireEvent.click(screen.getByRole("button", { name: "Revise printed bill" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revise bill" }));
     fireEvent.keyDown(window, { key: "F8" });
     fireEvent.keyDown(window, { key: "Enter" });
     expect(settleBillMock).not.toHaveBeenCalled();
@@ -95,7 +151,7 @@ describe("hub billing shortcuts", () => {
     expect(document.activeElement).toBe(screen.getByPlaceholderText("Search dish to add"));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: /Punch bill/ })).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Revise printed bill" })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Revise bill" })));
   });
 
   it("retains full-payment shortcuts and Rest controls for all four methods", async () => {
@@ -163,6 +219,22 @@ describe("hub billing shortcuts", () => {
     }));
   });
 
+  it("flags invalid adjustments and previews the same discount cap as the hub", async () => {
+    const { BillingPanel } = await importBillingPanel();
+    renderBillingPanel(BillingPanel, { bill: null });
+    const discount = screen.getByLabelText("Discount amount");
+    const generate = screen.getByRole("button", { name: "Generate bill" });
+    fireEvent.change(discount, { target: { value: "invalid" } });
+    expect(discount.getAttribute("aria-invalid")).toBe("true");
+    expect(generate).toHaveProperty("disabled", true);
+    expect(screen.queryByText("₹NaN")).toBeNull();
+    fireEvent.change(discount, { target: { value: "700" } });
+    fireEvent.change(screen.getByLabelText("Tip amount"), { target: { value: "30" } });
+    expect(screen.getByText("Discount capped at the subtotal.")).toBeTruthy();
+    expect(screen.getByText("Final bill").nextElementSibling?.textContent).toBe("₹30.00");
+    expect(generate).toHaveProperty("disabled", false);
+  });
+
   it("fills an empty tender on focus and preserves an amount already entered", async () => {
     const { BillingPanel } = await importBillingPanel();
     const { container } = renderBillingPanel(BillingPanel);
@@ -180,6 +252,7 @@ describe("hub billing shortcuts", () => {
   it("switches full payment in one click and subtracts payments already recorded", async () => {
     const { BillingPanel } = await importBillingPanel();
     renderBillingPanel(BillingPanel, { bill: { id: "bill-1", order_id: "order-1", status: "pending", total_paise: 50000, final_total_paise: 50000, discount_paise: 0, tip_paise: 0, paid_paise: 20000 } });
+    expect(screen.getByRole("button", { name: "Mark NC bill" })).toHaveProperty("disabled", true);
     for (const method of ["Cash", "UPI", "Card", "Online"]) {
       fireEvent.click(screen.getByRole("button", { name: `Full ${method}` }));
       for (const label of ["Cash", "UPI", "Card", "Online"]) {
@@ -348,10 +421,10 @@ function renderBillingPanel(
     ...overrides
   };
 
-  return render(
+  const panel = (order: TableOrder) => (
     <QueryClientProvider client={client}>
       <BillingPanel
-        tableOrder={tableOrder}
+        tableOrder={order}
         menuItems={[]}
         sentTotal={50000}
         generateBill={generateBillMock}
@@ -362,4 +435,11 @@ function renderBillingPanel(
       />
     </QueryClientProvider>
   );
+  const result = render(panel(tableOrder));
+  return {
+    ...result,
+    replaceBill(id: string) {
+      result.rerender(panel({ ...tableOrder, bill: { ...tableOrder.bill!, id } }));
+    }
+  };
 }

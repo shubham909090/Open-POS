@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const submitOrderMock = vi.fn();
 const tableOrderMock = vi.fn();
 const updateOrderStateMock = vi.fn();
+const moveItemsMock = vi.fn();
 const billPrintersMock = vi.fn();
 
 describe("hub table workspace send actions", () => {
@@ -16,6 +17,7 @@ describe("hub table workspace send actions", () => {
     submitOrderMock.mockReset();
     tableOrderMock.mockReset();
     updateOrderStateMock.mockReset();
+    moveItemsMock.mockReset();
     billPrintersMock.mockReset();
   });
 
@@ -52,6 +54,65 @@ describe("hub table workspace send actions", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Send KOT F3" }));
 
     await waitFor(() => expect(submitOrderMock).toHaveBeenCalledWith(expect.objectContaining({ printMode: "kot" }), expect.any(String)));
+    expect(await screen.findByText("KOT sent without printing.")).toBeTruthy();
+  });
+
+  it("reports a failed print without inviting the waiter to send the accepted KOT again", async () => {
+    const { TableWorkspace, useHubStore } = await importWorkspace();
+    submitOrderMock.mockResolvedValue({ orderId: "order-1", kotIds: ["kot-1"], processed: { printed: 0, failed: 1 } });
+    seedDraft(useHubStore);
+    renderWorkspace(TableWorkspace);
+    fireEvent.click(await screen.findByRole("button", { name: "Print + KOT F6" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("KOT saved. Printing failed.");
+    expect(Object.keys(useHubStore.getState().drafts["table-t1"] ?? {})).toHaveLength(0);
+    expect(submitOrderMock).toHaveBeenCalledOnce();
+  });
+
+  it("locks only the submitting draft across a reopen and keeps the current table on completion", async () => {
+    const { TableWorkspace, useHubStore } = await importWorkspace();
+    let complete!: () => void;
+    submitOrderMock.mockReturnValue(new Promise<void>((resolve) => { complete = resolve; }));
+    seedDraft(useHubStore);
+    const workspace = renderWorkspace(TableWorkspace);
+    await screen.findByRole("button", { name: "Send KOT F3" });
+    fireEvent.change(screen.getByLabelText("Guests"), { target: { value: "5" } });
+    fireEvent.keyDown(window, { key: "F6", repeat: true });
+    fireEvent.keyDown(window, { key: "F3" });
+    await waitFor(() => expect(submitOrderMock).toHaveBeenCalledWith(expect.objectContaining({ printMode: "kot" }), expect.any(String)));
+    workspace.unmount();
+
+    const reopened = renderWorkspace(TableWorkspace);
+    const button = await screen.findByRole("button", { name: "Print + KOT F6" });
+    expect(button).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("Guests")).toHaveProperty("value", "5");
+    fireEvent.click(button);
+    fireEvent.keyDown(window, { key: "F6" });
+    const store = useHubStore.getState();
+    store.changeDraftQty("table-t1", "item-dal-fry", 1);
+    expect(useHubStore.getState().drafts["table-t1"]?.["item-dal-fry"]?.quantity).toBe(1);
+    reopened.unmount();
+    store.selectTable("table-t2");
+    store.addOpenDraftItem("table-t2", { name: "Toast", pricePaise: 3000 });
+    complete();
+
+    await waitFor(() => expect(useHubStore.getState().submittingDrafts["table-t1"]).toBeUndefined());
+    expect(submitOrderMock).toHaveBeenCalledTimes(1);
+    expect(useHubStore.getState().drafts["table-t1"]).toEqual({});
+    expect(useHubStore.getState().draftGuests["table-t1"]).toBeUndefined();
+    expect(Object.values(useHubStore.getState().drafts["table-t2"] ?? {})).toHaveLength(1);
+    expect(useHubStore.getState()).toMatchObject({ selectedTableId: "table-t2", orderPanel: "new" });
+  });
+
+  it("rejects invalid custom item prices before they can corrupt a draft", async () => {
+    const { TableWorkspace, useHubStore } = await importWorkspace();
+    seedDraft(useHubStore);
+    renderWorkspace(TableWorkspace);
+    fireEvent.click(await screen.findByText("Custom item"));
+    fireEvent.change(screen.getByPlaceholderText("Open food / bar item"), { target: { value: "Tea" } });
+    fireEvent.change(screen.getByPlaceholderText("₹"), { target: { value: "ten" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add open item" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Enter open item name and price.Dismiss");
+    expect(Object.values(useHubStore.getState().drafts["table-t1"] ?? {})).toHaveLength(1);
   });
 
   it("shows a failed operation inside the workspace and restores its action focus", async () => {
@@ -59,13 +120,21 @@ describe("hub table workspace send actions", () => {
     submitOrderMock.mockRejectedValue(new Error("Manager PIN is incorrect"));
     seedDraft(useHubStore);
     const notice = vi.fn();
-    renderWorkspace(TableWorkspace, notice);
+    const workspace = renderWorkspace(TableWorkspace, notice);
     const trigger = await screen.findByRole("button", { name: "Send KOT F3" });
     trigger.focus();
     fireEvent.click(trigger);
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Manager PIN is incorrectDismiss");
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(notice).toHaveBeenCalledWith({ tone: "bad", text: "Manager PIN is incorrect" });
+    expect(trigger).toHaveProperty("disabled", false);
+    expect(useHubStore.getState().drafts["table-t1"]?.["item-dal-fry"]?.quantity).toBe(1);
+    workspace.unmount();
+    renderWorkspace(TableWorkspace, notice);
+    submitOrderMock.mockResolvedValue({ orderId: "order-1", kotIds: ["kot-1"] });
+    fireEvent.click(await screen.findByRole("button", { name: "Send KOT F3" }));
+    await screen.findByText("KOT sent without printing.");
+    expect(submitOrderMock.mock.calls[1]?.[1]).toBe(submitOrderMock.mock.calls[0]?.[1]);
   });
 
   it("focuses the inline add-dish search when a table opens on new order", async () => {
@@ -248,6 +317,81 @@ describe("hub table workspace send actions", () => {
     expect(setNotice).not.toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("Table state saved") }));
   });
 
+  it("uses a fresh request key when a saved kitchen note is deliberately restored", async () => {
+    const { TableWorkspace, useHubStore } = await importWorkspace();
+    let note = "";
+    tableOrderMock.mockImplementation(async () => {
+      const order = tableOrder(1);
+      return { ...order, items: order.items.map((item) => ({ ...item, note })) };
+    });
+    updateOrderStateMock.mockImplementation(async (_id, payload) => {
+      note = payload.items[0].note;
+      return { orderId: "order-1" };
+    });
+    useHubStore.setState({ selectedTableId: "table-t1", orderPanel: "sent", drafts: {} });
+    renderWorkspace(TableWorkspace);
+    fireEvent.click(await screen.findByText("Add note"));
+    for (const value of ["Mild", "Hot", "Mild"]) {
+      fireEvent.change(screen.getByLabelText("Kitchen note for bhaji"), { target: { value } });
+      fireEvent.click(await screen.findByRole("button", { name: "Save and print" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: /^Save$/ })).toBeNull());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Transfer table or items" })).toHaveProperty("disabled", false));
+    }
+    expect(updateOrderStateMock).toHaveBeenCalledTimes(3);
+    expect(updateOrderStateMock.mock.calls[0]?.[1]).toEqual(updateOrderStateMock.mock.calls[2]?.[1]);
+    expect(updateOrderStateMock.mock.calls[0]?.[2]).not.toBe(updateOrderStateMock.mock.calls[2]?.[2]);
+  });
+
+  it("does not reopen a transferred table after the operator has closed it", async () => {
+    const { TableWorkspace, useHubStore } = await importWorkspace();
+    let complete!: () => void;
+    moveItemsMock.mockReturnValue(new Promise<void>((resolve) => { complete = resolve; }));
+    tableOrderMock.mockResolvedValue(tableOrder(3));
+    useHubStore.setState({ selectedTableId: "table-t1", orderPanel: "sent", drafts: {} });
+    const workspace = renderWorkspace(TableWorkspace);
+    const toggle = await screen.findByRole("button", { name: "Transfer table or items" });
+    await waitFor(() => expect(toggle).toHaveProperty("disabled", false));
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByRole("combobox", { name: "Target table" }), { target: { value: "table-t2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Move more bhaji" }));
+    const transfer = screen.getByRole("button", { name: "Transfer selected quantities" });
+    fireEvent.click(transfer);
+    fireEvent.click(transfer);
+    await waitFor(() => expect(moveItemsMock).toHaveBeenCalledTimes(1));
+    expect(moveItemsMock).toHaveBeenCalledWith(expect.objectContaining({
+      fromTableId: "table-t1", toTableId: "table-t2", items: [{ orderItemId: "oi-food", quantity: 1 }]
+    }));
+    workspace.unmount();
+    useHubStore.getState().clearSelectedTable();
+    await act(async () => { complete(); });
+    expect(useHubStore.getState().selectedTableId).toBeNull();
+    expect(useHubStore.getState().orderPanel).toBe("new");
+  });
+
+  it("previews how much moves with the items before enabling the transfer", async () => {
+    const { TableWorkspace, useHubStore } = await importWorkspace();
+    tableOrderMock.mockResolvedValue(tableOrder(3));
+    useHubStore.setState({ selectedTableId: "table-t1", orderPanel: "sent", drafts: {} });
+    renderWorkspace(TableWorkspace);
+    const toggle = await screen.findByRole("button", { name: "Transfer table or items" });
+    await waitFor(() => expect(toggle).toHaveProperty("disabled", false));
+    fireEvent.click(toggle);
+    expect(screen.queryByText("On the table")).toBeNull();
+    const transfer = screen.getByRole("button", { name: "Transfer selected quantities" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Target table" }), { target: { value: "table-t2" } });
+    expect(transfer).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Move more bhaji" }));
+    expect(screen.getByText("1 item to T2")).toBeTruthy();
+    expect(screen.getByText("₹300.00")).toBeTruthy();
+    expect(transfer).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByRole("button", { name: "Full table" }));
+    expect(screen.getByText("3 items to T2")).toBeTruthy();
+    expect(screen.getByText("₹900.00")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close transfer" }));
+    expect(screen.getByText("On the table")).toBeTruthy();
+    expect(updateOrderStateMock).not.toHaveBeenCalled();
+  });
+
   it("shows category icons on new draft and sent item rows", async () => {
     const { TableWorkspace, useHubStore } = await importWorkspace();
     tableOrderMock.mockResolvedValue(tableOrder(1));
@@ -288,6 +432,7 @@ async function importWorkspace() {
       billPrinters: billPrintersMock,
       tableOrder: tableOrderMock.mockResolvedValue(null),
       submitOrder: submitOrderMock,
+      moveItems: moveItemsMock,
       updateOrderState: updateOrderStateMock
     }
   }));
@@ -333,7 +478,10 @@ function wrapWorkspace(TableWorkspace: typeof import("../renderer/components/ord
         bootstrap={{
           currentBusinessDay: { id: "day-1", business_date: "2026-05-16", period_start_at: "", period_end_at: "", status: "active" },
           floors: [],
-          tables: [{ id: "table-t1", floor_id: "floor-1", floor_name: "Main", name: "T1", active: true, status: "free", current_order_id: null, occupied_at: null, current_order_total_paise: 0, sent_item_count: 0 }],
+          tables: [
+            { id: "table-t1", floor_id: "floor-1", floor_name: "Main", name: "T1", active: true, status: "free", current_order_id: null, occupied_at: null, current_order_total_paise: 0, sent_item_count: 0 },
+            { id: "table-t2", floor_id: "floor-1", floor_name: "Main", name: "T2", active: true, status: "free", current_order_id: null, occupied_at: null, current_order_total_paise: 0, sent_item_count: 0 }
+          ],
           productionUnits: [],
           saleGroups: [
             { id: "sg-alcohol", name: "Alcohol", kind: "alcohol", report_label: "Alcohol", ticket_label: "BOT", tax_components_json: "[]", default_production_unit_id: "bar", active: true },

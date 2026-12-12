@@ -1,62 +1,58 @@
-/*
- * Gaurav POS — "the pass".
- * Three planes give depth: graphite chrome (navigation, workspace header),
- * warm paper (the page), white cards (work surfaces) with real elevation.
- * Colour carries meaning only:
- *   saffron = kitchen / running table
- *   indigo  = bill printed, waiting for money
- *   green   = money settled
- *   red     = destructive or needs attention
- * Palette is mirrored in packages/shared/src/design-tokens.ts for Android.
+/* Mirror the shared mobile palette in packages/shared/src/design-tokens.ts.
+ * Petrol and teal mark navigation. Saffron sends to the kitchen, indigo
+ * marks a printed bill and green confirms a payment or a successful action.
  */
 :root {
   color-scheme: light;
   --radius: 8px;
 
-  --ink: #1c1917;
-  --focus-ring: #44403c;
-  --ink-2: #44403c;
-  --muted: #6f675f;
-  --faint: #a1988e;
-  --paper: #ece8e1;
+  --ink: #142b30;
+  --focus-ring: #116760;
+  --ink-2: #344e54;
+  --muted: #52676d;
+  --faint: #617479;
+  --paper: #eef3f4;
   --panel: #ffffff;
-  --wash: #f6f3ef;
-  --sunken: #e4dfd7;
-  --line: #e5dfd6;
-  --line-strong: #cbc2b5;
+  --wash: #f6f9f9;
+  --sunken: #e1e9ea;
+  --line: #dce5e6;
+  --line-strong: #bacbcc;
 
-  --chrome: #1f1c19;
-  --chrome-raised: #2b2723;
-  --chrome-line: #3a3530;
-  --chrome-text: #f1ede7;
-  --chrome-muted: #a8a097;
+  --chrome: #102e33;
+  --chrome-raised: #1d4045;
+  --chrome-line: #34565c;
+  --chrome-text: #f4fbfa;
+  --chrome-muted: #b1c9cc;
+  --teal: #116760;
+  --teal-soft: #e0f3ee;
+  --teal-line: #a8d9cf;
 
-  --accent: #c2410c;
-  --accent-dark: #9a3412;
-  --accent-bright: #f26a1b;
-  --accent-soft: #fff0e5;
-  --accent-line: #f6c7a3;
+  --accent: #bc430e;
+  --accent-dark: #91330d;
+  --accent-bright: #ff884e;
+  --accent-soft: #fff1e7;
+  --accent-line: #f6c6a4;
 
-  --success: #157f3c;
-  --success-soft: #e9f6ee;
-  --success-line: #b5dfc4;
-  --danger: #b42318;
-  --danger-soft: #fef0ef;
-  --danger-line: #f3c0bb;
-  --warning: #9a5b06;
-  --warning-soft: #fdf5df;
-  --warning-line: #ecd08f;
-  --blue: #4338ca;
-  --blue-soft: #eef0fd;
-  --blue-line: #c8cdf6;
+  --success: #137342;
+  --success-soft: #e7f6ec;
+  --success-line: #acdebd;
+  --danger: #b42328;
+  --danger-soft: #fff0ef;
+  --danger-line: #f4bfbe;
+  --warning: #8c5507;
+  --warning-soft: #fff5dc;
+  --warning-line: #ecd18c;
+  --blue: #384fb3;
+  --blue-soft: #edf1ff;
+  --blue-line: #c4cdf9;
   --sidebar: var(--chrome);
 
-  --shadow: 0 1px 2px rgba(28, 25, 23, 0.07), 0 0 0 1px rgba(28, 25, 23, 0.05);
-  --shadow-md: 0 6px 16px -6px rgba(28, 25, 23, 0.16), 0 1px 3px rgba(28, 25, 23, 0.08), 0 0 0 1px rgba(28, 25, 23, 0.05);
-  --shadow-lg: 0 28px 70px -18px rgba(20, 16, 12, 0.45), 0 10px 24px -12px rgba(20, 16, 12, 0.25);
-  --control-height: 32px;
+  --shadow: 0 1px 2px rgb(16 46 51 / 6%), 0 0 0 1px rgb(16 46 51 / 7%);
+  --shadow-md: 0 8px 22px -8px rgb(16 46 51 / 18%), 0 2px 4px rgb(16 46 51 / 6%), 0 0 0 1px rgb(16 46 51 / 8%);
+  --shadow-lg: 0 28px 70px -18px rgb(8 34 39 / 40%), 0 10px 24px -12px rgb(8 34 39 / 22%);
+  --control-height: 34px;
   --touch-control-height: 44px;
-  --control-radius: 7px;
+  --control-radius: 8px;
   --surface-radius: 12px;
   --dialog-radius: 14px;
   --layer-menu: 30;
@@ -66,11 +62,12 @@
   --layer-critical: 100;
   --motion-fast: 120ms;
   --motion-enter: 160ms;
+  --workspace-sticky-top: 68px;
 
-  font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
-  font-size: 13px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--ink);
   background: var(--paper);
-  font-feature-settings: "tnum" 0;
+  font-variant-numeric: tabular-nums;
 }

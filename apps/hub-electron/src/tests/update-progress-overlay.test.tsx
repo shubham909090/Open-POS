@@ -19,3 +19,19 @@ it("keeps service controls outside the modal focus scope until the update finish
   expect(serviceButton.closest('[aria-hidden="true"]')).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(serviceButton));
 });
+
+it("uses actual download progress and only marks the backup complete at install", () => {
+  const online = {
+    enabled: true, currentVersion: "0.1.0", availableVersion: "0.2.0", downloadPercent: 43,
+    message: null, checkedAt: null, status: "downloading" as const
+  };
+  const { rerender } = render(<UpdateProgressOverlay open online={online} />);
+  expect(screen.getByRole<HTMLProgressElement>("progressbar", { name: "Update download" }).value).toBe(43);
+  expect(screen.getByText("Version 0.2.0")).toBeTruthy();
+  expect(screen.getByText("Download update").closest("li")?.getAttribute("aria-current")).toBe("step");
+  rerender(<UpdateProgressOverlay open online={{ ...online, status: "downloaded" }} />);
+  expect(screen.getByText("Save a database backup").closest("li")?.getAttribute("aria-current")).toBe("step");
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  rerender(<UpdateProgressOverlay open online={{ ...online, status: "installing" }} />);
+  expect(screen.getAllByText("Complete")).toHaveLength(3);
+});

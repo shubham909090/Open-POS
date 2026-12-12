@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import type { RestaurantBranding } from "@gaurav-pos/shared";
 
 import type { useMobileUpdate } from "../hooks/use-mobile-update";
@@ -9,19 +9,8 @@ import { settingsStyles as s } from "../styles/settings-styles";
 import { BrandMark, DEFAULT_BRAND_NAME, brandDisplayName } from "./brand-mark";
 import { cropRestaurantIcon, isRestaurantIconCropSupported, isRestaurantShortcutSupported, requestRestaurantShortcut } from "../../modules/restaurant-shortcut";
 import { Pressable } from "./pressable";
-import { Button } from "./ui-primitives";
-
-export function SettingsSection({ title, meta, children }: { title: string; meta?: string; children: React.ReactNode }) {
-  return (
-    <View style={s.section}>
-      <View style={s.sectionHead}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {meta ? <Text style={styles.muted}>{meta}</Text> : null}
-      </View>
-      {children}
-    </View>
-  );
-}
+import { Button, Field, Section } from "./ui-primitives";
+import { Download, ImagePlus, Smartphone, Store } from "lucide-react-native";
 
 export function BrandingSettings({
   branding,
@@ -68,7 +57,7 @@ export function BrandingSettings({
   }, [savedName, savedLogo, savedCropKey, savedUpdatedAt, busy, cropping]);
 
   const previewLogo = logo === undefined ? savedLogo : logo;
-  const previewIcon = iconCrop === null ? previewLogo : iconPreview || (logo === undefined ? branding?.iconImageDataUrl ?? savedLogo : previewLogo);
+  const previewIcon = iconCrop === undefined && logo === undefined ? undefined : iconPreview ?? previewLogo;
   const dirty = name.trim() !== savedName.trim() || logo !== undefined || iconCrop !== undefined || remoteChanged;
   const cropSupported = isRestaurantIconCropSupported();
   const hubCropSupported = Boolean(branding && "iconCrop" in branding);
@@ -97,7 +86,7 @@ export function BrandingSettings({
   };
 
   return (
-    <SettingsSection title="Restaurant">
+    <Section title="Restaurant" icon={Store}>
       <View style={s.brandEditorRow}>
         <BrandMark branding={branding} previewUri={previewLogo} previewName={name} size={56} />
         <View style={s.brandEditorActions}>
@@ -105,6 +94,7 @@ export function BrandingSettings({
             const picked = await onPickLogo();
             if (picked) { setLogo(picked); setIconCrop(null); setIconPreview(null); setCropError(""); }
           }}>
+            {!previewLogo ? <ImagePlus size={17} color={palette.teal} /> : null}
             <Text style={s.smallButtonText}>{previewLogo ? "Replace" : "Upload"}</Text>
           </Pressable>
           {previewLogo ? (
@@ -136,40 +126,35 @@ export function BrandingSettings({
       ) : null}
       {previewLogo && (!cropSupported || !hubCropSupported) ? <Text style={styles.smallMuted}>{!hubCropSupported ? "Update Hub to adjust the icon." : "Update Android app to adjust the icon."}</Text> : null}
       {cropError ? <Text style={styles.dangerText} accessibilityLiveRegion="polite">{cropError}</Text> : null}
-      <View style={styles.inputGroup}>
-        <Text style={styles.inputLabel}>Restaurant name</Text>
-        <TextInput
-          accessibilityLabel="Restaurant name"
-          style={styles.input}
-          value={name}
-          onChangeText={setName}
-          maxLength={160}
-          editable={!disabled}
-          placeholder={DEFAULT_BRAND_NAME}
-          placeholderTextColor={palette.muted}
-          returnKeyType="done"
-        />
-      </View>
+      <Field
+        label="Restaurant name"
+        value={name}
+        onChangeText={setName}
+        maxLength={160}
+        editable={!disabled}
+        placeholder={DEFAULT_BRAND_NAME}
+        returnKeyType="done"
+      />
       {dirty ? (
         <View style={s.approvalBlock}>
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Master PIN</Text>
-            <TextInput
-              accessibilityLabel="Master PIN for restaurant branding"
-              style={styles.input}
-              value={pin}
-              onChangeText={setPin}
-              secureTextEntry
-              keyboardType="number-pad"
-              placeholder="Required to save"
-              placeholderTextColor={palette.muted}
-            />
-          </View>
+          <Field
+            label="Master PIN"
+            accessibilityLabel="Master PIN for restaurant branding"
+            value={pin}
+            onChangeText={setPin}
+            secureTextEntry
+            editable={!disabled && !remoteChanged}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={32}
+            placeholder="At least 4 characters"
+          />
           <View style={styles.sendButtonRow}>
             <Pressable style={[styles.secondaryButton, styles.sendButton]} onPress={reset} disabled={busy || cropping}>
               <Text style={styles.secondaryButtonText}>Discard</Text>
             </Pressable>
-            <Button label={busy ? "Saving…" : logo === null && name.trim() === savedName.trim() ? "Remove logo" : "Save"} style={styles.sendButton} disabled={busy || cropping || !pin.trim() || remoteChanged} onPress={() => void submit()} />
+            <Button label={busy ? "Saving…" : logo === null && name.trim() === savedName.trim() ? "Remove logo" : "Save"} style={styles.sendButton} disabled={disabled || pin.trim().length < 4 || remoteChanged} onPress={() => void submit()} />
           </View>
         </View>
       ) : null}
@@ -177,7 +162,7 @@ export function BrandingSettings({
       {remoteChanged ? <Text style={styles.dangerText} accessibilityLiveRegion="polite">Changed on another device. Discard to reload.</Text> : null}
       {error ? <Text style={styles.dangerText} accessibilityLiveRegion="polite">{error}</Text> : null}
       {notice && !dirty ? <Text style={s.successText} accessibilityLiveRegion="polite">{notice}</Text> : null}
-    </SettingsSection>
+    </Section>
   );
 }
 
@@ -200,14 +185,19 @@ export function RestaurantShortcutSettings({ branding }: { branding: RestaurantB
     }
   }
   return (
-    <SettingsSection title="App icon">
-      <Pressable style={[styles.secondaryButton, (!supported || busy) && styles.buttonDisabled]} disabled={!supported || busy} onPress={() => void addShortcut()}>
-        <Text style={styles.secondaryButtonText}>{busy ? "Opening…" : "Add to home screen"}</Text>
-      </Pressable>
+    <Section title="App icon" icon={Smartphone}>
+      <View style={s.brandEditorRow}>
+        <BrandMark branding={branding} size={44} />
+        <View style={styles.flexText}>
+          <Text style={s.shortcutName}>{brandDisplayName(branding)}</Text>
+          <Text style={styles.smallMuted}>Open this restaurant from your home screen.</Text>
+        </View>
+      </View>
+      <Button tone="secondary" busy={busy} disabled={!supported} onPress={() => void addShortcut()} label={busy ? "Opening…" : "Add to home screen"} />
       {!supported ? <Text style={styles.smallMuted}>Available in the updated Android app.</Text> : null}
       {notice ? <Text style={styles.smallMuted} accessibilityLiveRegion="polite">{notice}</Text> : null}
       {error ? <Text style={styles.dangerText} accessibilityLiveRegion="polite">{error}</Text> : null}
-    </SettingsSection>
+    </Section>
   );
 }
 
@@ -215,81 +205,76 @@ type MobileUpdateState = ReturnType<typeof useMobileUpdate>;
 
 export function MobileUpdatePanel({ update }: { update: MobileUpdateState }) {
   const { status, supported, currentVersion, availableVersion, progress, error } = update;
-  const working = status === "checking" || status === "downloading" || status === "verifying" || status === "installing";
+  const working = status === "checking" || status === "downloading" || status === "verifying" || status === "installing" || status === "opening_settings";
   const percent = Math.round(progress * 100);
-  const headline = !supported
-    ? "Android app required."
-    : status === "checking" ? "Checking…"
-    : status === "up_to_date" ? "No update available."
-    : status === "available" ? `Version ${availableVersion} available`
-    : status === "downloading" ? `Downloading version ${availableVersion} · ${percent}%`
-    : status === "verifying" ? "Verifying…"
-    : status === "ready" ? `Version ${availableVersion} ready`
-    : status === "installing" ? "Opening installer…"
-    : status === "installer_opened" ? "Confirm installation in Android."
-    : status === "error" ? error || "Update failed."
-    : "";
+  const headline = supported ? {
+    idle: "",
+    checking: "Checking for updates…",
+    up_to_date: "You’re up to date.",
+    available: `Version ${availableVersion} available`,
+    downloading: `Downloading version ${availableVersion} · ${percent}%`,
+    verifying: "Verifying the download…",
+    ready: `Version ${availableVersion} ready`,
+    installing: "Confirm the update in Android.",
+    opening_settings: "Opening Android settings…",
+    pending_restart: "Reopen the app to confirm the update.",
+    installed: `Version ${currentVersion} installed`,
+    interrupted: "The last update didn’t finish.",
+    error: error || "Update failed."
+  }[status] : "Updates are available in the installed Android app.";
+  const detail = supported ? updateDetail(update) : null;
 
   return (
-    <SettingsSection title="App update" meta={`Version ${currentVersion || "unknown"}`}>
+    <Section title="App update" icon={Download} trailing={<Text style={s.version}>Version {currentVersion || "unknown"}</Text>}>
       {headline ? <View style={s.updateStatusRow}>
-        {working ? <ActivityIndicator size="small" color={palette.green} /> : null}
-        <Text style={[s.updateHeadline, status === "error" && styles.dangerText]} accessibilityLiveRegion="polite">{headline}</Text>
+        {working ? <ActivityIndicator size="small" color={palette.teal} /> : null}
+        <Text style={[s.updateHeadline, (status === "installed" || status === "up_to_date") && s.successText, status === "error" && styles.dangerText]} accessibilityLiveRegion="polite">{headline}</Text>
       </View> : null}
       {status === "downloading" ? (
-        <View style={s.progressTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
+        <View style={s.progressTrack} accessibilityRole="progressbar" accessibilityLabel="Update download" accessibilityValue={{ min: 0, max: 100, now: percent }}>
           <View style={[s.progressFill, { width: `${percent}%` }]} />
         </View>
       ) : null}
-      {status === "available" || status === "ready" || status === "installer_opened" || (status === "error" && availableVersion) ? (
-        <Text style={styles.smallMuted}>
-          Pairing and saved drafts are kept.
-        </Text>
-      ) : null}
+      {detail ? <Text style={styles.smallMuted}>{detail}</Text> : null}
       {supported ? <UpdateActions update={update} /> : null}
-    </SettingsSection>
+    </Section>
   );
+}
+
+function updateDetail({ status, available, hasVerifiedDownload }: MobileUpdateState) {
+  if (status === "available" && available) {
+    return `${Math.ceil(available.apk.sizeBytes / 1_000_000)} MB · Pairing and saved drafts are kept.`;
+  }
+  if (status === "ready") return "We’ll verify the saved download before opening the installer.";
+  if (status === "interrupted") return "Check the latest release to resume with a matching saved download.";
+  if (status === "error" && hasVerifiedDownload) return "If Android blocked the update, allow installs from this app, then try again.";
+  return null;
 }
 
 function UpdateActions({ update }: { update: MobileUpdateState }) {
   const { status, availableVersion } = update;
   if (status === "downloading" || status === "verifying") {
-    return (
-      <Pressable style={styles.secondaryButton} onPress={update.cancel}>
-        <Text style={styles.secondaryButtonText}>Cancel download</Text>
-      </Pressable>
-    );
+    return <Button label={status === "downloading" ? "Cancel download" : "Cancel"} tone="secondary" onPress={update.cancel} />;
   }
-  if (status === "checking" || status === "installing") return null;
+  if (status === "checking" || status === "installing" || status === "opening_settings") return null;
+  if (status === "interrupted") return <Button label="Check and resume" onPress={() => void update.check()} />;
   if (status === "available") {
-    return (
-      <Pressable style={styles.primaryButton} onPress={() => void update.downloadAndInstall()}>
-        <Text style={styles.primaryButtonText}>Download and install</Text>
-      </Pressable>
-    );
+    return <Button label="Download and install" onPress={() => void update.downloadAndInstall()} />;
   }
   if (status === "ready") {
+    return <Button label="Install update" onPress={() => void update.retryInstall()} />;
+  }
+  if (status === "error" && availableVersion) {
     return (
-      <Pressable style={styles.primaryButton} onPress={() => void update.retryInstall()}>
-        <Text style={styles.primaryButtonText}>Install update</Text>
-      </Pressable>
+      <>
+        <View style={styles.sendButtonRow}>
+          {update.hasVerifiedDownload ? <Button label="Allow installs" tone="secondary" style={styles.sendButton} onPress={() => void update.openInstallPermission()} /> : null}
+          <Button label="Try again" style={styles.sendButton} onPress={() => void update.retryInstall()} />
+        </View>
+        <Button label="Check again" tone="quiet" onPress={() => void update.check()} />
+      </>
     );
   }
-  if (status === "installer_opened" || (status === "error" && availableVersion)) {
-    return (
-      <View style={styles.sendButtonRow}>
-        <Pressable style={[styles.secondaryButton, styles.sendButton]} onPress={() => void update.openInstallPermission()}>
-          <Text style={styles.secondaryButtonText}>Allow installs</Text>
-        </Pressable>
-        <Pressable style={[styles.primaryButton, styles.sendButton]} onPress={() => void update.retryInstall()}>
-          <Text style={styles.primaryButtonText}>{status === "error" ? "Try again" : "Open installer"}</Text>
-        </Pressable>
-      </View>
-    );
-  }
-  return (
-    <Pressable style={styles.secondaryButton} onPress={() => void update.check()}>
-      <Text style={styles.secondaryButtonText}>{status === "up_to_date" || status === "error" ? "Check again" : "Check for updates"}</Text>
-    </Pressable>
-  );
+  const checkAgain = status === "up_to_date" || status === "error" || status === "pending_restart";
+  return <Button tone="secondary" label={checkAgain ? "Check again" : "Check for updates"} onPress={() => void update.check()} />;
 }

@@ -2,14 +2,17 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, ScrollView, Text, TextInput, View } from "react-native";
 import { Pressable } from "./pressable";
 
-import { formatRupees } from "../lib/mobile-format";
+import { formatRupees, isValidAmountInput, normaliseHubUrl } from "../lib/mobile-format";
 import type { ConnectionState, ViewMode } from "../lib/mobile-types";
 import { palette, styles } from "../styles/app-styles";
 import { useReducedMotion } from "../hooks/use-reduced-motion";
-import { QrCode, Settings2, X, Table2, Utensils, ReceiptText, History } from "lucide-react-native";
+import {
+  ArrowRight, ChevronDown, ChevronUp, History, Monitor, QrCode, ReceiptText, ScanLine,
+  Settings2, ShoppingBag, Smartphone, Table2, Utensils, Wifi, WifiOff, X
+} from "lucide-react-native";
 import type { RestaurantBranding } from "@gaurav-pos/shared";
 import { BrandMark, brandDisplayName } from "./brand-mark";
-import { Button, Field, Section } from "./ui-primitives";
+import { BottomTabs, Button, Field, Section } from "./ui-primitives";
 
 function AppHeader({
   connection,
@@ -29,77 +32,52 @@ function AppHeader({
   setupVisible?: boolean;
 }) {
   return (
-    <View>
-      <View style={styles.header}>
-        <BrandMark branding={branding} size={32} />
-        <View style={styles.headerText}>
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          <View style={styles.headerBrandRow}>
-            <Text style={[styles.kicker, styles.headerBrandName]} numberOfLines={1}>{brandDisplayName(branding)}</Text>
-            <StatusPill connection={connection} />
-          </View>
+    <View style={styles.header}>
+      <BrandMark branding={branding} size={36} />
+      <View style={styles.headerText}>
+        <Text accessibilityRole="header" style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</Text>
+        <View style={styles.headerBrandRow}>
+          <ConnectionStatus connection={connection} />
+          <Text style={styles.headerBrandName} numberOfLines={1}>{brandDisplayName(branding)}</Text>
         </View>
-        <View style={styles.headerActions}>
-          {onPaymentQrPress ? (
-            <Pressable accessibilityLabel="Show payment QR" style={[styles.iconButton, styles.paymentHeaderButton]} onPress={onPaymentQrPress}>
-              <QrCode size={19} color={palette.greenBold} strokeWidth={1.7} />
-            </Pressable>
-          ) : null}
-          {setupVisible ? onBackPress ? (
-            <Pressable accessibilityLabel="Return to service" style={styles.iconButton} onPress={onBackPress}>
-              <X size={19} color={palette.muted} strokeWidth={1.7} />
-            </Pressable>
-          ) : null : (
-            <Pressable accessibilityLabel="Connection settings" style={styles.iconButton} onPress={onSetupPress} hitSlop={4}>
-              <Settings2 size={19} color={palette.muted} strokeWidth={1.7} />
-            </Pressable>
-          )}
-        </View>
+      </View>
+      <View style={styles.headerActions}>
+        {onPaymentQrPress ? (
+          <Pressable accessibilityLabel="Show payment QR" style={[styles.headerButton, styles.paymentHeaderButton]} onPress={onPaymentQrPress}>
+            <QrCode size={23} color={palette.teal} strokeWidth={2} />
+          </Pressable>
+        ) : null}
+        {setupVisible ? onBackPress ? (
+          <Pressable accessibilityLabel="Return to service" style={styles.headerButton} onPress={onBackPress}>
+            <X size={22} color={palette.chromeText} />
+          </Pressable>
+        ) : null : (
+          <Pressable accessibilityLabel="Connection settings" style={styles.headerButton} onPress={onSetupPress}>
+            <Settings2 size={21} color={palette.chromeText} strokeWidth={1.9} />
+          </Pressable>
+        )}
       </View>
     </View>
   );
 }
 
-function StatusPill({ connection }: { connection: ConnectionState }) {
+function ConnectionStatus({ connection }: { connection: ConnectionState }) {
+  const color = connection === "online" ? palette.tealLine : connection === "offline" ? palette.amberLine : palette.chromeMuted;
+  const Icon = connection === "offline" ? WifiOff : Wifi;
   return (
-    <View accessibilityLabel={connection === "online" ? "Online" : connection} style={[styles.statusPill, styles[`status_${connection}`]]}>
-      {connection === "checking" ? (
-        <ActivityIndicator size="small" />
-      ) : (
-        <View style={[styles.dot, styles[connection]]} />
-      )}
-      {connection !== "online" ? <Text style={styles.statusText}>{connection === "offline" ? "Offline" : "Connecting"}</Text> : null}
+    <View style={styles.statusPill}>
+      {connection === "checking" ? <ActivityIndicator size="small" color={color} /> : <Icon size={14} color={color} />}
+      <Text style={[styles.statusText, { color }]}>{connection === "online" ? "Online" : connection === "offline" ? "Offline" : "Checking"}</Text>
     </View>
   );
 }
 
 function OnboardingScreen({
-  connection,
-  formRevision,
-  hubUrl,
-  savedHubUrl,
-  deviceToken,
-  pairingCode,
-  pairingPayload,
-  hasSavedToken,
-  deviceName,
-  deviceRole,
-  branding,
-  loading,
-  message,
-  extraSections,
-  onHubUrlChange,
-  onDeviceTokenChange,
-  onPairingCodeChange,
-  onPairingPayloadChange,
-  onRetry,
-  onSaveConnection,
-  onScan,
-  onPair,
-  onStart
+  connection, hubUrl, savedHubUrl, deviceToken, pairingCode, pairingPayload, hasSavedToken, deviceName,
+  deviceRole, loading, message, eventEntry, extraSections, pairingAction, onHubUrlChange, onDeviceTokenChange,
+  onPairingCodeChange, onPairingPayloadChange, onRetry, onSaveConnection, onScan, onPair
 }: {
   connection: ConnectionState;
-  formRevision: number;
   hubUrl: string;
   savedHubUrl: string;
   deviceToken: string;
@@ -108,9 +86,10 @@ function OnboardingScreen({
   hasSavedToken: boolean;
   deviceName: string;
   deviceRole: string;
-  branding: RestaurantBranding | null;
   loading: boolean;
   message: string;
+  eventEntry?: ReactNode;
+  pairingAction?: "save" | "pair" | null;
   extraSections?: ReactNode;
   onHubUrlChange: (value: string) => void;
   onDeviceTokenChange: (value: string) => void;
@@ -120,45 +99,126 @@ function OnboardingScreen({
   onSaveConnection: () => void;
   onScan: () => void;
   onPair: () => void;
-  onStart: () => void;
 }) {
   const [manualOpen, setManualOpen] = useState(false);
-  const isOnline = connection === "online";
-  const isReady = isOnline && hasSavedToken;
-  const [pairingOpen, setPairingOpen] = useState(!isReady);
-  const pairingSteps = (
-    <>
-      <Section title="Hub connection">
-        {!isOnline && message ? <Text style={styles.muted}>{message}</Text> : null}
-        <UncontrolledInput inputKey={`hub-${formRevision}`} label="Hub address" defaultValue={hubUrl} onChangeText={onHubUrlChange} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="done" placeholder="http://192.168.1.202:3737" />
-        <View style={styles.sendButtonRow}>
-          <Button label="Retry" tone="secondary" onPress={onRetry} disabled={loading} style={styles.sendButton} />
-          <Button label={loading ? "Connecting…" : "Connect"} tone={isOnline ? "secondary" : "primary"} onPress={onSaveConnection} disabled={loading} style={styles.sendButton} />
-        </View>
-      </Section>
-      <Section title="Pair phone">
-        <Button label="Scan pairing QR" tone={isOnline && !hasSavedToken ? "primary" : "secondary"} onPress={onScan} />
-        <View style={styles.pairCodeRow}>
-          <View style={styles.flexText}><UncontrolledInput inputKey={`pair-code-${formRevision}`} label="Pairing code" defaultValue={pairingCode} onChangeText={onPairingCodeChange} keyboardType="number-pad" returnKeyType="done" placeholder="Six digits" /></View>
-          <Button label="Pair" tone="secondary" onPress={onPair} />
-        </View>
-      </Section>
-      <View style={styles.onboardingCardClip}><CollapsibleSection title="Manual connection" expanded={manualOpen} onToggle={() => setManualOpen((value) => !value)}>
-        <UncontrolledInput inputKey={`payload-${formRevision}`} label="Pairing QR text" defaultValue={pairingPayload} onChangeText={onPairingPayloadChange} autoCapitalize="none" autoCorrect={false} multiline placeholder="Paste from the hub" />
-        <UncontrolledInput inputKey={`token-${formRevision}`} label="Device password" defaultValue={deviceToken} onChangeText={onDeviceTokenChange} autoCapitalize="none" autoCorrect={false} secureTextEntry />
-        <Button label={pairingPayload.trim() ? "Pair" : "Save connection"} tone="secondary" onPress={pairingPayload.trim() ? onPair : onSaveConnection} disabled={loading} />
-      </CollapsibleSection></View>
-    </>
+  const [editing, setEditing] = useState(false);
+  const busy = Boolean(pairingAction);
+  const saving = pairingAction === "save";
+  const pairing = pairingAction === "pair";
+  const isReady = connection === "online" && hasSavedToken;
+  const addressChanged = normaliseHubUrl(hubUrl) !== normaliseHubUrl(savedHubUrl);
+  const showConnection = !isReady || editing;
+  const scan = (
+    <Section title={hasSavedToken ? "Pair again" : "Pair phone"} icon={QrCode}>
+      <Text style={styles.pairingHelp}>
+        Join the hub’s Wi-Fi. On the PC, open Settings › Staff devices and create a pairing QR.
+      </Text>
+      <Button label="Scan pairing QR" onPress={onScan} disabled={busy} icon={<ScanLine size={21} color={palette.inverseText} />} style={styles.pairingAction} />
+    </Section>
   );
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.onboardingContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-      {isReady ? <>
+      {isReady ? (
         <View style={styles.connectionSummary}>
-          <View style={styles.flexText}><Text style={styles.sectionTitle}>{deviceName || "This phone"}</Text><Text style={styles.muted}>{roleLabel(deviceRole)}</Text><Text style={styles.smallMuted} numberOfLines={1}>{savedHubUrl}</Text></View>
-          <Button label={pairingOpen ? "Done" : "Edit"} tone="secondary" onPress={() => setPairingOpen((value) => !value)} accessibilityLabel={pairingOpen ? "Close hub and pairing" : "Change hub or re-pair"} style={{ minHeight: 40, paddingVertical: 8 }} />
+          <View style={styles.cardHeader}>
+            <View style={styles.connectionIcon}><Smartphone color={palette.teal} size={22} /></View>
+            <View style={styles.flexText}>
+              <Text style={styles.sectionTitle}>{deviceName || "This phone"}</Text>
+              <Text style={styles.muted}>{roleLabel(deviceRole)}</Text>
+            </View>
+            <Button label={editing ? "Done" : "Edit"} disabled={busy} tone="secondary" onPress={() => setEditing(!editing)} accessibilityLabel={editing ? "Close hub and pairing" : "Change hub or re-pair"} />
+          </View>
+          <View style={styles.connectionAddress}>
+            <Monitor size={17} color={palette.muted} />
+            <Text style={styles.addressText} selectable>{savedHubUrl}</Text>
+          </View>
         </View>
-        {pairingOpen ? pairingSteps : null}
-      </> : pairingSteps}
+      ) : null}
+
+      {!hasSavedToken ? scan : null}
+      {!hasSavedToken || isReady ? eventEntry : null}
+      {showConnection ? (
+        <Section title={hasSavedToken ? "Hub connection" : "Pair with a code"} icon={Monitor}>
+          {connection === "offline" && message ? (
+            <View style={styles.connectionWarning} accessibilityLiveRegion="polite">
+              <Text style={styles.connectionWarningText}>{message}</Text>
+            </View>
+          ) : null}
+          <Text style={styles.pairingHelp}>
+            {hasSavedToken
+              ? "If the PC address changed, enter its new address here to keep this phone paired."
+              : "Enter the hub address and six-digit code shown on the PC."}
+          </Text>
+          <Field
+            label="Hub address"
+            value={hubUrl}
+            editable={!busy}
+            onChangeText={(value) => { onHubUrlChange(value); onPairingPayloadChange(""); }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            returnKeyType="done"
+            placeholder="http://192.168.1.202:3737"
+          />
+          {hasSavedToken ? (
+            <Button
+              label={loading || saving ? "Connecting…" : addressChanged ? "Connect" : "Retry connection"}
+              onPress={addressChanged ? onSaveConnection : onRetry}
+              busy={loading || saving}
+              disabled={busy || !hubUrl.trim()}
+            />
+          ) : null}
+          <View style={styles.pairCodeRow}>
+            <View style={styles.flexText}>
+              <Field
+                label="Pairing code"
+                value={pairingCode}
+                editable={!busy}
+                onChangeText={(code) => { onPairingPayloadChange(""); onPairingCodeChange(code); }}
+                keyboardType="number-pad"
+                maxLength={6}
+                returnKeyType="done"
+                placeholder="000000"
+                style={styles.pairCodeInput}
+              />
+            </View>
+            <Button
+              label={pairing ? "Pairing…" : "Pair"}
+              busy={pairing && !manualOpen}
+              tone={hasSavedToken ? "secondary" : "primary"}
+              onPress={onPair}
+              disabled={busy || pairingCode.length !== 6 || !hubUrl.trim()}
+              style={styles.pairCodeButton}
+            />
+          </View>
+          {!hasSavedToken ? (
+            <Button label={addressChanged ? "Connect" : "Retry connection"} tone="quiet" onPress={addressChanged ? onSaveConnection : onRetry} busy={loading || saving} disabled={busy || !hubUrl.trim()} />
+          ) : null}
+        </Section>
+      ) : null}
+
+      {hasSavedToken && showConnection ? scan : null}
+      {hasSavedToken && !isReady ? eventEntry : null}
+      {showConnection ? (
+        <View style={styles.onboardingCardClip}>
+          <CollapsibleSection title="Manual connection" expanded={manualOpen} onToggle={() => setManualOpen(!manualOpen)}>
+            <Field
+              label="Pairing QR text" editable={!busy} value={pairingPayload}
+              onChangeText={(value) => { onPairingPayloadChange(value); onPairingCodeChange(""); }}
+              autoCapitalize="none" autoCorrect={false} multiline textAlignVertical="top"
+              style={styles.multilineInput} placeholder="Paste from the hub"
+            />
+            <Field label="Device password" editable={!busy} value={deviceToken} onChangeText={onDeviceTokenChange} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+            <Button
+              label={pairingPayload.trim() ? "Pair" : "Save connection"}
+              tone="secondary"
+              onPress={pairingPayload.trim() ? onPair : onSaveConnection}
+              busy={pairingPayload.trim() ? pairing : saving}
+              disabled={busy || loading || (!pairingPayload.trim() && !hubUrl.trim())}
+            />
+          </CollapsibleSection>
+        </View>
+      ) : null}
       {extraSections}
     </ScrollView>
   );
@@ -189,30 +249,30 @@ function ModeTabs({
   mode,
   onModeChange,
   newItemCount,
+  deliveryAttention = 0,
   showHistory = false
 }: {
   mode: ViewMode;
   onModeChange: (mode: ViewMode) => void;
   newItemCount: number;
+  deliveryAttention?: number;
   showHistory?: boolean;
 }) {
-  const tabs: ViewMode[] = showHistory ? ["tables", "menu", "ticket", "history"] : ["tables", "menu", "ticket"];
   return (
-    <View style={styles.modeTabs}>
-      {tabs.map((entry) => (
-        <Pressable key={entry} accessibilityRole="tab" accessibilityState={{ selected: mode === entry }} style={[styles.modeTab, mode === entry && styles.modeTabActive]} onPress={() => onModeChange(entry)}>
-          {(() => { const Icon = entry === "tables" ? Table2 : entry === "menu" ? Utensils : entry === "ticket" ? ReceiptText : History; return <Icon size={20} strokeWidth={1.8} color={mode === entry ? palette.ink : palette.muted} />; })()}
-          <Text style={[styles.modeTabText, mode === entry && styles.modeTabTextActive]}>
-            {entry === "tables" ? "Tables" : entry === "menu" ? "Menu" : entry === "ticket" ? "Check" : "History"}
-          </Text>
-          {entry === "ticket" && newItemCount > 0 && mode !== "ticket" ? (
-            <View style={styles.modeBadge}>
-              <Text style={styles.modeBadgeText}>{newItemCount > 99 ? "99" : String(newItemCount)}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      ))}
-    </View>
+    <BottomTabs<ViewMode>
+      active={mode}
+      onChange={onModeChange}
+      tabs={[
+        { id: "tables", label: "Tables", icon: Table2 },
+        { id: "menu", label: "Menu", icon: Utensils },
+        { id: "ticket", label: "Check", icon: ReceiptText, count: newItemCount },
+        ...(showHistory ? [
+          { id: "delivery" as const, label: "Delivery", icon: ShoppingBag, count: deliveryAttention,
+            countLabel: deliveryAttention === 1 ? "1 order needs attention" : `${deliveryAttention} orders need attention` },
+          { id: "history" as const, label: "History", icon: History },
+        ] : []),
+      ]}
+    />
   );
 }
 
@@ -236,7 +296,7 @@ function CollapsibleSection({
           <Text style={styles.collapsibleTitle}>{title}</Text>
         </View>
         {subtitle ? <Text style={styles.muted}>{subtitle}</Text> : null}
-        <Text style={styles.collapsibleChevron} importantForAccessibility="no">{expanded ? "−" : "+"}</Text>
+        <View importantForAccessibility="no">{expanded ? <ChevronUp size={19} color={palette.teal} /> : <ChevronDown size={19} color={palette.muted} />}</View>
       </Pressable>
       {expanded ? <View style={styles.collapsibleBody}>{children}</View> : null}
     </View>
@@ -258,9 +318,9 @@ function LabeledMoneyInput({ label, value, onChange }: { label: string; value: s
       <Text style={styles.inputLabel}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
-        style={styles.input}
+        style={[styles.input, !isValidAmountInput(value) && styles.invalidAmount]}
         value={value}
-        onChangeText={(next) => onChange(next.replace(/[^0-9.]/g, "").slice(0, 8))}
+        onChangeText={onChange}
         keyboardType="decimal-pad"
         returnKeyType="done"
       />
@@ -287,6 +347,7 @@ function DraftBar({ count, total, onReview }: { count: number; total: number; on
       </View>
       <Pressable style={styles.draftBarButton} onPress={onReview}>
         <Text style={styles.draftBarButtonText}>Review</Text>
+        <ArrowRight size={17} color={palette.inverseText} />
       </Pressable>
     </Animated.View>
   );
@@ -323,8 +384,8 @@ function UncontrolledInput({
 function EmptyState({ title, text, compact = false }: { title: string; text: string; compact?: boolean }) {
   return (
     <View style={[styles.empty, compact && styles.emptyCompact]}>
-      <Text style={styles.emptyTitle}>{title}</Text>
-      <Text style={styles.muted}>{text}</Text>
+      <Text accessibilityRole="header" style={[styles.emptyTitle, !compact && styles.emptyCentered]}>{title}</Text>
+      <Text style={[styles.muted, !compact && styles.emptyCentered]}>{text}</Text>
     </View>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { OrderItemInput } from "@gaurav-pos/shared";
 
-import { clearDraft, loadDraft, saveDraft } from "../lib/draft-store";
+import { clearDraft, loadDraft, saveDraft, type DraftOrder } from "../lib/draft-store";
 import { normalisePax } from "../lib/mobile-format";
 import type { ConnectionState, ViewMode } from "../lib/mobile-types";
 import type { HubClient, HubOrder } from "../lib/hub-client";
@@ -9,6 +9,7 @@ import { createTableSelection, loadSelectedTableOrder, restoreSelectedDraft } fr
 
 type UseOrderDraftInput = {
   connection: ConnectionState;
+  sending?: boolean;
   client: HubClient;
   setCurrentOrder: Dispatch<SetStateAction<HubOrder | null>>;
   setMode: Dispatch<SetStateAction<ViewMode>>;
@@ -20,6 +21,7 @@ export const DRAFT_RESTORED_MESSAGE = "Draft restored for this table.";
 
 export function useOrderDraft({
   connection,
+  sending = false,
   client,
   setCurrentOrder,
   setMode,
@@ -30,11 +32,22 @@ export function useOrderDraft({
   const [items, setItemsState] = useState<OrderItemInput[]>([]);
   // Native taps can arrive before React commits another render. Keep the next
   // edit based on the last accepted edit, including notes and variant identity.
-  const latestItems = useRef<OrderItemInput[]>([]);
+  const latestItems = useRef(items);
   const latestPax = useRef("2");
+  const pendingSubmission = useRef<DraftOrder["submission"]>(undefined);
+  const busy = useRef(sending);
+  busy.current = sending;
   const writeRevision = useRef(0);
-  function setItems(next: OrderItemInput[]) { latestItems.current = next; setItemsState(next); }
-  function setPax(next: string) { latestPax.current = next; setPaxState(next); }
+  function setItems(next: OrderItemInput[]) {
+    pendingSubmission.current = undefined;
+    latestItems.current = next;
+    setItemsState(next);
+  }
+  function setPax(next: string) {
+    if (normalisePax(next) !== normalisePax(latestPax.current)) pendingSubmission.current = undefined;
+    latestPax.current = next;
+    setPaxState(next);
+  }
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftLoading, setDraftLoading] = useState(false);
   const scope = useRef(createTableSelection(client));
@@ -48,6 +61,7 @@ export function useOrderDraft({
     setPax("2");
     setCurrentOrder(null);
     setDraftLoading(false);
+    setSavingDraft(false);
     hydrating.current = false;
   }, [client]);
 
@@ -69,21 +83,43 @@ export function useOrderDraft({
     await loadSelectedTableOrder(scope.current, client, tableId, setCurrentOrder, setMessage);
   }
 
-  async function selectTable(tableId: string) {
+  function editingBlocked() {
+    if (!busy.current) return false;
+    setMessage("Wait for the current table action to finish.");
+    return true;
+  }
+
+  async function openTable(tableId: string, transferred = false) {
+    if (!transferred && editingBlocked()) return;
     const selection = setSelectedTableId(tableId);
     hydrating.current = true;
     setDraftLoading(true);
-    setMode("menu");
-    setCurrentOrder(null);
+    setMode(transferred ? "ticket" : "menu");
     let restored = false;
     try {
       restored = await restoreSelectedDraft(scope.current, selection, loadDraft, (draft) => {
         setItems(draft?.items ?? []);
         setPax(String(draft?.pax ?? 2));
-        setMessage(draft?.items.length ? DRAFT_RESTORED_MESSAGE : "");
+        pendingSubmission.current = draft?.submission;
+        if (draft?.submission) {
+          const action = draft.submission.printMode === "kot" ? "KOT" : "Print and KOT";
+          setMessage(`Previous send unconfirmed. Check sent items before editing. Retry unchanged with ${action}.`);
+        } else if (transferred) {
+          setMessage(draft?.items.length ? "Table transferred. Destination draft restored." : "Table transferred.");
+        } else {
+          setMessage(draft?.items.length ? DRAFT_RESTORED_MESSAGE : "");
+        }
       });
-    } catch (error) {
-      if (scope.current.isCurrent(selection)) setMessage(error instanceof Error ? error.message : "Could not restore this table's draft.");
+    } catch {
+      if (!scope.current.isCurrent(selection)) return;
+      // Never offer an empty editable draft after an unsuccessful read.
+      setSelectedTableId(null);
+      hydrating.current = false;
+      setDraftLoading(false);
+      setMode("tables");
+      setMessage(transferred
+        ? "Table transferred. Could not restore its draft. Select the destination table again."
+        : "Could not restore this table’s draft. Select the table again to retry.");
     } finally {
       if (scope.current.isCurrent(selection)) {
         hydrating.current = false;
@@ -93,14 +129,31 @@ export function useOrderDraft({
     if (restored && connection === "online" && scope.current.isCurrent(selection)) await loadTableOrder(tableId);
   }
 
-  async function persistDraft(nextItems = latestItems.current, nextPax = latestPax.current) {
-    if (!isCurrentSelection() || !selectedTableId) return;
+  async function persistDraft(
+    nextItems = latestItems.current, nextPax = latestPax.current, submission?: DraftOrder["submission"],
+  ): Promise<DraftOrder | null> {
+    if (!isCurrentSelection() || !selectedTableId || (busy.current && !submission)) return null;
+    if (nextItems !== latestItems.current || nextPax !== latestPax.current) {
+      setMessage("The draft changed. Review it before sending.");
+      return null;
+    }
+    if (submission && pendingSubmission.current?.printMode !== submission.printMode) {
+      pendingSubmission.current = submission;
+    }
+    const draft: DraftOrder = {
+      tableId: selectedTableId, pax: normalisePax(nextPax), items: nextItems, updatedAt: new Date().toISOString(),
+      ...(pendingSubmission.current && { submission: pendingSubmission.current }),
+    };
     const revision = ++writeRevision.current;
     setSavingDraft(true);
     try {
-      await saveDraft({ tableId: selectedTableId, pax: normalisePax(nextPax), items: nextItems, updatedAt: new Date().toISOString() });
-    } catch (error) {
-      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not save the table draft.");
+      await saveDraft(draft);
+      return revision === writeRevision.current && isCurrentSelection() ? draft : null;
+    } catch {
+      if (revision === writeRevision.current && isCurrentSelection()) {
+        setMessage("Could not save this draft on the phone. Keep the table open and retry.");
+      }
+      return null;
     } finally {
       if (revision === writeRevision.current && isCurrentSelection()) setSavingDraft(false);
     }
@@ -112,7 +165,7 @@ export function useOrderDraft({
       setMode("tables");
       return;
     }
-    if (!isCurrentSelection()) return;
+    if (!isCurrentSelection() || editingBlocked()) return;
     const current = latestItems.current.find((item) => item.menuItemId === menuItemId && item.menuItemVariantId === menuItemVariantId);
     const next = current
       ? latestItems.current.map((item) => (item.menuItemId === menuItemId && item.menuItemVariantId === menuItemVariantId ? { ...item, quantity: item.quantity + 1 } : item))
@@ -132,7 +185,7 @@ export function useOrderDraft({
       setMode("tables");
       return false;
     }
-    if (!isCurrentSelection()) return false;
+    if (!isCurrentSelection() || editingBlocked()) return false;
     const openName = input.openName.trim();
     if (!openName || input.openPricePaise <= 0 || !input.saleGroupId) {
       setMessage("Enter an open item name, price, and group.");
@@ -152,7 +205,7 @@ export function useOrderDraft({
   }
 
   function changeQty(index: number, delta: number) {
-    if (!isCurrentSelection()) return;
+    if (!isCurrentSelection() || editingBlocked() || !latestItems.current[index] || !delta) return;
     const next = latestItems.current
       .map((item, itemIndex) => (itemIndex === index ? { ...item, quantity: Math.max(0, item.quantity + delta) } : item))
       .filter((item) => item.quantity > 0);
@@ -161,7 +214,7 @@ export function useOrderDraft({
   }
 
   function changeItemNote(index: number, note: string) {
-    if (!isCurrentSelection()) return;
+    if (!isCurrentSelection() || editingBlocked() || !latestItems.current[index] || (latestItems.current[index]?.note ?? "") === note) return;
     const next = latestItems.current.map((item, itemIndex) => (itemIndex === index ? { ...item, note } : item));
     setItems(next);
     void persistDraft(next);
@@ -175,15 +228,15 @@ export function useOrderDraft({
 
   return {
     selectedTableId: scope.current.matches(client, selectedTableId) ? selectedTableId : null,
-    setSelectedTableId,
+    setSelectedTableId: (tableId: string) => openTable(tableId, true),
     pax,
-    setPax,
+    setPax: (value: string) => { if (isCurrentSelection() && !editingBlocked()) setPax(value); },
     items: isCurrentSelection() ? items : [],
     savingDraft,
     draftLoading,
     isCurrentSelection,
     loadTableOrder,
-    selectTable,
+    selectTable: (tableId: string) => openTable(tableId),
     persistDraft,
     addItem,
     addOpenItem,

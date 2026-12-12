@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { KeyRound, Printer, QrCode } from "lucide-react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   SettingsWorkspace,
   type SettingsSection,
 } from "../renderer/components/setup/settings-workspace.js";
+
+beforeEach(() => { vi.spyOn(window, "scrollTo").mockImplementation(() => {}); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 const sections = [
   {

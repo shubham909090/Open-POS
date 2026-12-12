@@ -15,7 +15,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-application", () => ({ nativeApplicationVersion: "0.1.14", nativeBuildVersion: "14", applicationId: "com.gauravpos.mobile" }));
 vi.mock("../lib/mobile-update-hash", () => ({ hashMobileApk: mocks.hash }));
-vi.mock("expo-intent-launcher", () => ({ startActivityAsync: mocks.startActivity, ActivityAction: { MANAGE_UNKNOWN_APP_SOURCES: "android.settings.MANAGE_UNKNOWN_APP_SOURCES" } }));
+vi.mock("expo-intent-launcher", () => ({
+  startActivityAsync: mocks.startActivity,
+  ActivityAction: { MANAGE_UNKNOWN_APP_SOURCES: "android.settings.MANAGE_UNKNOWN_APP_SOURCES" },
+  ResultCode: { Canceled: 0, Success: -1, FirstUser: 1 }
+}));
 vi.mock("expo-file-system", () => ({ File: class {
   exists = mocks.file.exists;
   size = mocks.file.size;
@@ -87,12 +91,28 @@ describe("mobile APK download and Android handoff", () => {
     expect(verifying).toHaveBeenCalledOnce();
     expect(mocks.cancelDownload).toHaveBeenCalledOnce();
     expect(mocks.startActivity).not.toHaveBeenCalled();
-    await openMobileInstaller(update, uri, signal);
+    expect(await openMobileInstaller(update, uri, signal)).toBe("cancelled");
     expect(mocks.hash).toHaveBeenCalledWith(expect.objectContaining({ exists: true, size: update.apk.sizeBytes }), signal);
     expect(mocks.startActivity).toHaveBeenCalledWith("android.intent.action.VIEW", {
       data: "content://com.gauravpos.mobile.FileSystemFileProvider/update.apk",
-      type: "application/vnd.android.package-archive", flags: 1
+      type: "application/vnd.android.package-archive", flags: 1,
+      extra: { "android.intent.extra.RETURN_RESULT": true }
     });
+  });
+
+  it.each([[-1, "accepted"], [1, "failed"]] as const)("handles Android installer result %i", async (resultCode, outcome) => {
+    mocks.startActivity.mockResolvedValueOnce({ resultCode });
+    expect(await openMobileInstaller(update, "file:///cache/update.apk", new AbortController().signal)).toBe(outcome);
+  });
+
+  it("waits for the handoff record before opening Android and respects cancellation during the write", async () => {
+    const controller = new AbortController();
+    await expect(openMobileInstaller(update, "file:///cache/update.apk", controller.signal, async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      controller.abort();
+    })).rejects.toThrow("cancelled");
+    expect(mocks.startActivity).not.toHaveBeenCalled();
   });
 
   it("blocks partial APKs before hashing or invoking the installer", async () => {

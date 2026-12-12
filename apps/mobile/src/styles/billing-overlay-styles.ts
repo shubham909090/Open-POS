@@ -1,63 +1,59 @@
-import { Platform } from "react-native";
-
 import { palette, tabularFigures } from "./app-style-tokens";
 
 export const billingOverlayStyles = {
-  billingPanel: {
-    borderColor: palette.line,
-    backgroundColor: palette.paper,
-    gap: 12
-  },
   billingStack: { gap: 12 },
-  summaryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8
-  },
   summaryBox: { minWidth: 100, flex: 1, paddingVertical: 8, gap: 4 },
   summaryValue: { color: palette.ink, fontWeight: "600", fontSize: 16, fontVariant: tabularFigures },
-  billTotals: { gap: 4, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: palette.lineSoft },
-  billAmountRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
-  billAdjustmentToggle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderBottomWidth: 1, borderBottomColor: palette.lineSoft },
+  billTotals: { gap: 5, padding: 14, backgroundColor: palette.softWash, borderRadius: 10 },
+  billPreview: { gap: 4 },
+  billPreviewTitle: { flexDirection: "row", gap: 8, alignItems: "center", paddingVertical: 6 },
+  billBalance: { color: palette.ink, fontSize: 24, lineHeight: 30, fontWeight: "800", fontVariant: tabularFigures },
+  paymentStatus: { color: palette.teal, fontSize: 14, lineHeight: 20, fontWeight: "700", fontVariant: tabularFigures },
+  splitActions: { gap: 8, padding: 10, backgroundColor: palette.tealSoft, borderRadius: 10 },
+  billAmountRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", rowGap: 4, columnGap: 10 },
   // History is a full screen, so it sits directly on the page instead of inside a panel.
   historyScreenPanel: { gap: 14, borderWidth: 0, backgroundColor: "transparent", padding: 0 },
-  historyBox: { backgroundColor: palette.paper },
-  historyEmpty: { padding: 14 },
+  historyBox: { gap: 10 },
+  historyEmpty: { padding: 14, backgroundColor: palette.paper, borderRadius: 12 },
   historyDayChips: {
     gap: 6,
     paddingVertical: 2
   },
-  historyDayChip: { minHeight: 36, paddingHorizontal: 14 },
+  historyDayChip: { minHeight: 44, paddingHorizontal: 14 },
   historyToolbar: { flexDirection: "row", alignItems: "center", gap: 8 },
-  historyOverview: { gap: 10, paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: palette.line },
+  historyOverview: { gap: 12, padding: 16, backgroundColor: palette.chrome, borderRadius: 14 },
+  historyOverviewLabel: { color: palette.chromeMuted, fontSize: 13, lineHeight: 18, fontWeight: "500" },
   historyOverviewTotals: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  historyOverviewMetric: { flex: 1, minWidth: 86, gap: 3 },
-  historyOverviewAmount: { color: palette.ink, fontSize: 17, lineHeight: 23, fontWeight: "700", fontVariant: tabularFigures },
-  historyTenderGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  historyTenderMetric: { flexDirection: "row", justifyContent: "space-between", gap: 8, flexGrow: 1, flexBasis: "45%", minWidth: 130 },
-  historyTenderAmount: { color: palette.ink, fontSize: 13, lineHeight: 18, fontWeight: "600", fontVariant: tabularFigures },
+  historyOverviewMetric: { flexGrow: 1, gap: 3 },
+  historyOverviewAmount: { color: palette.white, fontSize: 20, lineHeight: 26, fontWeight: "800", fontVariant: tabularFigures },
+  historyTenderGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 8, columnGap: 20, paddingTop: 10, borderTopWidth: 1, borderColor: palette.chromeRaised },
+  historyTenderMetric: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 6, flexGrow: 1, flexBasis: "45%", minWidth: 110 },
+  historyTenderAmount: { color: palette.white, fontSize: 13, lineHeight: 18, fontWeight: "600", fontVariant: tabularFigures },
   historySettlement: { color: palette.inkSoft, fontSize: 13, lineHeight: 19, fontWeight: "600", fontVariant: tabularFigures },
   historyOutstanding: { color: palette.amber, fontWeight: "600" },
   historyRow: {
-    borderBottomWidth: 1,
-    borderColor: palette.lineSoft,
+    borderWidth: 1,
+    borderColor: palette.line,
+    borderRadius: 12,
+    backgroundColor: palette.paper,
     paddingHorizontal: 14,
-    paddingTop: 10,
+    paddingTop: 14,
     paddingBottom: 8,
     flexDirection: "column",
     alignItems: "stretch",
-    gap: 2
+    gap: 5
   },
   historyRowHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   historyTitleGroup: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   historyItemsLine: { color: palette.inkSoft, fontSize: 13, lineHeight: 18 },
-  historyBillTitle: { color: palette.ink, fontSize: 15, fontWeight: "700", lineHeight: 20 },
-  historyAmount: { color: palette.ink, fontSize: 17, fontWeight: "800", lineHeight: 21, fontVariant: tabularFigures },
+  historyItemsToggle: { gap: 4, backgroundColor: palette.softWash, paddingHorizontal: 10, paddingVertical: 8, marginTop: 3, borderRadius: 8 },
+  historyDetailsLabel: { fontSize: 13, fontWeight: "700", color: palette.teal },
+  historyBillTitle: { flexShrink: 1, color: palette.ink, fontSize: 17, fontWeight: "700", lineHeight: 20 },
+  historyAmount: { color: palette.ink, fontSize: 19, fontWeight: "800", lineHeight: 25, fontVariant: tabularFigures },
   historyMeta: { color: palette.muted, fontSize: 12, fontWeight: "400", lineHeight: 18 },
-  historyTagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingVertical: 2 },
   historyStatusTag: {
     alignSelf: "flex-start",
-    borderRadius: 999,
+    borderRadius: 6,
     borderWidth: 0,
     overflow: "hidden",
     backgroundColor: palette.softWash,
@@ -85,13 +81,14 @@ export const billingOverlayStyles = {
     paddingVertical: 2
   },
   historyActionStack: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
-  historyFooter: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
+  historyFooter: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4 },
   historyPaymentRow: { gap: 8, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: palette.lineSoft },
   historyItemLines: { gap: 2, paddingVertical: 2 },
   historyPrintButton: {
-    minHeight: 40,
-    minWidth: 72,
-    paddingHorizontal: 14,
+    minHeight: 44,
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 10,
     borderRadius: 9
   },
   itemNoteInput: {
@@ -100,12 +97,7 @@ export const billingOverlayStyles = {
     fontSize: 13,
     flexBasis: "100%"
   },
-  itemNoteButton: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", paddingHorizontal: 0 },
-  itemNoteButtonText: {
-    color: palette.muted,
-    fontSize: 12,
-    fontWeight: "600"
-  },
+  itemNoteButton: { minHeight: 44, minWidth: 44, borderRadius: 9, justifyContent: "center", alignItems: "center", backgroundColor: palette.tealSoft },
   historyEditStack: { gap: 10, paddingBottom: 6 },
   historyEditActionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   historyEditActionButton: { flexGrow: 1, minWidth: 132 },
@@ -118,78 +110,65 @@ export const billingOverlayStyles = {
     alignItems: "center",
     gap: 8
   },
-  historyVariantActions: { gap: 8, alignItems: "center" },
   segmentedRow: {
     flexDirection: "row",
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: palette.line,
-    overflow: "hidden"
+    borderRadius: 11,
+    backgroundColor: palette.wash,
+    padding: 3,
+    gap: 3
   },
-  segmentButton: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", backgroundColor: palette.paper },
-  segmentButtonActive: { backgroundColor: palette.chrome },
-  segmentText: { color: palette.ink, fontWeight: "600" },
+  segmentButton: { flex: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" },
+  segmentButtonActive: { backgroundColor: palette.teal },
+  segmentText: { color: palette.inkSoft, fontWeight: "700", textAlign: "center", fontVariant: tabularFigures },
   segmentTextActive: { color: palette.inverseText },
+  invalidAmount: { borderColor: palette.red, backgroundColor: palette.redSoft },
   paymentGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8
   },
-  moneyInputWrap: { minWidth: 126, flex: 1, gap: 5 },
+  moneyInputWrap: { minWidth: 150, flex: 1, gap: 5 },
   quickPayGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8
   },
   quickPayButton: {
-    minHeight: 50,
-    minWidth: 64,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: palette.paper,
+    minHeight: 52,
+    minWidth: 68,
+    flexShrink: 0,
+    backgroundColor: palette.softWash,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 8
+    paddingHorizontal: 7,
+    gap: 2
   },
-  quickPayButtonWide: { flexBasis: "45%", flexShrink: 0 },
-  quickPaySelected: { borderColor: palette.success, backgroundColor: palette.successSoft },
-  quickPayText: { color: palette.ink, fontWeight: "700", fontSize: 14 },
+  quickPaySelected: { backgroundColor: palette.teal },
+  quickPayText: { color: palette.teal, fontWeight: "700", fontSize: 13 },
+  quickPayTextSelected: { color: palette.white },
   // Generating a bill moves the table to "waiting for money": indigo, like billed tables.
-  generateBillButton: { backgroundColor: palette.blueBill },
+  generateBillButton: { backgroundColor: palette.blueBill, flexDirection: "row", gap: 8 },
   popupBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(24,24,27,0.32)",
-    padding: 18,
+    padding: 14,
     justifyContent: "center"
   },
   popupCard: {
-    maxHeight: "90%",
+    maxHeight: "94%",
     width: "100%",
     maxWidth: 520,
     alignSelf: "center",
     flexGrow: 0,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: palette.line,
     backgroundColor: palette.paper,
-    padding: 20,
-    gap: 16
+    padding: 16,
+    gap: 14
   },
-  popupScroll: { maxHeight: 460 },
-  dangerButton: {
-    minHeight: 48,
-    borderRadius: 6,
-    backgroundColor: palette.red,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 14,
-    flexGrow: 1
-  },
-  dangerButtonText: { color: palette.inverseText, fontWeight: "700" },
+  popupScrollableCard: { padding: 0 },
+  popupContent: { padding: 18, gap: 14 },
+  popupScroll: { flexShrink: 1, maxHeight: 540 },
   dangerText: { color: palette.red, fontWeight: "600" },
   sendButton: { flex: 1, minHeight: 48 },
   buttonDisabled: { opacity: 0.45 },
@@ -216,21 +195,13 @@ export const billingOverlayStyles = {
     shadowOpacity: 0.3,
     elevation: 8
   },
-  draftBarBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: palette.green,
-    alignItems: "center" as const,
-    justifyContent: "center" as const
-  },
-  draftBarBadgeText: { color: palette.inverseText, fontSize: 13, fontWeight: "600" },
   draftBarMain: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 },
   draftBarText: { flex: 1 },
   draftBarTitle: { color: palette.chromeText, fontWeight: "700", fontSize: 15, fontVariant: tabularFigures },
-  draftBarMeta: { color: palette.inverseMuted, fontSize: 12, fontWeight: "500", marginTop: 2 },
   draftBarButton: {
-    minHeight: 44,
+    minHeight: 48,
+    flexDirection: "row",
+    gap: 6,
     borderRadius: 10,
     backgroundColor: palette.green,
     alignItems: "center",
@@ -240,26 +211,19 @@ export const billingOverlayStyles = {
   draftBarButtonText: { color: palette.inverseText, fontWeight: "700", fontSize: 15 },
   empty: {
     minHeight: 120,
-    borderRadius: 6,
-    borderWidth: 0,
+    borderRadius: 12,
+    borderWidth: 1,
     borderColor: palette.line,
-    backgroundColor: palette.wash,
+    backgroundColor: palette.paper,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
     gap: 6
   },
-  emptyCompact: { minHeight: 0, alignItems: "flex-start", backgroundColor: "transparent", padding: 0, gap: 2 },
-  emptyTitle: { color: palette.ink, fontWeight: "600", fontSize: 15 },
+  emptyCompact: { minHeight: 0, borderWidth: 0, alignItems: "flex-start", backgroundColor: "transparent", padding: 0, gap: 2 },
+  emptyTitle: { color: palette.ink, fontWeight: "700", fontSize: 17, lineHeight: 23, letterSpacing: -0.3 },
+  emptyCentered: { textAlign: "center", maxWidth: 360 },
   scannerShell: { flex: 1, backgroundColor: palette.scanner },
-  scannerHeader: {
-    padding: 16,
-    backgroundColor: palette.paper,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12
-  },
   camera: { flex: 1 },
   scannerGuide: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 28 },
   scannerFrame: { width: "85%", maxWidth: 300, aspectRatio: 1, borderWidth: 2, borderColor: "rgba(255,255,255,0.9)", borderRadius: 12 },
@@ -268,12 +232,11 @@ export const billingOverlayStyles = {
   collapsibleHeader: { minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
   collapsibleHeaderExpanded: { borderBottomWidth: 0 },
   collapsibleTitle: { color: palette.ink, fontSize: 15, fontWeight: "600" },
-  collapsibleChevron: { color: palette.muted, fontSize: 20, fontWeight: "400" },
   collapsibleBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   kotStartButton: {
-    backgroundColor: palette.amberSoft,
+    backgroundColor: palette.greenSoft,
     borderWidth: 1,
-    borderColor: palette.amber
+    borderColor: palette.greenLine
   },
-  kotStartButtonText: { color: palette.amberBold, fontWeight: "600" }
+  kotStartButtonText: { color: palette.greenBold, fontWeight: "700" }
 } as const;

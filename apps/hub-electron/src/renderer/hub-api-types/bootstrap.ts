@@ -21,6 +21,7 @@ export interface Bootstrap {
   };
   printLayouts?: PrintLayouts;
   printJobs: PrintJob[];
+  printQueue?: ReturnType<typeof import("../../domain/order-service/read-models.js").getPrintQueueCounts>;
   syncStatus: {
     counts?: Record<string, number>;
     lastEvent?: unknown;

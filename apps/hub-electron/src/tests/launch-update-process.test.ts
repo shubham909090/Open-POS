@@ -9,7 +9,7 @@ import type { UpdateLaunchPlan } from "../update/windows-update-handoff.js";
 
 function fixture(script: (paths: NonNullable<UpdateLaunchPlan["handoff"]>) => string) {
   const root = mkdtempSync(join(tmpdir(), "gpos-launch-"));
-  const handoff = { readyPath: join(root, "ready"), decisionPath: join(root, "decision"), startupLogPath: join(root, "startup.log") };
+  const handoff = { readyPath: join(root, "ready"), decisionPath: join(root, "decision"), acceptedPath: join(root, "accepted"), startupLogPath: join(root, "startup.log") };
   const scriptPath = join(root, "helper.cjs");
   writeFileSync(scriptPath, script(handoff));
   return { root, plan: { filePath: process.execPath, args: [scriptPath], handoff }, close: () => rmSync(root, { recursive: true, force: true }) };
@@ -25,6 +25,16 @@ describe("real update process launch", () => {
     } finally { test.close(); }
   });
 
+  it("keeps Hub open if the helper disappears just after reporting ready", async () => {
+    const test = fixture(paths => `require('node:fs').writeFileSync(${JSON.stringify(paths.readyPath)}, 'ready')`);
+    try {
+      await expect(launchUpdateProcess(test.plan, test.root, {
+        ...updateHandoffTiming, startupTimeoutMs: 2000, pollIntervalMs: 10
+      })).rejects.toThrow("Hub has been kept open");
+      expect(readFileSync(test.plan.handoff.decisionPath, "utf8")).toBe("cancel");
+    } finally { test.close(); }
+  });
+
   it("authorizes shutdown only after the real child reports readiness", async () => {
     const test = fixture(paths => `const fs = require('node:fs');
       if (fs.existsSync(${JSON.stringify(paths.decisionPath)})) process.exit(2);
@@ -32,6 +42,7 @@ describe("real update process launch", () => {
       const poll = setInterval(() => {
         if (!fs.existsSync(${JSON.stringify(paths.decisionPath)})) return;
         clearInterval(poll);
+        fs.writeFileSync(${JSON.stringify(paths.acceptedPath)}, 'accepted');
         process.exit(fs.readFileSync(${JSON.stringify(paths.decisionPath)}, 'utf8') === 'go' ? 0 : 3);
       }, 5);`);
     try {

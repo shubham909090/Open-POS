@@ -107,7 +107,7 @@
 .qty-cluster {
   @apply grid items-center justify-end gap-2;
   grid-area: qty;
-  grid-template-columns: 36px minmax(36px, auto) 36px;
+  grid-template-columns: var(--control-height) minmax(32px, auto) var(--control-height);
 }
 
 .qty-cluster.qty-readonly {
@@ -118,8 +118,10 @@
   min-height: var(--control-height); height: var(--control-height); width: var(--control-height); padding: 0; border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); font-size: 16px;
 }
 
+.qty-cluster button:hover:not(:disabled) { border-color: var(--teal-line); background: var(--teal-soft); color: var(--teal); }
+
 .qty-cluster b {
-  min-width: 36px; text-align: center; font-size: 14px; line-height: 36px; font-variant-numeric: tabular-nums;
+  min-width: 32px; text-align: center; font-size: 14px; line-height: var(--control-height); font-variant-numeric: tabular-nums;
 }
 
 .line-row-action {

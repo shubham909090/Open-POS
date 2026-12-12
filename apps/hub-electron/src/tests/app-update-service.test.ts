@@ -44,15 +44,22 @@ describe("AppUpdateService", () => {
     try {
       const launchInstaller = vi.fn();
       const onlineUpdater = createOnlineUpdater({ downloadedInstallerPath: writeInstaller(fixture.root, "0.2.0") });
-      await createService(fixture, { onlineUpdater, launchInstaller, platform: "win32" }).installOnlineUpdate();
+      const install = await createService(fixture, { onlineUpdater, launchInstaller, platform: "win32" }).installOnlineUpdate();
+      if (!("installing" in install)) throw new Error("Expected the fixture update to start");
 
       const restarted = createService(fixture, { onlineUpdater, launchInstaller, platform: "win32" });
       expect(restarted.status()).toMatchObject({
         pending: { version: "0.2.0" },
-        online: { status: "error", availableVersion: "0.2.0", message: expect.stringContaining("Hub is still running 0.1.0") }
+        online: { status: "error", availableVersion: "0.2.0", lastBackupFileName: install.backup.fileName, message: expect.stringContaining("Hub is still running 0.1.0") }
       });
       expect(launchInstaller).toHaveBeenCalledTimes(1);
-      expect(createService(fixture, { appVersion: "0.3.0", onlineUpdater }).status().online.status).toBe("idle");
+      restarted.confirmWindowReady();
+      const confirmation = join(launchInstaller.mock.calls[0]?.[0].handoff.readyPath, "..", "started-version");
+      expect(readFileSync(confirmation, "utf8")).toBe("0.1.0");
+      const newer = createService(fixture, { appVersion: "0.3.0", onlineUpdater });
+      expect(newer.status().online.status).toBe("idle");
+      newer.confirmWindowReady();
+      expect(readFileSync(confirmation, "utf8")).toBe("0.1.0");
     } finally { fixture.close(); }
   }, windowsBackupTimeout);
 
@@ -61,8 +68,12 @@ describe("AppUpdateService", () => {
     try {
       const updateDir = join(fixture.root, "updates");
       mkdirSync(updateDir, { recursive: true });
-      writeFileSync(join(updateDir, "app-update-state.json"), JSON.stringify({ pending: {} }));
-      expect(createService(fixture, { onlineUpdater: createOnlineUpdater() }).status().online.status).toBe("idle");
+      const statePath = join(updateDir, "app-update-state.json");
+      for (const state of ['{"pending":{}}', 'null', '{unfinished']) {
+        writeFileSync(statePath, state);
+        expect(createService(fixture, { onlineUpdater: createOnlineUpdater() }).status().online.status).toBe("idle");
+        expect(readFileSync(statePath, "utf8")).toBe(state);
+      }
     } finally { fixture.close(); }
   });
   // Creating the first real database/order fixture took 13 seconds on Windows
@@ -145,6 +156,11 @@ describe("AppUpdateService", () => {
       expect(restartedService.status().pending).toBeUndefined();
       expect(existsSync(failurePath)).toBe(false);
       expect(restartedService.status().online.status).toBe("idle");
+      const attempt = launchInstaller.mock.calls[0]?.[0].handoff;
+      const confirmation = join(attempt.readyPath, "..", "started-version");
+      expect(existsSync(confirmation)).toBe(false);
+      restartedService.confirmWindowReady();
+      expect(readFileSync(confirmation, "utf8")).toBe("0.2.0");
     } finally {
       fixture.close();
     }
@@ -161,6 +177,7 @@ describe("AppUpdateService", () => {
       });
       await expect(service.installOnlineUpdate()).rejects.toThrow("PowerShell could not start");
       expect(exitApp).not.toHaveBeenCalled();
+      expect(service.status().pending).toBeUndefined();
       expect(service.status().online).toMatchObject({ status: "error", message: "PowerShell could not start" });
     } finally {
       fixture.close();

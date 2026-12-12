@@ -53,7 +53,7 @@ export function cleanupDeprecatedLocalSyncState(db: SqliteDatabase, now = new Da
       .prepare("DELETE FROM print_jobs WHERE status = 'printed' AND created_at < ?")
       .run(cutoffIso(now, PRINT_JOB_RETENTION_DAYS));
     const failedJobs = db
-      .prepare("DELETE FROM print_jobs WHERE status = 'failed' AND updated_at < ?")
+      .prepare("DELETE FROM print_jobs WHERE status IN ('failed', 'interrupted', 'resolved') AND updated_at < ?")
       .run(cutoffIso(now, PRINT_JOB_RETENTION_DAYS));
     const seenReadyNotifications = db
       .prepare("DELETE FROM ready_notifications WHERE status = 'seen' AND COALESCE(acknowledged_at, created_at) < ?")

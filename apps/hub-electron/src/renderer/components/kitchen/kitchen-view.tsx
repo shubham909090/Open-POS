@@ -1,11 +1,29 @@
 import type { KotType } from "@gaurav-pos/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellRing, Check, ChefHat, Clock3, ClipboardCheck, ListChecks, Timer } from "lucide-react";
 import type { MutableRefObject } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { hubApi, type Bootstrap } from "../../hub-api.js";
+import { hubApi, type Bootstrap, type KdsTicket } from "../../hub-api.js";
 import { type NoticeSetter, messageOf } from "../../lib/format.js";
 import { useHubStore } from "../../store.js";
 import { EmptyState } from "../ui/empty-state.js";
+
+const stages = [
+  { key: "all", label: "All", icon: ListChecks },
+  { key: "queued", label: "Queued", icon: Clock3 },
+  { key: "preparing", label: "Preparing", icon: ChefHat },
+  { key: "ready", label: "Ready", icon: BellRing },
+  { key: "changes", label: "Review", icon: ClipboardCheck },
+] as const;
+type Stage = typeof stages[number]["key"];
+
+function ticketState(ticket: KdsTicket) {
+  const cancellation = ticket.type === "cancelled" || ticket.type === "partial_cancel"
+    || (ticket.items.some((item) => item.quantity_delta < 0) && ticket.items.every((item) => item.quantity_delta <= 0));
+  const acknowledgeOnly = cancellation || ticket.items.every((item) => item.quantity_delta === 0);
+  const stage = acknowledgeOnly ? "changes" : ticket.status === "ready" || ticket.status === "preparing" ? ticket.status : "queued";
+  return { ticket, cancellation, acknowledgeOnly, stage } as const;
+}
 
 export function KitchenView({
   bootstrap,
@@ -15,6 +33,7 @@ export function KitchenView({
   setNotice: NoticeSetter;
 }) {
   const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<Stage>("all");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -78,7 +97,11 @@ export function KitchenView({
     knownTicketIdsRef.current = { unitId, ids: nextIds, initialized: Boolean(unitId) };
   }, [kdsEnabled, tickets.data, unitId]);
 
-  const visibleTickets = kdsEnabled && unitId ? tickets.data ?? [] : [];
+  useEffect(() => { setFilter("all"); }, [unitId]);
+  const queue = kdsEnabled && unitId ? (tickets.data ?? []).map(ticketState) : [];
+  const counts = { all: queue.length, queued: 0, preparing: 0, ready: 0, changes: 0 };
+  for (const { stage } of queue) counts[stage]++;
+  const visibleTickets = filter === "all" ? queue : queue.filter(({ stage }) => stage === filter);
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
@@ -92,38 +115,60 @@ export function KitchenView({
   return (
     <div className="kitchen-layout">
       <section className="panel">
-        <div className="panel-title">
-          <div>
-            <h2>Kitchen queue</h2>
-            <span className="kitchen-queue-summary">{visibleTickets.length} active ticket{visibleTickets.length === 1 ? "" : "s"}</span>
-          </div>
+        <div className="kitchen-toolbar">
           <div className="kitchen-station-picker">
-          <label htmlFor="kitchen-station">Station</label>
-          <select
-            id="kitchen-station"
-            value={unitId}
-            onChange={(event) => setSelectedKdsUnitId(event.target.value)}
-            disabled={!kdsEnabled || activeUnits.length === 0}
-          >
-            {activeUnits.length === 0 ? <option value="">{kdsEnabled ? "No kitchen" : "KDS off"}</option> : null}
-            {activeUnits.map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                {unit.name}
-              </option>
-            ))}
-          </select>
+            <label htmlFor="kitchen-station">Station</label>
+            <select
+              id="kitchen-station"
+              value={unitId}
+              onChange={(event) => setSelectedKdsUnitId(event.target.value)}
+              disabled={!kdsEnabled || activeUnits.length === 0}
+            >
+              {activeUnits.length === 0 ? <option value="">{kdsEnabled ? "No kitchen" : "KDS off"}</option> : null}
+              {activeUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+            </select>
           </div>
+          {unitId && tickets.data && (
+            <div className="kitchen-filter" role="group" aria-label="Show tickets">
+              {stages.map(({ key, label, icon: Icon }) => (
+                <button
+                  type="button"
+                  key={key}
+                  className={`stage-${key}`}
+                  aria-pressed={key === filter}
+                  aria-label={`${label} ${counts[key]}`}
+                  onClick={() => setFilter(key)}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  {label}
+                  <b>{counts[key]}</b>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+        {queue.length > 0 && (
+          <div className="kitchen-queue-summary">
+            <h2>Kitchen queue</h2>
+            <span role="status">{filter !== "all" ? `${visibleTickets.length} of ` : ""}{queue.length} active ticket{queue.length === 1 ? "" : "s"}</span>
+            {filter !== "all" && filter !== "changes" && counts.changes > 0 && (
+              <button type="button" className="danger-link" onClick={() => setFilter("changes")}>
+                {counts.changes} {counts.changes === 1 ? "ticket needs" : "tickets need"} review
+              </button>
+            )}
+            {filter !== "all" && <button type="button" className="secondary-button" onClick={() => setFilter("all")}>Show all</button>}
+          </div>
+        )}
         {!kdsEnabled ? (
           <EmptyState
             title="KDS is off"
-            description="Turn on Kitchen Display in Setup."
+            description="Turn on Kitchen Display in Settings."
           />
         ) : null}
         {kdsEnabled && !unitId ? (
           <EmptyState
             title="No kitchen added"
-            description="Add a kitchen or counter in Setup."
+            description="Add a kitchen or counter in Settings."
           />
         ) : null}
         {kdsEnabled && unitId && tickets.isLoading ? (
@@ -136,12 +181,14 @@ export function KitchenView({
           </div>
         ) : null}
         {kdsEnabled && unitId && !tickets.isLoading && !tickets.isError && visibleTickets.length === 0 ? (
-          <EmptyState title="All caught up" description="New kitchen tickets will appear here as orders are sent." />
+          queue.length ? (
+            <EmptyState title="No tickets in this view" description="Choose All to see the rest of the queue." />
+          ) : (
+            <EmptyState icon={<ClipboardCheck size={30} aria-hidden="true" />} title="All caught up" description="New kitchen tickets will appear here as orders are sent." />
+          )
         ) : null}
         <div className="kot-grid">
-          {visibleTickets.map((ticket) => {
-            const cancellation = ticket.type === "cancelled" || ticket.type === "partial_cancel" || (ticket.items.some((item) => item.quantity_delta < 0) && ticket.items.every((item) => item.quantity_delta <= 0));
-            const acknowledgeOnly = cancellation || ticket.items.every((item) => item.quantity_delta === 0);
+          {visibleTickets.map(({ ticket, cancellation, acknowledgeOnly }) => {
             const kind = ticket.type ? ticketLabels[ticket.type] : cancellation ? "Items cancelled" : "Kitchen ticket";
             const primaryStatus = ticket.status === "ready" ? "served" : ticket.status === "queued" ? "preparing" : "ready";
             const createdMs = ticket.created_at ? Date.parse(ticket.created_at) : NaN;
@@ -154,7 +201,11 @@ export function KitchenView({
                   <strong className="kot-table-name">{ticket.table_name}</strong>
                   <span>#{ticket.sequence}</span>
                 </div>
-                <div className="kot-ticket-kind">{ticket.type !== "new" ? <strong>{kind}</strong> : null}{age ? <time className="kot-age" dateTime={ticket.created_at} title={ticket.created_at}>{age} ago</time> : null}<span className={`kot-status status-${ticket.status}`}>{acknowledgeOnly && ticket.status !== "served" ? "Needs acknowledgment" : ticket.status}</span></div>
+                {age && <time className="kot-age" dateTime={ticket.created_at} title={ticket.created_at}><Timer size={15} aria-hidden="true" /> {ageMinutes === 0 ? "Just now" : `${age} ago`}</time>}
+                <div className="kot-ticket-kind">
+                  <span className={`kot-status status-${ticket.status}`}>{acknowledgeOnly ? "Needs acknowledgment" : ticket.status}</span>
+                  {ticket.type !== "new" && <strong>{kind}</strong>}
+                </div>
               </header>
               <ul>
                 {ticket.note ? <li className="kot-note">Note: {ticket.note}</li> : null}
@@ -180,6 +231,7 @@ export function KitchenView({
                       statusMutation.mutate({ id: ticket.id, status })
                     }
                   >
+                    {status === primaryStatus && <Check size={15} aria-hidden="true" />}
                     {statusMutation.isPending && statusMutation.variables?.id === ticket.id && statusMutation.variables.status === status ? "Saving…" : status === "preparing" ? "Start" : status === "ready" ? "Ready" : "Served"}
                   </button>
                 ))}

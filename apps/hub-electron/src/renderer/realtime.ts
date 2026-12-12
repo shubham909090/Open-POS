@@ -3,6 +3,7 @@ export type QueryKey = readonly unknown[];
 
 export function getRealtimeInvalidationKeys(event: RealtimeEvent): QueryKey[] {
   const type = String(event.type ?? "");
+  if (type === "delivery.changed") return [["delivery-orders"], ["delivery-attention"], ["delivery-settings"]];
   if (type === "payment_qr.updated") return [["payment-qr"]];
   if (type === "restaurant_branding.updated") return [["restaurant-branding"]];
   if (type === "order.submitted" || type === "order.cancelled" || type === "order_items.cancelled" || type === "order_state.updated") {

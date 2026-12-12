@@ -1,3 +1,4 @@
+import type { DeliveryConfig } from "../config/delivery.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -19,7 +20,7 @@ import { PrintJobService } from "../printing/print-job-service.js";
 import { ConvexSyncBridge } from "../sync/convex-sync.js";
 import { createTestHub } from "./helpers.js";
 
-export function createTestServer(options: { publicUrl?: string; requestRestart?: () => void } = {}) {
+export function createTestServer(options: { delivery?: DeliveryConfig; publicUrl?: string; requestRestart?: () => void } = {}) {
   const hub = createTestHub();
   const printJobService = new PrintJobService(hub.database.orm, new DryRunPrinterAdapter());
   const app = createHubServer({
@@ -30,6 +31,7 @@ export function createTestServer(options: { publicUrl?: string; requestRestart?:
     printJobService,
     syncBridge: new ConvexSyncBridge(hub.database.orm, undefined, undefined),
     eventBus: new EventBus<unknown>(),
+    delivery: options.delivery,
     publicUrl: options.publicUrl,
     requestRestart: options.requestRestart
   });

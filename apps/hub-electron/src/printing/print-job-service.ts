@@ -2,47 +2,52 @@ import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { HubOrm } from "../db/database.js";
 import { eventLog, hubSettings, printJobs } from "../db/drizzle-schema.js";
 import { makeId } from "../domain/ids.js";
-import { DryRunPrinterAdapter, type PrinterAdapter } from "./escpos.js";
+import type { PrinterAdapter } from "./escpos.js";
 
 type PrinterOutputMode = "test" | "live";
 
-interface PrintJobRow {
-  id: string;
-  printerHost: string | null;
-  printerPort: number | null;
-  printerName: string | null;
-  payload: string;
-  attempts: number;
-}
+// SQLite already records simulated jobs. Only test fixtures need an adapter
+// that also keeps an in-memory copy of each ticket and its embedded images.
+const simulatePrint: PrinterAdapter = { print: async () => {} };
 
 export class PrintJobService {
   constructor(
     private readonly db: HubOrm,
     private readonly liveAdapter: PrinterAdapter,
-    private readonly testAdapter: PrinterAdapter = new DryRunPrinterAdapter()
+    private readonly testAdapter: PrinterAdapter = simulatePrint
   ) {}
 
-  async processPending(limit = 10): Promise<{ printed: number; failed: number }> {
-    const jobs = this.db
-      .select({
-        id: printJobs.id,
-        printerHost: printJobs.printerHost,
-        printerPort: printJobs.printerPort,
-        printerName: printJobs.printerName,
-        payload: printJobs.payload,
-        attempts: printJobs.attempts
+  // Only the process that acquired the Hub's listening port may recover jobs.
+  // A printer may already have produced paper before the previous run exited.
+  recoverInterrupted() {
+    return this.db.update(printJobs)
+      .set({
+        status: "interrupted",
+        lastError: "Hub stopped while printing. Check for a paper copy before retrying.",
+        updatedAt: new Date().toISOString()
       })
+      .where(eq(printJobs.status, "printing"))
+      .run().changes;
+  }
+
+  async processPending(limit = 10, includeFailed = true): Promise<{ printed: number; failed: number }> {
+    const mode = this.printerOutputMode();
+    const statuses = includeFailed && mode === "live" ? ["pending", "failed"] : ["pending"];
+    const jobs = this.db
+      .select({ id: printJobs.id, updatedAt: printJobs.updatedAt })
       .from(printJobs)
-      .where(and(inArray(printJobs.status, ["pending", "failed"]), lt(printJobs.attempts, 5)))
+      .where(and(inArray(printJobs.status, statuses), lt(printJobs.attempts, 5)))
       .orderBy(asc(printJobs.createdAt))
       .limit(limit)
-      .all() as PrintJobRow[];
+      .all();
 
     let printed = 0;
     let failed = 0;
 
     for (const job of jobs) {
-      const result = await this.processJobRow(job);
+      if (this.printerOutputMode() !== mode) break;
+      // Another operator may have recovered this ticket while an earlier job was printing.
+      const result = await this.processOne(job.id, job.updatedAt);
       printed += result.printed;
       failed += result.failed;
     }
@@ -50,51 +55,34 @@ export class PrintJobService {
     return { printed, failed };
   }
 
-  async processOne(printJobId: string): Promise<{ printed: number; failed: number; skipped: boolean; error?: string }> {
+  async processOne(printJobId: string, expectedUpdate?: string): Promise<{ printed: number; failed: number; skipped: boolean; error?: string }> {
+    const mode = this.printerOutputMode();
+    const adapter = mode === "test" ? this.testAdapter : this.liveAdapter;
+    // Claim and read in one statement. Only the winner can send this ticket.
     const job = this.db
-      .select({
-        id: printJobs.id,
+      .update(printJobs)
+      .set({ status: "printing", attempts: sql`${printJobs.attempts} + 1`, updatedAt: new Date().toISOString() })
+      .where(and(
+        eq(printJobs.id, printJobId),
+        inArray(printJobs.status, mode === "live" ? ["pending", "failed"] : ["pending"]),
+        lt(printJobs.attempts, 5),
+        expectedUpdate ? eq(printJobs.updatedAt, expectedUpdate) : undefined
+      ))
+      .returning({
         printerHost: printJobs.printerHost,
         printerPort: printJobs.printerPort,
         printerName: printJobs.printerName,
-        payload: printJobs.payload,
-        attempts: printJobs.attempts
+        payload: printJobs.payload
       })
-      .from(printJobs)
-      .where(and(eq(printJobs.id, printJobId), inArray(printJobs.status, ["pending", "failed"]), lt(printJobs.attempts, 5)))
-      .get() as PrintJobRow | undefined;
+      .get();
 
     if (!job) return { printed: 0, failed: 0, skipped: true };
-    return { ...(await this.processJobRow(job)), skipped: false };
-  }
-
-  private async processJobRow(job: PrintJobRow): Promise<{ printed: number; failed: number; error?: string }> {
-    const mode = this.printerOutputMode();
-    const adapter = mode === "test" ? this.testAdapter : this.liveAdapter;
-    const now = new Date().toISOString();
-    this.db
-      .update(printJobs)
-      .set({ status: "printing", attempts: sql`${printJobs.attempts} + 1`, updatedAt: now })
-      .where(eq(printJobs.id, job.id))
-      .run();
-
     try {
       if (mode === "live" && !job.printerName && (!job.printerHost || !job.printerPort)) {
         throw new Error("No printer configured for print job");
       }
 
-      await adapter.print({
-        printerHost: job.printerHost,
-        printerPort: job.printerPort,
-        printerName: job.printerName,
-        payload: job.payload
-      });
-      this.db
-        .update(printJobs)
-        .set({ status: "printed", lastError: null, updatedAt: new Date().toISOString() })
-        .where(eq(printJobs.id, job.id))
-        .run();
-      return { printed: 1, failed: 0 };
+      await adapter.print(job);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown print error";
       this.db
@@ -104,11 +92,17 @@ export class PrintJobService {
           lastError: message,
           updatedAt: new Date().toISOString()
         })
-        .where(eq(printJobs.id, job.id))
+        .where(eq(printJobs.id, printJobId))
         .run();
-      this.appendFailureEvent(job.id, message);
-      return { printed: 0, failed: 1, error: message };
+      this.appendFailureEvent(printJobId, message);
+      return { printed: 0, failed: 1, skipped: false, error: message };
     }
+    // A persistence problem after the adapter succeeds is not a printer failure.
+    this.db.update(printJobs)
+      .set({ status: "printed", lastError: null, updatedAt: new Date().toISOString() })
+      .where(eq(printJobs.id, printJobId))
+      .run();
+    return { printed: 1, failed: 0, skipped: false };
   }
 
   private printerOutputMode(): PrinterOutputMode {

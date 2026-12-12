@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils.js";
 
 const buttonVariants = cva("ui-button", {
   variants: {
-    variant: { default: "ui-button-primary", accent: "ui-button-primary", secondary: "ui-button-secondary", ghost: "ui-button-ghost", danger: "ui-button-danger", warning: "ui-button-warning" },
+    variant: { default: "ui-button-primary", accent: "ui-button-accent", secondary: "ui-button-secondary", ghost: "ui-button-ghost", danger: "ui-button-danger", warning: "ui-button-warning" },
     size: { sm: "ui-button-small", md: "ui-button-medium", lg: "ui-button-large", touch: "ui-button-touch", icon: "ui-button-icon", "icon-sm": "ui-button-icon-small" },
   },
   defaultVariants: { variant: "default", size: "md" },

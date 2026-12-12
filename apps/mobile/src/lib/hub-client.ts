@@ -1,5 +1,8 @@
-import type { HistoryEditBillInput, PaymentQr, RestaurantBranding, SubmitOrderInput, UpdateRestaurantBrandingInput } from "@gaurav-pos/shared";
-import { MOBILE_HEALTH_TIMEOUT_MS } from "./connection-health";
+import type {
+  DeliveryInbox, DeliveryOrder, DeliveryTransition, HistoryEditBillInput, PaymentQr, PrintProcessSummary,
+  RestaurantBranding, SubmitOrderInput, UpdateRestaurantBrandingInput,
+} from "@gaurav-pos/shared";
+import { MOBILE_DELIVERY_ACTION_TIMEOUT_MS, withHubTimeout } from "./connection-health";
 import { buildRealtimeUrl, createIdempotencyKey, HubHttpError } from "./hub-client-helpers";
 import type {
   BillPrinters,
@@ -41,6 +44,8 @@ export {
   isHubHttpError,
 } from "./hub-client-helpers";
 
+type WithPrintResult<T> = T & { processed?: PrintProcessSummary };
+
 export class HubClient {
   constructor(
     private readonly baseUrl: string,
@@ -48,24 +53,22 @@ export class HubClient {
   ) {}
 
   async health(): Promise<boolean> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), MOBILE_HEALTH_TIMEOUT_MS);
     try {
-      const response = await fetch(`${this.baseUrl}/health`, { signal: controller.signal });
-      return response.ok;
+      return await withHubTimeout(async (signal) => {
+        const response = await fetch(`${this.baseUrl}/health`, { signal });
+        return response.ok && (await response.json())?.ok === true;
+      });
     } catch {
       return false;
-    } finally {
-      clearTimeout(timeout);
     }
   }
 
-  async bootstrap(): Promise<HubBootstrap> {
-    return this.request("/sync/bootstrap");
+  async bootstrap(signal?: AbortSignal): Promise<HubBootstrap> {
+    return this.request("/sync/bootstrap", { signal });
   }
 
-  async me(): Promise<HubDeviceSession> {
-    return this.request("/devices/me");
+  async me(signal?: AbortSignal): Promise<HubDeviceSession> {
+    return this.request("/devices/me", { signal });
   }
 
   async billPrinters(): Promise<BillPrinters> {
@@ -125,7 +128,21 @@ export class HubClient {
     return this.request(`/reports/daily/${posDayId}`);
   }
 
-  async submitOrder(input: SubmitOrderInput, options: RequestOptions = {}): Promise<{ orderId: string; kotIds: string[] }> {
+  deliveryOrders(): Promise<DeliveryInbox> {
+    return this.request("/delivery/orders", { cache: "no-store" });
+  }
+
+  deliveryAttention(): Promise<{ count: number }> {
+    return this.request("/delivery/attention", { cache: "no-store" });
+  }
+
+  changeDelivery(id: string, change: DeliveryTransition): Promise<DeliveryOrder> {
+    return withHubTimeout((signal) => this.request<DeliveryOrder>(`/delivery/orders/${encodeURIComponent(id)}/status`, {
+      method: "POST", signal, body: JSON.stringify(change),
+    }), MOBILE_DELIVERY_ACTION_TIMEOUT_MS);
+  }
+
+  async submitOrder(input: SubmitOrderInput, options: RequestOptions = {}): Promise<WithPrintResult<{ orderId: string; kotIds: string[] }>> {
     return this.request("/orders/submit", {
       method: "POST",
       headers: { "Idempotency-Key": options.idempotencyKey ?? createIdempotencyKey("mobile-order") },
@@ -141,7 +158,7 @@ export class HubClient {
       managerApproval?: ManagerApprovalPayload["managerApproval"];
     },
     options: RequestOptions = {}
-  ): Promise<{ orderId: string; status: string; totalPaise: number; kotIds: string[]; printJobIds?: string[] }> {
+  ): Promise<WithPrintResult<{ orderId: string; status: string; totalPaise: number; kotIds: string[]; printJobIds?: string[] }>> {
     return this.request(`/orders/${orderId}/state`, {
       method: "POST",
       headers: { "Idempotency-Key": options.idempotencyKey ?? createIdempotencyKey("mobile-order-state") },
@@ -149,21 +166,21 @@ export class HubClient {
     });
   }
 
-  async moveTable(input: { fromTableId: string; toTableId: string; reason: string }): Promise<{ orderId: string; kotIds: string[] }> {
+  async moveTable(input: { fromTableId: string; toTableId: string; reason: string }): Promise<WithPrintResult<{ orderId: string; kotIds: string[] }>> {
     return this.request("/tables/move", {
       method: "POST",
       body: JSON.stringify(input)
     });
   }
 
-  async moveItems(input: { fromTableId: string; toTableId: string; reason: string; items: Array<{ orderItemId: string; quantity: number }> }): Promise<{ fromOrderId: string; toOrderId: string; sourceKotIds: string[]; targetKotIds: string[] }> {
+  async moveItems(input: { fromTableId: string; toTableId: string; reason: string; items: Array<{ orderItemId: string; quantity: number }> }): Promise<WithPrintResult<{ fromOrderId: string; toOrderId: string; sourceKotIds: string[]; targetKotIds: string[] }>> {
     return this.request("/orders/items/move", {
       method: "POST",
       body: JSON.stringify(input)
     });
   }
 
-  async cancelItems(orderId: string, input: ManagerApprovalPayload & { items: Array<{ orderItemId: string; quantity: number }> }): Promise<{ orderId: string; kotIds: string[] }> {
+  async cancelItems(orderId: string, input: ManagerApprovalPayload & { items: Array<{ orderItemId: string; quantity: number }> }): Promise<WithPrintResult<{ orderId: string; kotIds: string[] }>> {
     return this.request(`/orders/${orderId}/items/cancel`, {
       method: "POST",
       body: JSON.stringify({ reason: input.managerApproval.reason, ...input })
@@ -229,7 +246,7 @@ export class HubClient {
     };
   }
 
-  async generateBill(orderId: string, options: RequestOptions = {}): Promise<{ billId: string; billNumber: number; totalPaise: number; printJobId: string }> {
+  async generateBill(orderId: string, options: RequestOptions = {}): Promise<WithPrintResult<{ billId: string; billNumber: number; totalPaise: number; printJobId: string }>> {
     const customerName = options.customerName?.trim();
     return this.request(`/bills/${orderId}/generate`, {
       method: "POST",
@@ -238,7 +255,7 @@ export class HubClient {
     });
   }
 
-  async printBill(billId: string, options: RequestOptions = {}): Promise<{ printJobId: string }> {
+  async printBill(billId: string, options: RequestOptions = {}): Promise<WithPrintResult<{ printJobId: string }>> {
     return this.request(`/bills/${billId}/print`, {
       method: "POST",
       headers: { "Idempotency-Key": options.idempotencyKey ?? createIdempotencyKey("mobile-bill-print") },
@@ -246,7 +263,7 @@ export class HubClient {
     });
   }
 
-  async historyReprintBill(billId: string, options: RequestOptions = {}): Promise<{ printJobId: string }> {
+  async historyReprintBill(billId: string, options: RequestOptions = {}): Promise<WithPrintResult<{ printJobId: string }>> {
     return this.request(`/bills/${billId}/history-reprint`, {
       method: "POST",
       headers: { "Idempotency-Key": options.idempotencyKey ?? createIdempotencyKey("mobile-bill-history-reprint") },
@@ -258,7 +275,7 @@ export class HubClient {
     billId: string,
     input: HistoryEditBillInput,
     options: RequestOptions = {}
-  ): Promise<{ billId: string; revisionNumber: number; totalPaise: number; printJobIds?: string[]; printJobId?: string; modified: boolean }> {
+  ): Promise<WithPrintResult<{ billId: string; revisionNumber: number; totalPaise: number; printJobIds?: string[]; printJobId?: string; modified: boolean }>> {
     return this.request(`/bills/${billId}/history-edit`, {
       method: "POST",
       headers: { "Idempotency-Key": options.idempotencyKey ?? createIdempotencyKey("mobile-bill-history-edit") },
@@ -266,7 +283,7 @@ export class HubClient {
     });
   }
 
-  async reprintBill(billId: string, input: ManagerApprovalPayload, options: RequestOptions = {}): Promise<{ printJobId: string }> {
+  async reprintBill(billId: string, input: ManagerApprovalPayload, options: RequestOptions = {}): Promise<WithPrintResult<{ printJobId: string }>> {
     return this.request(`/bills/${billId}/reprint`, {
       method: "POST",
       headers: { "Idempotency-Key": options.idempotencyKey ?? createIdempotencyKey("mobile-bill-reprint") },
@@ -291,7 +308,7 @@ export class HubClient {
     });
   }
 
-  async markBillNc(billId: string, input: ManagerApprovalPayload, options: RequestOptions = {}): Promise<{ printJobId: string }> {
+  async markBillNc(billId: string, input: ManagerApprovalPayload, options: RequestOptions = {}): Promise<WithPrintResult<{ printJobId: string }>> {
     return this.request(`/bills/${billId}/nc`, {
       method: "POST",
       headers: { "Idempotency-Key": options.idempotencyKey ?? createIdempotencyKey("mobile-bill-nc") },
@@ -308,7 +325,7 @@ export class HubClient {
       >;
     },
     options: RequestOptions = {}
-  ): Promise<{ billId: string; revisionNumber: number; totalPaise: number; kotIds: string[] }> {
+  ): Promise<WithPrintResult<{ billId: string; revisionNumber: number; totalPaise: number; kotIds: string[] }>> {
     return this.request(`/bills/${billId}/revise`, {
       method: "POST",
       headers: { "Idempotency-Key": options.idempotencyKey ?? createIdempotencyKey("mobile-bill-revise") },
@@ -316,19 +333,29 @@ export class HubClient {
     });
   }
 
-  async exchangePairingCode(input: { code: string; deviceName: string }): Promise<{
+  async exchangePairingCode(input: { code: string; deviceName: string }, signal?: AbortSignal): Promise<{
     deviceId: string;
     deviceName: string;
     role: string;
     token: string;
   }> {
     return this.request("/devices/pair/exchange", {
+      signal,
       method: "POST",
       body: JSON.stringify(input)
     });
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    // Bound background reads as well as the initial handshake. A stalled
+    // report or kitchen request must not block every later refresh.
+    if (!init.method && !init.signal) {
+      return withHubTimeout((signal) => this.sendRequest<T>(path, { ...init, signal }));
+    }
+    return this.sendRequest<T>(path, init);
+  }
+
+  private async sendRequest<T>(path: string, init: RequestInit): Promise<T> {
     const headers: Record<string, string> = {
       "x-device-token": this.deviceToken,
       ...(init.headers as Record<string, string> | undefined)

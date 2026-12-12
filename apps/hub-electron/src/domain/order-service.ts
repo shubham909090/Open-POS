@@ -194,6 +194,8 @@ import {
   getBillPrinters as getBillPrintersModel,
   getPrinterOutputMode as getPrinterOutputModeModel,
   getReceiptPrinter as getReceiptPrinterModel,
+  prepareFailedJobRetry,
+  type FailedJobRetry,
   resolveBillPrinter as resolveBillPrinterModel,
   updateBillPrinters as updateBillPrintersModel,
   updatePrinterOutputMode as updatePrinterOutputModeModel,
@@ -225,7 +227,7 @@ import { buildRangeReport } from "./order-service/report-range.js";
 import { exportRangeCsvZip, exportRangeTallyXml, type ReportExportFile } from "./order-service/report-exports.js";
 import { getDailyReportSnapshot, listDailyReportSnapshots } from "./order-service/report-snapshots.js";
 import { buildDaySummary } from "./order-service/report-summary.js";
-import { getOrderReadModel, getSyncStatusReadModel, listKdsTickets, listPrintJobReadModels } from "./order-service/read-models.js";
+import { getOrderReadModel, getPrintQueueCounts, getSyncStatusReadModel, listKdsTickets, listPrintJobReadModels, type QueueFilter } from "./order-service/read-models.js";
 import {
   listSaleGroupReadModels,
   requireSaleGroup as requireSaleGroupModel,
@@ -599,6 +601,7 @@ export class OrderService {
       menuPopularity: this.getCurrentMenuPopularity(),
       ticketTemplate: this.getTicketTemplate(),
       printJobs: this.listPrintJobs(20),
+      printQueue: getPrintQueueCounts(this.db),
       printerOutputMode: this.getPrinterOutputMode(),
       kdsEnabled: this.isKdsEnabled(),
       syncStatus: this.getSyncStatus()
@@ -633,7 +636,7 @@ export class OrderService {
     return removeTableModel(this.setupCatalogActionContext(), id);
   }
 
-  listProductionUnits(): unknown[] {
+  listProductionUnits() {
     return listProductionUnitReadModels(this.db);
   }
 
@@ -749,14 +752,31 @@ export class OrderService {
     return getOrderReadModel(this.db, orderId);
   }
 
-  listPrintJobs(limit = 50): unknown[] {
-    return listPrintJobReadModels(this.db, limit);
+  listPrintJobs(limit = 50, filter?: QueueFilter, offset = 0): unknown[] {
+    return listPrintJobReadModels(this.db, limit, filter, offset);
+  }
+
+  prepareFailedJobRetry(id: string, input: FailedJobRetry, requestedBy: string) {
+    prepareFailedJobRetry(this.printSettingsActionContext(), id, input, requestedBy);
   }
 
   retryPrintJob(printJobId: string, input: RetryPrintJobInput): { id: string } {
-    retryPrintJobRecord(this.db, printJobId);
-    this.appendEvent("print_job.retry_requested", "print_job", printJobId, { ...input, printJobId });
+    this.db.transaction(() => {
+      retryPrintJobRecord(this.db, printJobId);
+      this.appendEvent("print_job.retry_requested", "print_job", printJobId, { ...input, printJobId });
+    })();
     return { id: printJobId };
+  }
+
+  resolvePrintJob(id: string, updatedAt: string, requestedBy: string) {
+    return this.db.transaction(() => {
+      const result = this.db.prepare(
+        "UPDATE print_jobs SET status = 'resolved', updated_at = ? WHERE id = ? AND updated_at = ? AND status IN ('failed', 'interrupted')"
+      ).run(new Date().toISOString(), id, updatedAt);
+      if (!result.changes) throw new DomainError("This job changed. Refresh the print queue.", 409);
+      this.appendEvent("print_job.resolved", "print_job", id, { printJobId: id, requestedBy });
+      return { id };
+    })();
   }
 
   getReceiptPrinter(): { printerMode: "system" | "network"; printerHost: string | null; printerPort: number | null; printerName: string | null } {
@@ -808,8 +828,8 @@ export class OrderService {
     return enqueueTestBillPrintModel(this.printSettingsActionContext(), requestedBy, printerSlot);
   }
 
-  enqueueTestKotPrint(requestedBy: string): { printJobId: string } {
-    return enqueueTestKotPrintModel(this.printSettingsActionContext(), requestedBy);
+  enqueueTestKotPrint(requestedBy: string, productionUnitId?: string): { printJobId: string } {
+    return enqueueTestKotPrintModel(this.printSettingsActionContext(), requestedBy, productionUnitId);
   }
 
   getSyncStatus(): unknown {

@@ -52,6 +52,23 @@ it("shows bare new-order quantities and timestamp age, with legacy timestamp fal
   expect(screen.getByText("Dal").closest("article")?.querySelector("time")).toBeNull();
 });
 
+it("keeps reviews visible from a filtered station queue without changing ticket status", () => {
+  renderTickets([
+    { id: "ready", type: "new", sequence: 1, table_name: "T1", captain_id: "captain", status: "ready", items: [{ name_snapshot: "Dal", quantity_delta: 1 }] },
+    { id: "cancel", type: "cancelled", sequence: 2, table_name: "T2", captain_id: "captain", status: "queued", items: [{ name_snapshot: "Naan", quantity_delta: -1 }] },
+  ]);
+  expect(screen.getByRole("button", { name: "Queued 0" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Ready 1" }));
+  expect(screen.getByText("Dal")).toBeTruthy();
+  expect(screen.queryByText("Naan")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "1 ticket needs review" }));
+  expect(screen.getByText("Order cancelled")).toBeTruthy();
+  expect(screen.queryByText("Dal")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+  expect(screen.getByText("Dal")).toBeTruthy();
+  expect(hubApi.updateKotStatus).not.toHaveBeenCalled();
+});
+
 function renderTickets(tickets: KdsTicket[]) {
   useHubStore.setState({ selectedKdsUnitId: "kitchen" });
   vi.mocked(hubApi.kds).mockResolvedValue(tickets);

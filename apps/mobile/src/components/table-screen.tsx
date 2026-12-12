@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Search, X } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getTableDisplayState, tableDisplayLabel } from "@gaurav-pos/shared";
 
 import type { HubBootstrap } from "../lib/hub-client";
-import { groupTablesByFloor, type TableOrder } from "../lib/table-flow";
+import { filterTablesForSearch, groupTablesByFloor, type TableOrder } from "../lib/table-flow";
 import { palette, styles } from "../styles/app-styles";
 import { EmptyState } from "./app-shell";
 import { tableElapsed } from "../lib/table-presentation";
@@ -13,8 +14,14 @@ import { Pressable } from "./pressable";
 
 const TABLE_ORDER_KEY = "gaurav-pos:table-order";
 const TABLE_GRID_GAP = 8;
-/** Two compact lines: name + state, then timer + amount. */
-const TABLE_TILE_HEIGHT = 58;
+const TABLE_FILTERS = [
+  ["all", "All"],
+  ["free", "Free"],
+  ["running", "Running"],
+  ["bill_printed", "Billed"],
+  ["needs_attention", "Check"],
+] as const;
+type TableFilter = (typeof TABLE_FILTERS)[number][0];
 
 /** Per-phone table order. Name is the default; Custom keeps the positions set on the hub. */
 export function useTableOrderPreference() {
@@ -56,7 +63,7 @@ function TablePicker({
   loading,
   tableOrder,
   onTableOrderChange,
-  onSelectTable
+  onSelectTable,
 }: {
   activeTables: HubBootstrap["tables"];
   floors: HubBootstrap["floors"];
@@ -67,38 +74,114 @@ function TablePicker({
   onSelectTable: (tableId: string) => void;
 }) {
   const [gridWidth, setGridWidth] = useState(0);
-  const { fontScale } = useWindowDimensions();
-  const floorGroups = groupTablesByFloor(activeTables, floors, tableOrder);
-  const availableCount = activeTables.filter((table) => getTableDisplayState(table) === "free").length;
-  // Keep enough width for table identity, state and money on narrow phones.
-  const normalColumns = gridWidth >= 900 ? 8 : gridWidth >= 640 ? 6 : gridWidth >= 420 ? 4 : 3;
-  const columns = fontScale >= 1.3 ? Math.max(2, normalColumns - 1) : normalColumns;
-  const tileWidth = gridWidth > 0 ? Math.floor((gridWidth - TABLE_GRID_GAP * (columns - 1)) / columns) : undefined;
-  // Every tile shares one height so rows never go uneven when a live table sits among free ones.
-  const tileHeight = Math.round(TABLE_TILE_HEIGHT * Math.min(Math.max(fontScale, 1), 1.6));
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<TableFilter>("all");
+  const { fontScale, width } = useWindowDimensions();
+  const counts = { all: activeTables.length, free: 0, running: 0, bill_printed: 0, needs_attention: 0, disabled: 0 };
+  for (const table of activeTables) counts[getTableDisplayState(table)]++;
+  const visible = filterTablesForSearch(activeTables, query).filter((table) => filter === "all" || getTableDisplayState(table) === filter);
+  const floorGroups = groupTablesByFloor(visible, floors, tableOrder);
+  const showSearch = activeTables.length > 1 || Boolean(query);
+  // Keep the name and amount on separate lines so neither is crowded off a small tile.
+  const availableWidth = gridWidth || width - 32;
+  const stackTools = showSearch && availableWidth < 310 * fontScale;
+  const columns = Math.max(1, Math.min(8, Math.floor((availableWidth + TABLE_GRID_GAP) / (100 * Math.max(1, fontScale) + TABLE_GRID_GAP))));
+  const tileWidth = Math.floor((availableWidth - TABLE_GRID_GAP * (columns - 1)) / columns);
   return (
     <View style={styles.tableSection} onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
-      <View style={[styles.cardHeader, fontScale >= 1.3 && styles.tableHeaderStack]}>
-        <View style={styles.flexText}>
-          <Text style={styles.tableCount}>{availableCount} free · {activeTables.length - availableCount} active</Text>
+      {activeTables.length > 0 ? (
+        <View style={styles.tableFilters} accessibilityRole="radiogroup" accessibilityLabel="Table status">
+          {TABLE_FILTERS.map(([key, label]) => {
+            if (key === "needs_attention" && !counts[key] && filter !== key) return null;
+            const selected = key === filter;
+            const color =
+              key === "running"
+                ? palette.green
+                : key === "bill_printed"
+                  ? palette.blueBill
+                  : key === "needs_attention"
+                    ? palette.red
+                    : key === "free"
+                      ? palette.teal
+                      : palette.ink;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${label} tables, ${counts[key]}`}
+                onPress={() => setFilter(key)}
+                style={[styles.tableFilter, selected && styles.tableFilterActive]}
+              >
+                <Text style={[styles.tableCount, { color: selected ? palette.white : color }]}>{counts[key]}</Text>
+                <Text style={[styles.tableFilterLabel, selected && styles.tableFilterLabelActive]}>{label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
-        {loading ? <ActivityIndicator color={palette.green} /> : null}
-        {activeTables.length > 1 ? <TableOrderToggle order={tableOrder} onChange={onTableOrderChange} /> : null}
-      </View>
+      ) : null}
+      {showSearch || loading ? (
+        <View style={[styles.cardHeader, stackTools && styles.tableHeaderStack]}>
+          {showSearch ? (
+            <View style={[styles.menuSearch, stackTools && styles.tableWideSearch]}>
+              <Search size={17} color={palette.muted} />
+              <TextInput
+                accessibilityLabel="Find table or floor"
+                placeholder="Table or floor"
+                autoCorrect={false}
+                placeholderTextColor={palette.muted}
+                style={styles.menuSearchInput}
+                value={query}
+                onChangeText={setQuery}
+                returnKeyType="search"
+              />
+              {query ? (
+                <Pressable accessibilityLabel="Clear table search" style={styles.searchClear} onPress={() => setQuery("")}>
+                  <X size={17} color={palette.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+          {loading && !activeTables.length ? <Text style={styles.muted} accessibilityLiveRegion="polite">Loading tables…</Text> : null}
+          {loading ? <ActivityIndicator color={palette.teal} accessibilityLabel="Refreshing tables" /> : null}
+          {activeTables.length > 1 ? <TableOrderToggle order={tableOrder} onChange={onTableOrderChange} /> : null}
+        </View>
+      ) : null}
       {activeTables.length === 0 ? (
-        <EmptyState title="No tables yet" text="Add tables on the hub." />
+        loading ? null : (
+          <EmptyState title="No tables yet" text="Add tables on the hub." />
+        )
+      ) : visible.length === 0 ? (
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => {
+            setFilter("all");
+            setQuery("");
+          }}
+        >
+          <Text style={styles.secondaryButtonText}>No matches · Show all tables</Text>
+        </Pressable>
       ) : (
         <View style={styles.floorTableStack}>
           {floorGroups.map((group) => (
             <View key={group.floorId} style={styles.floorTableGroup}>
-              {floorGroups.length > 1 ? (
+              {floors.length > 1 || floorGroups.length > 1 ? (
                 <View style={styles.floorTableHeader}>
-                  <Text style={styles.subhead}>{group.floorName}</Text>
+                  <Text style={styles.floorName}>{group.floorName}</Text>
+                  <Text style={styles.floorCount}>
+                    {group.tables.length} {group.tables.length === 1 ? "table" : "tables"}
+                  </Text>
                 </View>
               ) : null}
               <View style={styles.tableGrid}>
                 {group.tables.map((table) => (
-                  <TableTile key={table.id} table={table} width={tileWidth} height={tileHeight} selected={table.id === selectedTableId} onSelectTable={onSelectTable} />
+                  <TableTile
+                    key={table.id}
+                    table={table}
+                    width={tileWidth}
+                    selected={table.id === selectedTableId}
+                    onSelectTable={onSelectTable}
+                  />
                 ))}
               </View>
             </View>
@@ -112,13 +195,11 @@ function TablePicker({
 function TableTile({
   table,
   width,
-  height,
   selected,
-  onSelectTable
+  onSelectTable,
 }: {
   table: HubBootstrap["tables"][number];
-  width?: number;
-  height: number;
+  width: number;
   selected: boolean;
   onSelectTable: (tableId: string) => void;
 }) {
@@ -127,36 +208,41 @@ function TableTile({
   const live = state !== "free";
   const amount = live && typeof table.current_order_total_paise === "number" ? table.current_order_total_paise : null;
   const longRunning = state === "running" && tableMinutesOpen(table) >= LONG_RUNNING_TABLE_MINUTES;
-  const stateLabel = state === "bill_printed" ? "Billed" : tableDisplayLabel(state);
+  const stateLabel = tableDisplayLabel(state);
+  const label = [`Table ${table.name}`, table.floor_name, stateLabel, elapsed, amount !== null ? `₹${formatRupees(amount)}` : null]
+    .filter(Boolean)
+    .join(", ");
   return (
     <Pressable
-      accessibilityLabel={`Table ${table.name}, ${stateLabel}${state === "bill_printed" && elapsed ? ` ${elapsed} ago` : ""}`}
+      accessibilityLabel={label}
       accessibilityState={{ selected }}
       style={[
         styles.tableTile,
-        { height },
-        width ? { width } : null,
-        live && styles.liveTable,
+        { width },
         state === "running" && styles.busyTable,
         state === "bill_printed" && styles.billedTable,
-        selected && styles.selectedTable
+        state === "needs_attention" && styles.attentionTable,
+        selected && styles.selectedTable,
       ]}
       onPress={() => onSelectTable(table.id)}
     >
-      <View style={styles.tableTopline}>
-        <Text style={[styles.tableName, live && styles.tableNameLive]} numberOfLines={1}>{table.name}</Text>
-        {live ? (
-          <Text style={[styles.tableStatus, styles.tableStatusBusy, state === "bill_printed" && styles.tableStatusBilled]} numberOfLines={1}>
-            {stateLabel}
-          </Text>
-        ) : null}
+      <Text style={styles.tableName} numberOfLines={2}>
+        {table.name}
+      </Text>
+      <View style={styles.tableMetrics}>
+        <Text
+          style={[
+            styles.tableStatus,
+            state === "running" && styles.tableStatusBusy,
+            state === "bill_printed" && styles.tableStatusBilled,
+            state === "needs_attention" && styles.tableAttention,
+          ]}
+        >
+          {stateLabel}
+        </Text>
+        {elapsed ? <Text style={[styles.tableElapsed, longRunning && styles.tableElapsedLong]}>{elapsed}</Text> : null}
       </View>
-      {live ? (
-        <View style={styles.tableMetrics}>
-          {elapsed ? <Text style={[styles.tableElapsed, longRunning && styles.tableElapsedLong]} numberOfLines={1}>{elapsed}</Text> : null}
-          {amount !== null ? <Text style={styles.tableAmount} numberOfLines={1}>₹{formatRupees(amount)}</Text> : null}
-        </View>
-      ) : null}
+      {amount !== null ? <Text style={styles.tableAmount}>₹{formatRupees(amount)}</Text> : null}
     </Pressable>
   );
 }

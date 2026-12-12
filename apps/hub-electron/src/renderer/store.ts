@@ -2,8 +2,10 @@ import { create } from "zustand";
 import type { MenuItem } from "./hub-api.js";
 import { readTableOrderMode, writeTableOrderMode, type TableOrderMode } from "./lib/table-order.js";
 
-export type HubView = "setup" | "orders" | "alcohol" | "kitchen" | "reports" | "advanced";
+export type HubView = "setup" | "orders" | "deliveries" | "alcohol" | "kitchen" | "reports" | "advanced";
 export type OrderPanel = "new" | "sent" | "bill";
+
+export type DraftPrintMode = "kot" | "kot_print";
 
 export interface DraftItem {
   lineKey: string;
@@ -29,6 +31,10 @@ interface HubUiState {
   recentMenuItemIds: string[];
   selectedKdsUnitId: string | null;
   drafts: Record<string, Record<string, DraftItem>>;
+  draftGuests: Record<string, string | undefined>;
+  setDraftGuests: (tableId: string, guests: string) => void;
+  submittingDrafts: Record<string, DraftPrintMode | undefined>;
+  setDraftSubmission: (tableId: string, mode: DraftPrintMode | undefined) => void;
   updating: boolean;
   setUpdating: (updating: boolean) => void;
   tableOrderMode: TableOrderMode;
@@ -54,6 +60,14 @@ export const useHubStore = create<HubUiState>((set) => ({
   recentMenuItemIds: [],
   selectedKdsUnitId: null,
   drafts: {},
+  draftGuests: {},
+  setDraftGuests: (tableId, guests) =>
+    set((state) => state.updating || state.submittingDrafts[tableId] ? state : {
+      draftGuests: { ...state.draftGuests, [tableId]: guests }
+    }),
+  submittingDrafts: {},
+  setDraftSubmission: (tableId, mode) =>
+    set((state) => ({ submittingDrafts: { ...state.submittingDrafts, [tableId]: mode } })),
   updating: false,
   setUpdating: (updating) => set({ updating }),
   tableOrderMode: readTableOrderMode(),
@@ -69,7 +83,7 @@ export const useHubStore = create<HubUiState>((set) => ({
   setSelectedKdsUnitId: (selectedKdsUnitId) => set({ selectedKdsUnitId }),
   addDraftItem: (tableId, item, variantId) =>
     set((state) => {
-      if (state.updating) return state;
+      if (state.updating || state.submittingDrafts[tableId]) return state;
       const tableDraft = state.drafts[tableId] ?? {};
       const variant = item.variants?.find((entry) => entry.id === variantId && Boolean(entry.active)) ?? item.variants?.find((entry) => Boolean(entry.active));
       if (!variant && item.sale_group_kind === "alcohol") return state;
@@ -100,7 +114,7 @@ export const useHubStore = create<HubUiState>((set) => ({
     }),
   addOpenDraftItem: (tableId, item) =>
     set((state) => {
-      if (state.updating) return state;
+      if (state.updating || state.submittingDrafts[tableId]) return state;
       const tableDraft = state.drafts[tableId] ?? {};
       const id = `open-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       return {
@@ -126,7 +140,7 @@ export const useHubStore = create<HubUiState>((set) => ({
     }),
   changeDraftQty: (tableId, menuItemId, delta) =>
     set((state) => {
-      if (state.updating) return state;
+      if (state.updating || state.submittingDrafts[tableId]) return state;
       const tableDraft = state.drafts[tableId] ?? {};
       const current = tableDraft[menuItemId];
       if (!current) return state;
@@ -138,7 +152,7 @@ export const useHubStore = create<HubUiState>((set) => ({
     }),
   setDraftItemNote: (tableId, lineKey, note) =>
     set((state) => {
-      if (state.updating) return state;
+      if (state.updating || state.submittingDrafts[tableId]) return state;
       const tableDraft = state.drafts[tableId] ?? {};
       const current = tableDraft[lineKey];
       if (!current) return state;
@@ -154,6 +168,7 @@ export const useHubStore = create<HubUiState>((set) => ({
     }),
   clearDraft: (tableId) =>
     set((state) => ({
+      draftGuests: { ...state.draftGuests, [tableId]: undefined },
       drafts: { ...state.drafts, [tableId]: {} }
     }))
 }));

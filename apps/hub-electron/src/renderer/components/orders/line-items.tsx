@@ -1,8 +1,9 @@
 import { formatInr } from "@gaurav-pos/shared";
-import type { ReactNode } from "react";
-import { Trash2 } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import { EmptyState } from "../ui/empty-state.js";
 import { CategoryBadge } from "./menu-card.js";
+import "./line-items.css";
 
 export function LineItems({
   rows,
@@ -43,17 +44,19 @@ export function LineItems({
             <div className="line-main">
               <strong className="line-title">{row.title}</strong>
               <div className="line-metadata">
+                {row.quantity === 0 ? <strong className="line-change">Removed</strong>
+                  : row.changed ? <strong className="line-change">Edited</strong> : null}
                 <span>{row.meta}</span>
                 {row.punch ? <small className="line-punch">{row.punch}</small> : null}
               </div>
             </div>
-            <div className={`${editable ? "qty-cluster" : "qty-cluster qty-readonly"}${row.onRemove ? " has-remove" : ""}`}>
+            <div role="group" aria-label={`Quantity for ${row.title}`} className={`${editable ? "qty-cluster" : "qty-cluster qty-readonly"}${row.onRemove ? " has-remove" : ""}`}>
               {row.onMinus ? (
-                <button type="button" onClick={row.onMinus} aria-label={`Decrease ${row.title}`}>
+                <button type="button" onClick={row.onMinus} disabled={row.quantity <= 0} aria-label={`Decrease ${row.title}`}>
                   −
                 </button>
               ) : null}
-              <b>{editable ? row.quantity : `${row.quantity}×`}</b>
+              <b aria-live={editable ? "polite" : undefined}>{editable ? row.quantity : `${row.quantity}×`}</b>
               {row.onPlus ? (
                 <button type="button" onClick={row.onPlus} aria-label={`Increase ${row.title}`}>
                   +
@@ -67,16 +70,7 @@ export function LineItems({
             </div>
             <strong className="line-amount">{formatInr(row.amount)}</strong>
             {row.onNoteChange ? (
-              <details className="line-note-field" open={Boolean(row.note?.trim())}>
-                <summary>{row.note?.trim() ? "Note" : "Add note"}</summary>
-                <input
-                  value={row.note ?? ""}
-                  onChange={(event) => row.onNoteChange?.(event.target.value)}
-                  maxLength={500}
-                  aria-label={`Kitchen note for ${row.title}`}
-                  placeholder="Kitchen/bar note"
-                />
-              </details>
+              <KitchenNote title={row.title} note={row.note ?? ""} onChange={row.onNoteChange} disabled={row.quantity === 0} />
             ) : row.note ? (
               <p className="line-note-text">{row.note}</p>
             ) : null}
@@ -85,5 +79,52 @@ export function LineItems({
         );
       })}
     </div>
+  );
+}
+
+function KitchenNote({ title, note, onChange, disabled }: {
+  title: string;
+  note: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(Boolean(note.trim()));
+  const summary = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const hasNote = Boolean(note.trim());
+
+  return (
+    <details className="line-note-field" open={open}
+      onToggle={(event) => {
+        const expanded = event.currentTarget.open;
+        if (expanded && !open) input.current?.focus();
+        setOpen(expanded);
+      }}>
+      <summary ref={summary}>
+        <ChevronDown aria-hidden="true" size={13} />
+        {hasNote ? "Note" : "Add note"}
+        {!open && hasNote ? <span>{note}</span> : null}
+      </summary>
+      <div className="line-note-entry">
+        <input
+          ref={input}
+          value={note}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" && event.key !== "Enter") return;
+            if (event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+            summary.current?.focus();
+          }}
+          maxLength={500}
+          aria-label={`Kitchen note for ${title}`}
+          placeholder="Kitchen/bar note"
+        />
+        {note.length >= 450 ? <small role="status">{500 - note.length} left</small> : null}
+      </div>
+    </details>
   );
 }

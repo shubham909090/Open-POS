@@ -1,37 +1,56 @@
-/* Staff devices: one compact "pair" panel, then a dense device list. */
+/* Presence is a property of the paired device, independent of its role. */
+.device-overview, .device-counts, .device-counts > span, .device-filters {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+}
+.device-overview, .device-filters { justify-content: space-between; }
+.device-counts { margin: 0; color: var(--muted); }
+.device-counts > span { gap: 6px; }
+.device-counts strong { color: var(--ink); font-size: 24px; line-height: 1.2; font-weight: 680; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.device-counts .device-live { padding-left: 16px; border-left: 1px solid var(--line); }
+.device-live strong { color: var(--teal); }
+.device-filters input { width: min(100%, 220px); }
+.device-filters .ui-segmented { flex-wrap: wrap; }
+.device-rows .device-row { grid-template-columns: minmax(0, 1fr) minmax(172px, auto) auto; padding: 9px 8px; }
+.device-row .record-row-main { align-items: center; gap: 6px; }
+.device-row .record-row-main > svg { color: var(--muted); flex-shrink: 0; }
+.device-presence { display: grid; justify-items: start; gap: 1px; }
+.device-presence .record-status { font-size: 12px; }
+.device-seen { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.device-row .role-pill { padding: 0 7px; border-radius: 5px; background: var(--wash); color: var(--ink-2); font-size: 11px; font-weight: 600; text-transform: capitalize; }
+.device-admin-sessions { margin-top: 6px; }
+.device-admin-sessions summary { color: var(--muted); font-size: 12px; }
+
 .pairing-create { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--wash); }
-.pairing-create h3, .record-list-header h3 { margin: 0; font-size: 13px; font-weight: 650; }
+.pairing-create[hidden] { display: none; }
+.pairing-create h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .role-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.role-card { display: grid; align-content: start; justify-content: stretch; justify-items: start; gap: 2px; min-width: 0; min-height: 0; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--panel); color: var(--ink); text-align: left; }
-.role-card:hover:not(:disabled) { border-color: var(--ink-2); }
-.role-card strong { font-size: 13px; font-weight: 650; line-height: 18px; }
-.role-card span { color: var(--ink-2); font-size: 12px; line-height: 16px; }
-.role-card small { color: var(--muted); font-size: 11px; line-height: 15px; }
-.role-card.active { border-color: var(--ink); background: var(--chrome); box-shadow: var(--shadow-md); }
-.role-card.active strong { color: var(--chrome-text); }
-.role-card.active span, .role-card.active small { color: var(--chrome-muted); }
+.role-card { display: grid; align-content: start; justify-content: stretch; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--panel); color: var(--ink); text-align: left; }
+.role-card:hover:not(:disabled) { border-color: var(--teal); background: var(--panel); }
+.role-card strong { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 650; line-height: 18px; }
+.role-card strong > svg:last-child:not(:only-child) { margin-left: auto; }
+.role-card small { color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 17px; }
+.role-card.active, .role-card.active:hover:not(:disabled) { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); box-shadow: inset 0 0 0 .5px var(--teal); }
 .pairing-form { display: grid; align-items: end; gap: 8px; }
-.pairing-create-form { grid-template-columns: minmax(200px, 320px) auto; justify-content: start; }
-.pairing-create-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; }
-.pairing-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 24px; padding: 16px; border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--panel); box-shadow: var(--shadow-md); }
-.pairing-card img { width: 200px; height: 200px; border: 1px solid var(--line); border-radius: var(--control-radius); background: #fff; }
-.pairing-qr-panel { display: grid; justify-items: center; gap: 10px; min-width: 0; text-align: center; }
+.pairing-create-form { grid-template-columns: minmax(0, 320px) auto; justify-content: start; }
+.pairing-create-form label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; }
+.pairing-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 20px; padding: 16px; border: 1px solid var(--teal-line); border-radius: var(--surface-radius); background: var(--panel); }
+.pairing-card img { width: min(100%, 200px); aspect-ratio: 1; padding: 6px; border: 1px solid var(--line); border-radius: var(--control-radius); background: #fff; }
+.pairing-qr-panel { display: grid; justify-items: center; gap: 8px; min-width: 0; text-align: center; }
 .pairing-code { display: grid; gap: 2px; max-width: 100%; }
 .pairing-code strong { font-size: 18px; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.pairing-code span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.pairing-steps { display: grid; gap: 6px; margin: 0 0 12px; padding-left: 18px; color: var(--ink-2); font-size: 13px; line-height: 19px; }
+.pairing-code span, .pairing-address span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.pairing-address { display: grid; gap: 3px; }
+.pairing-address strong { font-weight: 650; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--teal); overflow-wrap: anywhere; user-select: text; }
+.pairing-steps { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; line-height: 19px; list-style: decimal; }
 .pairing-steps strong { color: var(--ink); }
-.pairing-side { display: grid; align-content: start; gap: 8px; min-width: 0; }
-.pairing-payload-panel { display: grid; gap: 8px; min-width: 0; }
-.pairing-payload-panel summary { cursor: pointer; font-size: 13px; font-weight: 500; }
+.pairing-side { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.pairing-payload-panel { min-width: 0; border-top: 1px solid var(--line); }
 .pairing-payload-panel > span { color: var(--muted); font-size: 12px; }
-.pairing-payload-panel textarea { width: 100%; min-height: 120px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 16px; word-break: break-all; }
-.record-list-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 8px; }
-.record-list-header h3 span { margin-left: 4px; color: var(--muted); font-weight: 500; }
-.record-list-header input { width: 260px; }
-.device-row { grid-template-columns: minmax(0, 1fr) auto auto; }
-.device-seen { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.role-pill { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; background: var(--sunken); color: var(--ink-2); font-size: 11px; font-weight: 600; text-transform: capitalize; }
-.role-pill.role-captain { background: var(--wash); color: var(--ink-2); }
-.role-pill.role-kitchen { background: var(--wash); color: var(--ink-2); }
-@media (max-width: 760px) { .role-card-grid, .pairing-create-form, .pairing-card { grid-template-columns: 1fr; } }
+.pairing-payload-panel textarea { width: 100%; min-height: 120px; margin-top: 6px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 17px; word-break: break-all; }
+@container (max-width: 600px) {
+  .role-card-grid, .pairing-create-form, .pairing-card { grid-template-columns: minmax(0, 1fr); }
+  .device-rows .device-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .device-row .record-row-main { grid-column: 1 / -1; }
+  .device-overview .row-actions { justify-content: flex-start; }
+  .device-filters input { width: 100%; }
+}

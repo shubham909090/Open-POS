@@ -1,4 +1,7 @@
+import type { DeliveryChannel, DeliveryInbox, DeliveryOrder, DeliveryProvider, DeliverySettings, DeliveryTransition, ManualDelivery } from "@gaurav-pos/shared";
 import type { HistoryEditBillInput, RemoveRestaurantLogoInput, ResetAlcoholStockInput, RestaurantBranding, UpdateBillPrintersInput, UpdateRestaurantBrandingInput } from "@gaurav-pos/shared";
+import type { FailedJobRetry } from "../domain/order-service/print-settings-actions.js";
+import type { PrinterNetwork } from "../printing/network-printers.js";
 import type { resetAlcoholStock } from "../domain/order-service/alcohol-actions.js";
 
 import type {
@@ -28,6 +31,7 @@ import type {
   OnlineUpdateInstallResult,
   PairingCodeResult,
   PendingRestoreSummary,
+  PrintJob,
   PrintLayoutSettings,
   PrintLayouts,
   PrintProcessSummary,
@@ -80,7 +84,7 @@ export async function apiFetch<T>(path: string, options: RequestInit & { idempot
   const response = await fetch(path, { ...options, headers });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof body.error === "string" ? body.error : `Request failed: ${response.status}`);
+    throw Object.assign(new Error(typeof body.error === "string" ? body.error : `Request failed: ${response.status}`), { status: response.status });
   }
   return body as T;
 }
@@ -109,6 +113,16 @@ function fileNameFromContentDisposition(value: string | null) {
 }
 
 export const hubApi = {
+  deliveryOrders: () => apiFetch<DeliveryInbox>("/delivery/orders"),
+  deliveryAttention: () => apiFetch<{ count: number }>("/delivery/attention"),
+  createDelivery: (input: ManualDelivery) => apiFetch<DeliveryOrder>("/delivery/orders", { method: "POST", body: JSON.stringify(input) }),
+  changeDelivery: (id: string, change: DeliveryTransition) =>
+    apiFetch<DeliveryOrder>(`/delivery/orders/${encodeURIComponent(id)}/status`, { method: "POST", body: JSON.stringify(change) }),
+  deliverySettings: () => apiFetch<DeliverySettings>("/settings/delivery"),
+  acknowledgeDeliveryIssue: (id: string) =>
+    apiFetch<DeliverySettings>(`/settings/delivery/issues/${encodeURIComponent(id)}/acknowledge`, { method: "POST" }),
+  setDeliveryChannel: (provider: DeliveryProvider, channel: DeliveryChannel) =>
+    apiFetch<DeliverySettings>(`/settings/delivery/${provider}`, { method: "PUT", body: JSON.stringify(channel) }),
   restaurantBranding: () => apiFetch<{ branding: RestaurantBranding }>("/settings/restaurant-branding"),
   updateRestaurantBranding: (payload: UpdateRestaurantBrandingInput) =>
     apiFetch<{ branding: RestaurantBranding }>("/settings/restaurant-branding", { method: "PUT", body: JSON.stringify(payload) }),
@@ -293,6 +307,7 @@ export const hubApi = {
     }),
   updateSaleGroup: (id: string, payload: { defaultProductionUnitId?: string | null; taxComponents?: Array<{ name: string; rateBps: number }>; ticketLabel?: "KOT" | "BOT"; active?: boolean }) =>
     apiFetch<{ id: string }>(`/sale-groups/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  discoverPrinters: () => apiFetch<PrinterNetwork>("/settings/printers/discover", { method: "POST" }),
   systemPrinters: (options: { refresh?: boolean } = {}) => apiFetch<SystemPrinterInfo[]>(`/system-printers${options.refresh ? "?refresh=1" : ""}`),
   billPrinters: () => apiFetch<BillPrinters>("/settings/bill-printers"),
   updateBillPrinters: (payload: UpdateBillPrintersInput) =>
@@ -427,13 +442,25 @@ export const hubApi = {
     apiFetch<ReturnType<typeof resetAlcoholStock>>("/alcohol/stock/reset", { method: "POST", body: JSON.stringify(payload) }),
   updateKotStatus: (kotId: string, status: string) =>
     apiFetch<{ id: string }>(`/kot/${kotId}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
-  processPrints: () => apiFetch<{ printed: number; failed: number }>("/print-jobs/process", { method: "POST" }),
+  recoverPrintJob: (id: string, input: FailedJobRetry) =>
+    apiFetch<{ printed: number; failed: number; skipped: boolean; error?: string }>(`/print-jobs/${encodeURIComponent(id)}/recover`, {
+      method: "POST", body: JSON.stringify(input)
+    }),
+  resolvePrintJob: (id: string, updatedAt: string) =>
+    apiFetch<{ id: string }>(`/print-jobs/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify({ updatedAt }) }),
+  queuedPrintJobs: (filter: import("../domain/order-service/read-models.js").QueueFilter, limit: number, offset: number) =>
+    apiFetch<PrintJob[]>(`/print-jobs?filter=${filter}&limit=${limit}&offset=${offset}`),
+  processPrints: () => apiFetch<{ printed: number; failed: number }>("/print-jobs/process?scope=waiting", { method: "POST" }),
   testBillPrint: (printerSlot: BillPrinterSlot = "default") =>
     apiFetch<{ printJobId: string; processed: { printed: number; failed: number; error?: string } }>("/print-jobs/test-bill", {
       method: "POST",
       body: JSON.stringify({ printerSlot })
     }),
-  testKotPrint: () => apiFetch<{ printJobId: string; processed: { printed: number; failed: number } }>("/print-jobs/test-kot", { method: "POST" }),
+  testKotPrint: (productionUnitId?: string) =>
+    apiFetch<{ printJobId: string; processed: { printed: number; failed: number; error?: string } }>("/print-jobs/test-kot", {
+      method: "POST",
+      body: JSON.stringify({ productionUnitId })
+    }),
   pullCloud: () => apiFetch<{ applied: number; failed?: number }>("/sync/pull", { method: "POST" }),
   requeueFailedSync: () => apiFetch<{ requeued: number }>("/sync/requeue-failed", { method: "POST" }),
   resolveCloudCommandFailure: (commandId: string) =>

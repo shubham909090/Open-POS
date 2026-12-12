@@ -1,14 +1,12 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, LockKeyhole, QrCode, Upload } from "lucide-react";
+import { Download, LockKeyhole, Printer, QrCode, Upload } from "lucide-react";
 import { PAYMENT_QR_MAX_IMAGE_BYTES } from "@gaurav-pos/shared";
 import { hubApi } from "../../hub-api.js";
-import type {
-  ManagerApproval,
-  ManagerApprovalRequest,
-} from "../../hooks/use-manager-approval.js";
+import type { ManagerApproval, ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
 import { messageOf, type NoticeSetter } from "../../lib/format.js";
 import { SettingsPageActiveContext } from "./setup-card.js";
+import { openHubSection } from "./settings-workspace.js";
 import { readImageFile } from "../../lib/image-file.js";
 
 export function PaymentQrPanel({
@@ -86,13 +84,8 @@ export function PaymentQrPanel({
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
   });
   const remove = useMutation({
-    mutationFn: ({
-      approval,
-      version,
-    }: {
-      approval: ManagerApproval;
-      version: string | null;
-    }) => hubApi.removePaymentQr(approval, version),
+    mutationFn: ({ approval, version }: { approval: ManagerApproval; version: string | null }) =>
+      hubApi.removePaymentQr(approval, version),
     onSuccess: (result) => {
       acceptSaved(result);
       queryClient.setQueryData(["payment-qr"], result);
@@ -107,10 +100,7 @@ export function PaymentQrPanel({
   const changed = Boolean(image);
   const chooseFile = async (file: File | undefined) => {
     if (!file) return;
-    if (
-      !["image/png", "image/jpeg"].includes(file.type) ||
-      file.size > PAYMENT_QR_MAX_IMAGE_BYTES
-    ) {
+    if (!["image/png", "image/jpeg"].includes(file.type) || file.size > PAYMENT_QR_MAX_IMAGE_BYTES) {
       setNotice({
         tone: "bad",
         text: "Choose a PNG or JPG payment QR smaller than 2 MB.",
@@ -133,8 +123,7 @@ export function PaymentQrPanel({
     const version = originalVersion.current ?? null;
     const approval = await requestManagerApproval({
       title: qr ? "Update payment QR" : "Add payment QR",
-      message:
-        "This changes the payment QR on all new bills and staff phones for this hub.",
+      message: "This changes the payment QR on all new bills and staff phones for this hub.",
       pinLabel: "Master PIN",
       defaultReason: "Update shared payment QR",
       requireReason: false,
@@ -157,8 +146,7 @@ export function PaymentQrPanel({
       title: "Remove payment QR",
       pinLabel: "Master PIN",
       approvedBy: "master",
-      message:
-        "The QR will disappear from new bills and staff phones. Already printed bills still contain it.",
+      message: "The QR will disappear from new bills and staff phones. Already printed bills still contain it.",
       defaultReason: "Remove shared payment QR",
       requireReason: false,
       confirmLabel: "Remove QR",
@@ -169,59 +157,57 @@ export function PaymentQrPanel({
   return (
     <section className="payment-qr-panel" aria-labelledby="payment-qr-title">
       <div className="payment-qr-heading">
-        <div className="payment-qr-icon">
-          <QrCode size={24} />
-        </div>
-        <div>
-          <h3 id="payment-qr-title">Restaurant payment QR</h3>
-          <p>
-            Customer bills and staff phones share the same payment destination.
-          </p>
-        </div>
+        <h3 id="payment-qr-title">{image ? "Unsaved preview" : qr ? "Current payment QR" : "Restaurant payment QR"}</h3>
         <span className="payment-qr-lock">
           <LockKeyhole size={13} /> Master PIN to change
         </span>
       </div>
-      {current.isPending && !loaded ? (
-        <p role="status">Loading payment QR…</p>
-      ) : null}
+      {current.isPending && !loaded ? <p role="status">Loading payment QR…</p> : null}
       {current.isError ? (
-        <div role="alert">
+        <div className="branding-conflict" role="alert">
           <p>{messageOf(current.error)}</p>
           {loaded ? <p>The last saved QR and your changes are still shown.</p> : null}
-          <button type="button" className="secondary-button" disabled={current.isFetching} onClick={() => void current.refetch()}>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={current.isFetching}
+            onClick={() => void current.refetch()}
+          >
             {current.isFetching ? "Retrying…" : "Retry"}
           </button>
         </div>
       ) : null}
       {loaded ? (
         <div className="payment-qr-content">
-          <div className="payment-qr-paper">
+          <div className={`payment-qr-paper${image ? " pending" : ""}`}>
             {image || qr ? (
-              <img
-                src={image || qr?.imageDataUrl}
-                alt={image ? "New payment QR preview" : "Current payment QR"}
-              />
+              <img src={image || qr?.imageDataUrl} alt={image ? "New payment QR preview" : "Current payment QR"} />
             ) : (
-              <QrCode size={100} strokeWidth={1} aria-hidden="true" />
+              <QrCode size={72} strokeWidth={1.5} aria-hidden="true" />
             )}
             <strong>
-              {image
-                ? "Ready to upload"
-                : qr?.payeeName || (qr ? "Scan to pay" : "Add your payment QR")}
+              {image ? "Check the payee before saving" : qr?.payeeName || (qr ? "Scan to pay" : "Add your payment QR")}
             </strong>
-            <small>
-              {image
-                ? "Save with the Master PIN to apply"
-                : qr?.upiId || "Use the QR from your UPI app"}
-            </small>
+            <small>{image ? "Save with the Master PIN to apply" : qr?.upiId || "Use the QR from your UPI app"}</small>
           </div>
           <div className="payment-qr-options">
-            {conflict ? <div className="branding-conflict" role="alert"><p>The payment QR changed on another device. Your replacement is still here. Load the current QR before making another change.</p><button type="button" className="secondary-button compact" disabled={busy} onClick={discardChanges}>Load current QR</button></div> : null}
+            {conflict ? (
+              <div className="branding-conflict" role="alert">
+                <p>
+                  The payment QR changed on another device. Your replacement is still here. Load the current QR before
+                  making another change.
+                </p>
+                <button type="button" className="secondary-button compact" disabled={busy} onClick={discardChanges}>
+                  Load current QR
+                </button>
+              </div>
+            ) : null}
 
             <input
               ref={fileInput}
               type="file"
+              tabIndex={-1}
+              disabled={busy || !masterPinConfigured}
               accept="image/png,image/jpeg"
               aria-label="Upload payment QR image"
               className="sr-only"
@@ -233,52 +219,74 @@ export function PaymentQrPanel({
             <div className="payment-qr-actions">
               <button
                 type="button"
-                className="secondary-button"
+                className={qr || image ? "secondary-button" : undefined}
                 onClick={() => fileInput.current?.click()}
                 disabled={busy || !masterPinConfigured}
               >
                 <Upload size={16} />
-                {qr || image ? "Choose replacement" : "Choose QR image"}
+                {reading ? "Reading…" : qr || image ? "Choose replacement" : "Choose QR image"}
               </button>
               {qr && (
-                <a
-                  className="secondary-button payment-qr-download"
-                  href={qr.imageDataUrl}
-                  download="payment-qr.png"
-                >
+                <a className="secondary-button payment-qr-download" href={qr.imageDataUrl} download="payment-qr.png">
                   <Download size={16} /> Download current QR
                 </a>
               )}
             </div>
             <small>PNG or JPG · up to 2 MB · no fixed payment amount</small>
-            <p className="payment-qr-hint">
-              Bill printer sizes
-              {billPrinters.data
-                ? `: ${billPrinters.data.default.label} ${billPrinters.data.default.paymentQrSizeMm} mm${billPrinters.data.alternate.configured ? `, ${billPrinters.data.alternate.label} ${billPrinters.data.alternate.paymentQrSizeMm} mm` : ""}.`
-                : "."}{" "}
-
-            </p>
+            <section className="payment-qr-sizes">
+              <h4>
+                <Printer size={16} /> Printed QR size
+              </h4>
+              {billPrinters.isError ? (
+                <div className="settings-info-row" role="alert">
+                  <p>Printer sizes unavailable.</p>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={billPrinters.isFetching}
+                    onClick={() => void billPrinters.refetch()}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : billPrinters.data ? (
+                <dl>
+                  {[billPrinters.data.default, billPrinters.data.alternate].map((profile, index) =>
+                    index === 0 || profile.configured ? (
+                      <div key={index}>
+                        <dt>
+                          {profile.label}
+                          {profile.configured === false && " (not set up)"}
+                        </dt>
+                        <dd>{profile.paymentQrSizeMm} mm</dd>
+                      </div>
+                    ) : null,
+                  )}
+                </dl>
+              ) : (
+                <p role="status">Loading printers…</p>
+              )}
+              <button className="settings-jump" type="button" onClick={() => openHubSection("printers")}>
+                Edit sizes in Printers &amp; receipts
+              </button>
+            </section>
             {!masterPinConfigured && (
-              <p role="status">
-                Set a Master PIN in Administration › Security to upload or change the
-                payment QR.
+              <p className="branding-lock" role="status">
+                Set a Master PIN in Administration › Security to upload or change the payment QR.
               </p>
             )}
             <div className="payment-qr-actions">
-              <button
-                type="button"
-                disabled={busy || conflict || !changed || !masterPinConfigured}
-                onClick={() => void saveWithApproval()}
-              >
-                {save.isPending ? "Saving…" : "Save payment QR"}
-              </button>
               {changed && (
                 <button
                   type="button"
-                  className="secondary-button"
-                  disabled={busy}
-                  onClick={discardChanges}
+                  disabled={busy || conflict || !masterPinConfigured}
+                  onClick={() => void saveWithApproval()}
                 >
+                  {save.isPending ? "Saving…" : "Save payment QR"}
+                </button>
+              )}
+              {changed && (
+                <button type="button" className="secondary-button" disabled={busy} onClick={discardChanges}>
                   Cancel changes
                 </button>
               )}

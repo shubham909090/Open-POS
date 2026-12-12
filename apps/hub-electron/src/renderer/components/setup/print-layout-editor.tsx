@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Check, ClipboardList, ReceiptText, RotateCcw, Ruler, Type } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { billPrinterLineWidthChars, resolveReceiptRestaurantName, type PaymentQr } from "@gaurav-pos/shared";
 import { type NoticeSetter, messageOf } from "../../lib/format.js";
@@ -64,58 +65,82 @@ export function PrintLayoutEditor({
   onSaved: () => Promise<void>;
 }) {
   const [target, setTarget] = useState("receipt");
-  const [previewSlot, setPreviewSlot] = useState<BillPrinterSlot>("default");
+  const [slot, setSlot] = useState<BillPrinterSlot>("default");
+  const previewSlot = slot === "alternate" && billPrinters?.alternate.configured ? slot : "default";
   const scope: Scope = target === "receipt" ? "receipt" : "unit";
-  const selectedUnitId = scope === "unit" ? target : "";
-  const selectedLayout = scope === "receipt" ? layouts?.receipt : layouts?.units.find((entry) => entry.productionUnitId === selectedUnitId)?.layout;
-  const [draft, setDraft] = useState<PrintLayoutSettings | null>(selectedLayout ?? null);
-  const draftByLayout = useRef(new Map<string, PrintLayoutSettings>());
-  const layoutKey = scope === "receipt" ? "receipt" : `unit:${selectedUnitId}`;
+  const selectedUnit = units.find((unit) => unit.id === target);
+  const selectedLayout = scope === "receipt" ? layouts?.receipt : selectedUnit && layouts?.units.find((entry) => entry.productionUnitId === target)?.layout;
   const branding = useQuery({ queryKey: ["restaurant-branding"], queryFn: hubApi.restaurantBranding }).data?.branding;
-
-  useEffect(() => {
-    if (selectedLayout) setDraft(draftByLayout.current.get(layoutKey) ?? selectedLayout);
-  }, [selectedLayout, layoutKey]);
-
+  // Keep a confirmed write visible until the layouts query has caught up.
+  const [edits, setEdits] = useState(new Map<string, {
+    source: PrintLayoutSettings;
+    saved: PrintLayoutSettings;
+    draft?: PrintLayoutSettings;
+  }>());
+  const edit = edits.get(target);
+  const savedLayout = edit && edit.source === selectedLayout ? edit.saved : selectedLayout;
+  const draft = edit?.draft ?? savedLayout;
+  const [approving, setApproving] = useState(false);
   const save = useMutation({
-    mutationFn: ({ pin, layout }: { pin: string; layout: PrintLayoutSettings }) => hubApi.updatePrintLayout(layout.scope, layout, pin),
-    onSuccess: async (saved) => {
-      const savedKey = saved.scope === "receipt" ? "receipt" : `unit:${saved.productionUnitId}`;
-      draftByLayout.current.delete(savedKey);
-      if (savedKey === layoutKey) setDraft(saved);
+    mutationFn: ({ pin, layout }: { pin: string; layout: PrintLayoutSettings; source: PrintLayoutSettings }) => hubApi.updatePrintLayout(layout.scope, layout, pin),
+    onSuccess: async (saved, { source, layout }) => {
+      const key = layout.scope === "receipt" ? "receipt" : layout.productionUnitId!;
+      setEdits((current) => new Map(current).set(key, { source, saved }));
       await onSaved();
       setNotice({ tone: "good", text: "Print layout saved." });
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
   });
 
-  if (!draft) return <p className="soft-note" role="status">Loading print layout…</p>;
+  if (!layouts) return <p className="soft-note" role="status">Loading print layout…</p>;
+  if (!selectedLayout || !savedLayout || !draft) return (
+    <div className="settings-info-row">
+      <p role="status">This station’s layout is unavailable. Choose another layout or come back after the station list refreshes.</p>
+      <button type="button" className="secondary-button" onClick={() => setTarget("receipt")}>Back to customer bill</button>
+    </div>
+  );
 
   const remember = (next: PrintLayoutSettings) => {
-    draftByLayout.current.set(layoutKey, next);
-    setDraft(next);
+    const changed = JSON.stringify(next) !== JSON.stringify(savedLayout);
+    setEdits((current) => new Map(current).set(target, { source: selectedLayout, saved: savedLayout, draft: changed ? next : undefined }));
   };
   const update = <K extends keyof PrintLayoutSettings>(key: K, value: PrintLayoutSettings[K]) => remember({ ...draft, [key]: value });
-  const updateSectionStyle = (key: keyof PrintLayoutSettings["sectionStyles"], patch: Partial<PrintLayoutSettings["sectionStyles"][keyof PrintLayoutSettings["sectionStyles"]]>) =>
-    remember({ ...draft, sectionStyles: { ...draft.sectionStyles, [key]: { ...(draft.sectionStyles[key] ?? defaultSectionStyle), ...patch } } });
+  const updateSectionStyle = (key: keyof PrintLayoutSettings["sectionStyles"], patch: Partial<PrintLayoutSettings["sectionStyles"][keyof PrintLayoutSettings["sectionStyles"]]>) => {
+    const style = { ...(draft.sectionStyles[key] ?? defaultSectionStyle), ...patch };
+    // Ticket rendering reads sectionStyles before the legacy alignment fields.
+    const align = style.align === "right" ? "center" : style.align;
+    remember({
+      ...draft,
+      ...(key === "header" && patch.align ? { headerAlign: align } : {}),
+      ...(key === "footer" && patch.align ? { footerAlign: align } : {}),
+      sectionStyles: { ...draft.sectionStyles, [key]: style },
+    });
+  };
 
-  const dirty = draftByLayout.current.has(layoutKey);
+  const dirty = !!edit?.draft;
+  const busy = approving || save.isPending;
+  const otherDrafts = [...edits].filter(([key, value]) => key !== target && value.draft).length;
   const previewPrinter = scope === "receipt" ? billPrinters?.[previewSlot] : undefined;
+  const networkPrinter = (scope === "receipt" ? previewPrinter?.printerMode : selectedUnit?.printer_mode) === "network";
   const effectiveWidth = previewPrinter ? billPrinterLineWidthChars(previewPrinter.paperWidthMm, draft.lineWidthChars) : draft.lineWidthChars;
   const effectivePaper = PAPER_OPTIONS.find(([chars]) => chars === effectiveWidth)?.[1] ?? `${effectiveWidth} characters`;
   const brandName = resolveReceiptRestaurantName(branding, draft.restaurantName);
-  const unitName = units.find((unit) => unit.id === selectedUnitId)?.name ?? "Kitchen";
+  const unitName = selectedUnit?.name ?? "Kitchen";
 
   const saveLayout = async () => {
+    if (busy || !dirty) return;
+    setApproving(true);
     const approval = await requestManagerApproval({
       title: "Save print layout",
       defaultReason: "Print layout changed",
       confirmLabel: "Save layout",
     }).catch(() => null);
+    setApproving(false);
     if (approval)
       save.mutate({
+        source: selectedLayout,
         pin: approval.pin,
-        layout: { ...draft, scope, productionUnitId: scope === "unit" ? selectedUnitId : undefined },
+        layout: { ...draft, scope, productionUnitId: scope === "unit" ? target : undefined },
       });
   };
 
@@ -123,31 +148,37 @@ export function PrintLayoutEditor({
     <section className="layout-studio" aria-labelledby="layout-studio-title">
       <header className="layout-studio-head">
         <div>
-          <h3 id="layout-studio-title">Ticket layout</h3>
-          <p>What prints on customer bills and on each station's kitchen tickets.</p>
+          <h3 id="layout-studio-title"><ReceiptText aria-hidden size={19} /> Ticket layout</h3>
+          <p>Choose a bill or station, then check the sample before saving.</p>
         </div>
         <label className="layout-target">
           Layout for
-          <select value={target} onChange={(event) => setTarget(event.target.value)}>
-            <option value="receipt">Customer bill</option>
-            {units.map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                Kitchen ticket · {unit.name}
-              </option>
-            ))}
+          <select id="layout-target" value={target} disabled={busy} onChange={(event) => setTarget(event.target.value)}>
+            <option value="receipt">Customer bill{edits.get("receipt")?.draft ? " · unsaved" : ""}</option>
+            {units.map((unit) => {
+              const available = layouts.units.some((entry) => entry.productionUnitId === unit.id);
+              return (
+                <option key={unit.id} value={unit.id} disabled={!available}>
+                  Kitchen ticket · {unit.name}{!available ? " · unavailable" : edits.get(unit.id)?.draft ? " · unsaved" : ""}
+                </option>
+              );
+            })}
           </select>
         </label>
       </header>
 
       <div className="layout-studio-body">
         <form className="layout-controls" onSubmit={(event) => event.preventDefault()} aria-label={scope === "receipt" ? "Customer bill layout" : `${unitName} kitchen ticket layout`}>
-          <fieldset disabled={save.isPending}>
+          <fieldset disabled={busy}>
             <div className="layout-group">
-              <h4>Paper and spacing</h4>
+              <h4><Ruler aria-hidden size={16} /> Paper and spacing</h4>
               <div className="layout-fields three">
                 <label>
                   Paper width
                   <select value={draft.lineWidthChars} onChange={(event) => update("lineWidthChars", Number(event.target.value))}>
+                    {!PAPER_OPTIONS.some(([chars]) => chars === draft.lineWidthChars) && (
+                      <option value={draft.lineWidthChars}>{draft.lineWidthChars} characters</option>
+                    )}
                     {PAPER_OPTIONS.map(([chars, label]) => (
                       <option key={chars} value={chars}>
                         {label}
@@ -157,18 +188,24 @@ export function PrintLayoutEditor({
                 </label>
                 <label>
                   Blank lines before
-                  <input type="number" min={0} max={6} value={draft.topPaddingLines} onChange={(event) => update("topPaddingLines", Number(event.target.value))} />
+                  <select value={draft.topPaddingLines} onChange={(event) => update("topPaddingLines", Number(event.target.value))}>
+                    {Array.from({ length: 7 }, (_, i) => <option key={i} value={i}>{i}</option>)}
+                  </select>
                 </label>
                 <label>
                   Blank lines after
-                  <input type="number" min={1} max={8} value={draft.feedLines} onChange={(event) => update("feedLines", Number(event.target.value))} />
+                  <select value={draft.feedLines} onChange={(event) => update("feedLines", Number(event.target.value))}>
+                    {Array.from({ length: 8 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                  </select>
                 </label>
               </div>
-              {scope === "receipt" ? <p className="layout-hint">A bill printer with its own roll setting uses that width instead.</p> : null}
+              {previewPrinter?.paperWidthMm ? (
+                <p className="layout-hint">{previewPrinter.label} uses its own {previewPrinter.paperWidthMm} mm roll. The preview follows that setting.</p>
+              ) : null}
             </div>
 
             <div className="layout-group">
-              <h4>Branding and text</h4>
+              <h4><Type aria-hidden size={16} /> {scope === "receipt" ? "Branding and text" : "Kitchen ticket text"}</h4>
               {scope === "receipt" ? (
                 <>
                   <div className="layout-check-grid layout-branding-checks">
@@ -186,30 +223,32 @@ export function PrintLayoutEditor({
                 {scope === "receipt" ? (
                   <>
                     <OptionalLayoutField label="Address" checked={draft.showRestaurantAddress !== false} onChange={(checked) => update("showRestaurantAddress", checked)}>
-                      <textarea aria-label="Address on bill" value={draft.restaurantAddress} onChange={(event) => update("restaurantAddress", event.target.value)} rows={2} placeholder="Shop address, phone" />
+                      <textarea aria-label="Address on bill" maxLength={500} value={draft.restaurantAddress} onChange={(event) => update("restaurantAddress", event.target.value)} rows={2} placeholder="Shop address, phone" />
                     </OptionalLayoutField>
                     <OptionalLayoutField label="GST registration" checked={draft.showTaxRegistration !== false} onChange={(checked) => update("showTaxRegistration", checked)}>
-                      <input aria-label="GST registration line" value={draft.taxRegistrationText} onChange={(event) => update("taxRegistrationText", event.target.value)} placeholder="GSTIN 27ABCDE1234F1Z5" />
+                      <input aria-label="GST registration line" maxLength={240} value={draft.taxRegistrationText} onChange={(event) => update("taxRegistrationText", event.target.value)} placeholder="GSTIN 27ABCDE1234F1Z5" />
                     </OptionalLayoutField>
                   </>
                 ) : null}
                 <OptionalLayoutField label="Header" checked={draft.showHeader !== false} onChange={(checked) => update("showHeader", checked)}>
-                  <input aria-label="Header text" value={scope === "receipt" ? draft.billHeader : draft.kotHeader} onChange={(event) => update(scope === "receipt" ? "billHeader" : "kotHeader", event.target.value)} />
+                  <textarea aria-label="Header text" rows={2} maxLength={1000} placeholder="Optional header" value={scope === "receipt" ? draft.billHeader : draft.kotHeader} onChange={(event) => update(scope === "receipt" ? "billHeader" : "kotHeader", event.target.value)} />
                   <label className="layout-text-align">
                     Align
-                    <select aria-label="Header alignment" value={draft.headerAlign} onChange={(event) => update("headerAlign", event.target.value as "left" | "center")}>
+                    <select aria-label="Header alignment" value={draft.sectionStyles.header?.align ?? draft.headerAlign} onChange={(event) => updateSectionStyle("header", { align: event.target.value as "left" | "center" | "right" })}>
                       <option value="center">Center</option>
                       <option value="left">Left</option>
+                      <option value="right">Right</option>
                     </select>
                   </label>
                 </OptionalLayoutField>
                 <OptionalLayoutField label="Footer" checked={draft.showFooter !== false} onChange={(checked) => update("showFooter", checked)}>
-                  <input aria-label="Footer text" value={scope === "receipt" ? draft.billFooter : draft.kotFooter} onChange={(event) => update(scope === "receipt" ? "billFooter" : "kotFooter", event.target.value)} />
+                  <textarea aria-label="Footer text" rows={2} maxLength={1000} placeholder="Optional footer" value={scope === "receipt" ? draft.billFooter : draft.kotFooter} onChange={(event) => update(scope === "receipt" ? "billFooter" : "kotFooter", event.target.value)} />
                   <label className="layout-text-align">
                     Align
-                    <select aria-label="Footer alignment" value={draft.footerAlign} onChange={(event) => update("footerAlign", event.target.value as "left" | "center")}>
+                    <select aria-label="Footer alignment" value={draft.sectionStyles.footer?.align ?? draft.footerAlign} onChange={(event) => updateSectionStyle("footer", { align: event.target.value as "left" | "center" | "right" })}>
                       <option value="center">Center</option>
                       <option value="left">Left</option>
+                      <option value="right">Right</option>
                     </select>
                   </label>
                 </OptionalLayoutField>
@@ -217,7 +256,7 @@ export function PrintLayoutEditor({
             </div>
 
             <fieldset className="layout-group layout-checks">
-              <legend>Print on {scope === "receipt" ? "bill" : "kitchen ticket"}</legend>
+              <legend><ClipboardList aria-hidden size={16} /> Print on {scope === "receipt" ? "bill" : "kitchen ticket"}</legend>
               <div className="layout-check-grid">
                 {TOGGLES[scope].map(([key, label]) => (
                   <label key={key}>
@@ -228,24 +267,31 @@ export function PrintLayoutEditor({
               </div>
             </fieldset>
 
-            <PrintLayoutStyleControls draft={draft} scope={scope} updateSectionStyle={updateSectionStyle} />
+            <PrintLayoutStyleControls draft={draft} scope={scope} networkPrinter={networkPrinter} updateSectionStyle={updateSectionStyle} />
 
             <div className="layout-actions">
-              <button type="button" disabled={save.isPending || !dirty} onClick={() => void saveLayout()}>
-                {save.isPending ? "Saving layout…" : "Save layout"}
+              <small role="status" className={dirty ? "layout-unsaved" : undefined}>
+                {dirty ? "Unsaved changes" : "No unsaved changes"}
+                {otherDrafts > 0 ? ` · ${otherDrafts} other ${otherDrafts === 1 ? "draft" : "drafts"}` : ""}
+              </small>
+              <button type="button" className="quiet-button layout-jump" onClick={() => document.getElementById("layout-sample")?.focus()}>View sample</button>
+              {dirty && <button type="button" className="quiet-button" onClick={() => remember(savedLayout)}>
+                <RotateCcw size={14} aria-hidden /> Undo changes
+              </button>}
+              <button type="button" disabled={busy || !dirty} onClick={() => void saveLayout()}>
+                <Check size={16} aria-hidden /> {save.isPending ? "Saving layout…" : "Save layout"}
               </button>
-              <small role="status">{dirty ? "Unsaved changes. Switching layouts keeps this draft." : "No unsaved changes."}</small>
             </div>
           </fieldset>
         </form>
 
         <aside className="layout-preview-pane" aria-label="Print preview">
           <div className="layout-preview-head">
-            <strong>Preview</strong>
+            <strong>{scope === "receipt" ? "Sample bill" : "Sample ticket"}</strong>
             {scope === "receipt" && billPrinters ? (
               <label>
                 <span className="sr-only">Preview printer</span>
-                <select value={previewSlot} onChange={(event) => setPreviewSlot(event.target.value as BillPrinterSlot)}>
+                <select value={previewSlot} onChange={(event) => setSlot(event.target.value as BillPrinterSlot)}>
                   <option value="default">{billPrinters.default.label}</option>
                   <option value="alternate" disabled={!billPrinters.alternate.configured}>
                     {billPrinters.alternate.label}
@@ -254,7 +300,7 @@ export function PrintLayoutEditor({
                 </select>
               </label>
             ) : (
-              <span>{unitName}</span>
+              <span>{scope === "receipt" ? "Customer bill" : unitName}</span>
             )}
           </div>
           <p className="layout-preview-meta">
@@ -262,15 +308,19 @@ export function PrintLayoutEditor({
             {previewPrinter?.paperWidthMm ? " · printer setting" : ""}
             {scope === "receipt" && draft.showPaymentQr !== false && paymentQr ? ` · QR ${previewPrinter?.paymentQrSizeMm ?? paymentQr.sizeMm} mm` : ""}
           </p>
-          <PrintLayoutPreview
-            draft={{ ...draft, lineWidthChars: effectiveWidth }}
-            paymentQr={paymentQr && previewPrinter ? { ...paymentQr, sizeMm: previewPrinter.paymentQrSizeMm } : paymentQr}
-            restaurantName={brandName ?? draft.restaurantName}
-            restaurantLogo={branding?.logoImageDataUrl ?? null}
-            logoSettings={previewPrinter}
-            scope={scope}
-            unitName={unitName}
-          />
+          <div id="layout-sample" className="layout-paper-scroll" tabIndex={0} role="region" aria-label="Sample printout">
+            <PrintLayoutPreview
+              draft={{ ...draft, lineWidthChars: effectiveWidth }}
+              paymentQr={paymentQr && previewPrinter ? { ...paymentQr, sizeMm: previewPrinter.paymentQrSizeMm } : paymentQr}
+              restaurantName={brandName ?? draft.restaurantName}
+              restaurantLogo={branding?.logoImageDataUrl ?? null}
+              logoSettings={previewPrinter}
+              networkPrinter={networkPrinter}
+              scope={scope}
+              unitName={unitName}
+            />
+          </div>
+          <button type="button" className="quiet-button layout-jump" onClick={() => document.getElementById("layout-target")?.focus()}>Back to layout</button>
         </aside>
       </div>
     </section>

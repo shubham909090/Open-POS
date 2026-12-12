@@ -4,7 +4,7 @@ import { type NoticeSetter, messageOf } from "../../lib/format.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { ConfirmationDialog } from "../ui/confirmation-dialog.js";
 
-export type RecordTone = "running" | "billed" | "muted";
+export type RecordTone = "running" | "billed" | "muted" | "attention";
 
 /**
  * Saved setup records. "rows" is a dense one-line list for long catalogs;
@@ -15,6 +15,7 @@ export function EditableRecordList({
   setNotice,
   rows,
   hideSearch = false,
+  searchLabel,
   emptyMessage,
   layout = "rows",
 }: {
@@ -23,6 +24,7 @@ export function EditableRecordList({
     id: string;
     title: string;
     meta: string;
+    status?: { text: string; tone: "warning" | "active" | "disabled" };
     /** Right-aligned value column, e.g. a price. */
     aside?: string;
     /** Live state shown as a coloured marker (tiles). */
@@ -39,6 +41,7 @@ export function EditableRecordList({
     editForm: (close: () => void) => ReactNode;
   }>;
   hideSearch?: boolean;
+  searchLabel?: string;
   emptyMessage?: string;
   layout?: "rows" | "tiles";
 }) {
@@ -73,14 +76,15 @@ export function EditableRecordList({
 
   return (
     <div className="record-list">
-      {!hideSearch && rows.length > 12 ? (
+      {!hideSearch && (rows.length > 12 || searchLabel || search) ? (
         <div className="setup-search-row">
           <input
             value={search}
             onChange={(event) => { setSearch(event.target.value); setLimit(60); }}
-            aria-label="Search saved records"
-            placeholder="Search saved records"
+            aria-label={searchLabel || "Search saved records"}
+            placeholder={searchLabel || "Search saved records"}
           />
+          {search && <button type="button" className="quiet-button" onClick={() => setSearch("")}>Clear</button>}
         </div>
       ) : null}
       <div className={tiles ? "record-tiles" : "record-rows"}>
@@ -201,11 +205,12 @@ export function EditableRecordList({
           );
         }
         return (
-          <article key={row.id} className={className}>
+          <article key={row.id} className={className} aria-label={row.title}>
             <div className="record-row-main">
               <strong>{row.title}</strong>
               {!row.active ? <span className="record-status disabled">Disabled</span> : null}
-              {row.meta ? <span>{row.meta}</span> : null}
+              {row.status && <span className={`record-status ${row.status.tone}`}>{row.status.text}</span>}
+              {row.meta ? <span className="record-detail">{row.meta}</span> : null}
             </div>
             {row.aside !== undefined ? <span className="record-aside">{row.aside}</span> : null}
             {moveControls}
@@ -216,14 +221,14 @@ export function EditableRecordList({
       })}
       </div>
       {matchedRows.length > visibleRows.length ? <div className="record-pagination"><span>Showing {visibleRows.length} of {matchedRows.length} records</span><button type="button" className="secondary-button compact" onClick={() => setLimit((current) => current + 60)}>Show {Math.min(60, matchedRows.length - visibleRows.length)} more</button></div> : null}
-      {!rows.length ? (
+      {!rows.length && !needle ? (
         <EmptyState
           title={emptyMessage ?? "Nothing added yet"}
           description={
             emptyMessage ? "" : "Saved records appear here immediately."
           }
         />
-      ) : rows.length > 0 && visibleRows.length === 0 ? (
+      ) : visibleRows.length === 0 ? (
         <EmptyState
           title="No matches"
           description="Clear search or try another name."

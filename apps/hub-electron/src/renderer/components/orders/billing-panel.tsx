@@ -1,6 +1,8 @@
+import { printNotice } from "../../lib/print-queue.js";
 import { formatInr } from "@gaurav-pos/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Printer, ReceiptText, Wallet } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { hubApi, type BillAdjustmentPayload, type BillPrinterSlot, type MenuItem, type TableOrder } from "../../hub-api.js";
 import { isKeyboardScopeActive } from "../../lib/keyboard-scope.js";
 import { messageOf, type NoticeSetter } from "../../lib/format.js";
@@ -23,17 +25,7 @@ function isHotkeyTypingTarget(target: EventTarget | null): boolean {
   return Boolean(target.closest("input,select,textarea,button,a,[contenteditable='true'],[role='button']"));
 }
 
-export function BillingPanel({
-  tableOrder,
-  tableName,
-  menuItems,
-  sentTotal,
-  generateBill,
-  generating,
-  onSettled,
-  setNotice,
-  requestManagerApproval
-}: {
+type BillingPanelProps = {
   tableOrder?: TableOrder | null;
   tableName?: string;
   menuItems: MenuItem[];
@@ -43,32 +35,61 @@ export function BillingPanel({
   onSettled: () => Promise<void>;
   setNotice: NoticeSetter;
   requestManagerApproval: ManagerApprovalRequest;
-}) {
+  printTestMode?: boolean;
+};
+
+export function BillingPanel(props: BillingPanelProps) {
+  const { order, bill } = props.tableOrder ?? {};
+  // Do not carry cash, references or manager approval over to a replacement bill.
+  return <BillForm key={JSON.stringify([order?.id, bill?.id, bill?.revision_number])} {...props} />;
+}
+
+function BillForm({
+  tableOrder,
+  tableName,
+  menuItems,
+  sentTotal,
+  generateBill,
+  generating,
+  onSettled,
+  setNotice,
+  requestManagerApproval,
+  printTestMode = false,
+}: BillingPanelProps) {
+  const bill = tableOrder?.bill;
   const queryClient = useQueryClient();
   const paymentScope = useRef<HTMLDivElement>(null);
   const reprintTrigger = useRef<HTMLButtonElement>(null);
   const ncTrigger = useRef<HTMLButtonElement>(null);
+  const discountId = useId();
   const [discountType, setDiscountType] = useState<"amount" | "percent">("amount");
-  const [discount, setDiscount] = useState("0");
-  const [tip, setTip] = useState("0");
-  const [customerName, setCustomerName] = useState("");
+  const [discount, setDiscount] = useState(String((bill?.discount_paise ?? 0) / 100));
+  const [tip, setTip] = useState(String((bill?.tip_paise ?? 0) / 100));
+  const [customerName, setCustomerName] = useState(bill?.customer_name ?? "");
   const [receivedAmount, setReceivedAmount] = useState("");
   const [reference, setReference] = useState("");
   const [payments, setPayments] = useState({ cash: "0", upi: "0", card: "0", online: "0" });
   const [pendingReprintApproval, setPendingReprintApproval] = useState<ManagerApproval | null>(null);
-  const [reprintApprovalOpen, setReprintApprovalOpen] = useState(false);
+  const [approvalOpen, setApprovalOpen] = useState(false);
   const [revisionEditing, setRevisionEditing] = useState(false);
   const [pendingNcApproval, setPendingNcApproval] = useState<ManagerApproval | null>(null);
   const operationKeys = useOperationKeys();
   const pendingScopes = useRef<Record<string, unknown>>({});
-  const bill = tableOrder?.bill;
+  const billActionKey = ["bill-action", bill?.id];
+  const busy = useIsMutating({ mutationKey: billActionKey }) > 0;
+  const closed = Boolean(bill?.is_nc || bill?.status === "paid");
+  const billActionBlocked = busy || approvalOpen || Boolean(pendingReprintApproval || pendingNcApproval);
   const existingPaid = bill?.paid_paise ?? (tableOrder?.payments ?? []).reduce((total, payment) => total + payment.amount_paise, 0);
   const billBaseTotal = bill?.total_paise ?? sentTotal;
   const discountPaise = discountType === "percent"
     ? Math.round((billBaseTotal * Math.min(100, Number(discount || 0))) / 100)
     : Math.round(Number(discount || 0) * 100);
   const tipPaise = Math.round(Number(tip || 0) * 100);
-  const finalTotal = Math.max(0, billBaseTotal - discountPaise + tipPaise);
+  const validDiscount = Number.isFinite(Number(discount)) && Number(discount) >= 0 && Number.isFinite(discountPaise);
+  const validTip = Number.isFinite(tipPaise) && Number(tip) >= 0;
+  const validAdjustments = validDiscount && validTip;
+  const appliedDiscount = Math.min(discountPaise, billBaseTotal);
+  const finalTotal = Math.max(0, billBaseTotal - appliedDiscount + tipPaise);
   const newPaid = Object.values(payments).reduce((total, value) => total + Math.round(Number(value || 0) * 100), 0);
   const remaining = Math.max(0, finalTotal - existingPaid - newPaid);
   const overpaid = Math.max(0, existingPaid + newPaid - finalTotal);
@@ -78,11 +99,11 @@ export function BillingPanel({
   const receivedPaise = Math.round(Number(receivedAmount || 0) * 100);
   const validReceived = Number.isFinite(receivedPaise) && receivedPaise >= 0;
   const validTenders = Object.values(payments).every((value) => Number.isFinite(Number(value || 0)) && Number(value || 0) >= 0);
-  const changeDuePaise = validReceived && validTenders && Number.isFinite(cashStillRequired)
+  const changeDuePaise = validReceived && validTenders && validAdjustments && Number.isFinite(cashStillRequired)
     ? Math.max(0, receivedPaise - cashStillRequired)
     : null;
 
-  const validPaymentState = validTenders && Number.isFinite(finalTotal) && discountPaise >= 0 && tipPaise >= 0;
+  const validPaymentState = validTenders && validAdjustments && Number.isFinite(finalTotal);
   const paymentStatus = !validPaymentState ? "Enter valid amounts" : overpaid > 0 ? `${formatInr(overpaid)} over` : remaining > 0 ? `${formatInr(remaining)} left` : newPaid > 0 ? "Fully covered" : "";
   const actionStatus = !validPaymentState ? "check amounts" : overpaid > 0 ? `${formatInr(overpaid)} over` : remaining > 0 ? `${formatInr(remaining)} left` : newPaid > 0 ? "paid" : "enter payment";
 
@@ -97,6 +118,7 @@ export function BillingPanel({
   );
 
   const settle = useMutation({
+    mutationKey: billActionKey,
     mutationFn: (payload: SettlePayload) => {
       if (!bill) throw new Error("Generate the bill before taking payment.");
       const scope = { billId: bill.id, existingPaid, payload };
@@ -109,37 +131,23 @@ export function BillingPanel({
       await queryClient.invalidateQueries({ queryKey: ["dailyReports"] });
       setPayments({ cash: "0", upi: "0", card: "0", online: "0" });
       setReference("");
+      setReceivedAmount("");
       setNotice({ tone: "good", text: "Bill punched. Table state refreshed from the hub." });
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
   });
 
   function requestSettle() {
-    if (revisionEditing || settle.isPending) return;
-    if (!bill) {
-      setNotice({ tone: "bad", text: "Generate the bill before taking payment." });
-      return;
-    }
+    if (!canPunchBill || queryClient.isMutating({ mutationKey: billActionKey })) return;
     const rows = (Object.entries(payments) as Array<[keyof typeof payments, string]>)
       .map(([method, value]) => ({ method, amountPaise: Math.round(Number(value || 0) * 100), reference: reference || undefined }))
       .filter((row) => row.amountPaise > 0);
-    if (rows.length === 0) {
-      setNotice({ tone: "bad", text: "Enter at least one payment." });
-      return;
-    }
-    if (remaining > 0) {
-      setNotice({ tone: "bad", text: "Payment is less than the bill balance." });
-      return;
-    }
-    if (overpaid > 0) {
-      setNotice({ tone: "bad", text: `Payment is ${formatInr(overpaid)} more than the bill balance.` });
-      return;
-    }
     const payload = { discountType, discountValue: discountType === "percent" ? Number(discount || 0) : discountPaise, tipPaise, payments: rows };
     settle.mutate(payload);
   }
-  const canPunchBill = Boolean(bill && !revisionEditing && !reprintApprovalOpen && !pendingReprintApproval && !pendingNcApproval && !settle.isPending && validPaymentState && newPaid > 0 && remaining === 0 && overpaid === 0);
+  const canPunchBill = Boolean(bill && !closed && !revisionEditing && !billActionBlocked && validPaymentState && newPaid > 0 && remaining === 0 && overpaid === 0);
   const reprintBill = useMutation({
+    mutationKey: billActionKey,
     mutationFn: (input: { approval: ManagerApproval; printerSlot: BillPrinterSlot }) => {
       if (!bill) throw new Error("Generate the bill first.");
       const payload = { managerApproval: input.approval, ...billAdjustments() };
@@ -147,25 +155,26 @@ export function BillingPanel({
       pendingScopes.current["bill-reprint"] = scope;
       return hubApi.reprintBill(bill.id, payload, operationKeys.keyFor("bill-reprint", scope), input.printerSlot);
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       if (pendingScopes.current["bill-reprint"]) operationKeys.clear("bill-reprint", pendingScopes.current["bill-reprint"]);
-      setNotice({ tone: "good", text: "Reprint queued after manager approval." });
+      setNotice(printNotice("Reprint approved.", result?.processed, printTestMode ? "test" : "live"));
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
   });
-  const canRequestReprint = Boolean(bill && !revisionEditing && !reprintBill.isPending && !reprintApprovalOpen && !pendingReprintApproval && !pendingNcApproval);
+  const canRequestReprint = Boolean(bill && validAdjustments && !revisionEditing && !billActionBlocked);
   const requestReprint = useCallback(async () => {
     if (!canRequestReprint) return;
-    setReprintApprovalOpen(true);
+    setApprovalOpen(true);
     const approval = await requestManagerApproval({
       title: "Approve bill reprint",
       defaultReason: "Bill reprint",
       confirmLabel: reprintBill.isPending ? "Queueing..." : "Reprint bill"
     }).catch(() => null);
-    setReprintApprovalOpen(false);
+    setApprovalOpen(false);
     if (approval) setPendingReprintApproval(approval);
   }, [canRequestReprint, reprintBill.isPending, requestManagerApproval]);
   const markNc = useMutation({
+    mutationKey: billActionKey,
     mutationFn: (input: { approval: ManagerApproval; printerSlot: BillPrinterSlot }) => {
       if (!bill) throw new Error("Generate the bill first.");
       const payload = { managerApproval: input.approval, ...billAdjustments() };
@@ -173,14 +182,15 @@ export function BillingPanel({
       pendingScopes.current["bill-nc"] = scope;
       return hubApi.markBillNc(bill.id, payload, operationKeys.keyFor("bill-nc", scope), input.printerSlot);
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       if (pendingScopes.current["bill-nc"]) operationKeys.clear("bill-nc", pendingScopes.current["bill-nc"]);
       await onSettled();
-      setNotice({ tone: "good", text: "NC bill printed and excluded from sales totals." });
+      setNotice(printNotice("NC bill excluded from sales totals.", result?.processed, printTestMode ? "test" : "live"));
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
   });
   function fillFull(method: keyof typeof payments) {
+    if (!validAdjustments) return;
     setPayments({ cash: "0", upi: "0", card: "0", online: "0", [method]: String(Math.max(0, finalTotal - existingPaid) / 100) });
   }
 
@@ -188,18 +198,19 @@ export function BillingPanel({
     const otherTotal = (Object.entries(payments) as Array<[keyof typeof payments, string]>)
       .filter(([key]) => key !== method)
       .reduce((total, [, value]) => total + Math.round(Number(value || 0) * 100), 0);
+    if (!validAdjustments || !Number.isFinite(otherTotal)) return;
     const rest = Math.max(0, finalTotal - existingPaid - otherTotal);
     setPayments((current) => ({ ...current, [method]: String(rest / 100) }));
   }
 
   const paymentEntries = (["cash", "upi", "card", "online"] as const)
     .map((method) => ({ method, paise: Math.round(Number(payments[method] || 0) * 100) }))
-    .filter((entry) => entry.paise > 0);
+    .filter((entry) => Number.isFinite(entry.paise) && entry.paise > 0);
 
   useEffect(() => {
     if (!canPunchBill) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !isKeyboardScopeActive(paymentScope.current)) return;
+      if (event.defaultPrevented || event.repeat || !isKeyboardScopeActive(paymentScope.current)) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key !== "F8") return;
       event.preventDefault();
@@ -212,7 +223,7 @@ export function BillingPanel({
   useEffect(() => {
     if (!canRequestReprint) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !isKeyboardScopeActive(paymentScope.current)) return;
+      if (event.defaultPrevented || event.repeat || !isKeyboardScopeActive(paymentScope.current)) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key !== "Enter" || isHotkeyTypingTarget(event.target)) return;
       event.preventDefault();
@@ -221,17 +232,6 @@ export function BillingPanel({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [canRequestReprint, requestReprint]);
-
-  useEffect(() => {
-    if (!bill) return;
-    setDiscountType("amount");
-    setDiscount(String((bill.discount_paise ?? 0) / 100));
-    setTip(String((bill.tip_paise ?? 0) / 100));
-  }, [bill?.id]);
-
-  useEffect(() => {
-    setCustomerName(bill?.customer_name ?? "");
-  }, [bill?.id, tableOrder?.order?.id]);
 
   if (!tableOrder?.order) {
     return <EmptyState title="No active order" description="Add dishes and send them before generating a bill." />;
@@ -242,17 +242,21 @@ export function BillingPanel({
 
   const adjustmentControls = (
     <section className="bill-adjustments" aria-label="Bill adjustments">
-      <label className="bill-adjust-field">
-        Discount
+      <div className="bill-adjust-field">
+        <label htmlFor={discountId}>Discount</label>
         <span className="split-input">
           <DiscountTypeControl value={discountType} onChange={setDiscountType} />
-          <input aria-label="Discount amount" value={discount} onChange={(event) => setDiscount(event.target.value)} onFocus={(event) => event.currentTarget.select()} inputMode="decimal" />
+          <input id={discountId} aria-invalid={!validDiscount} aria-label="Discount amount" value={discount} onChange={(event) => setDiscount(event.target.value)} onFocus={(event) => event.currentTarget.select()} inputMode="decimal" />
         </span>
-      </label>
+      </div>
       <label className="bill-adjust-field">
         Tip
-        <input aria-label="Tip amount" value={tip} onChange={(event) => setTip(event.target.value)} onFocus={(event) => event.currentTarget.select()} inputMode="decimal" />
+        <input aria-invalid={!validTip} aria-label="Tip amount" value={tip} onChange={(event) => setTip(event.target.value)} onFocus={(event) => event.currentTarget.select()} inputMode="decimal" />
       </label>
+      {validAdjustments && (discountPaise > billBaseTotal || (discountType === "percent" && Number(discount) > 100)) && (
+        <p className="bill-adjustment-note">Discount capped at the subtotal.</p>
+      )}
+      {!validAdjustments && <p className="payment-overpaid" role="alert">Enter a valid discount and tip of zero or more.</p>}
     </section>
   );
 
@@ -293,20 +297,21 @@ export function BillingPanel({
           {receiptLines}
           <div className="bill-receipt-totals">
             <div className="bill-subtotal"><span>Sent items subtotal</span><strong>{formatInr(sentTotal)}</strong></div>
-            {discountPaise > 0 ? <div><span>Discount</span><span>−{formatInr(discountPaise)}</span></div> : null}
-            {tipPaise > 0 ? <div><span>Tip</span><span>+{formatInr(tipPaise)}</span></div> : null}
+            {validDiscount && appliedDiscount > 0 ? <div><span>Discount</span><span>−{formatInr(appliedDiscount)}</span></div> : null}
+            {validTip && tipPaise > 0 ? <div><span>Tip</span><span>+{formatInr(tipPaise)}</span></div> : null}
           </div>
         </section>
         <section className="bill-settle" aria-label="Prepare bill">
+          <h3 className="bill-prepare-title"><ReceiptText size={17} aria-hidden="true" /> Prepare bill</h3>
           {billNameControl}
           {adjustmentControls}
           <div className="bill-action-bar">
             <div className="bill-action-total">
               <span>Final bill</span>
-              <strong>{formatInr(finalTotal)}</strong>
+              <strong>{validAdjustments ? formatInr(finalTotal) : "—"}</strong>
             </div>
-            <button type="button" className="action-bill" disabled={sentTotal <= 0 || generating} onClick={() => generateBill(billAdjustments())}>
-              {generating ? "Generating..." : "Generate bill"}
+            <button type="button" className="action-bill" disabled={sentTotal <= 0 || generating || !validAdjustments} onClick={() => generateBill(billAdjustments())}>
+              <Printer size={17} aria-hidden="true" /> {generating ? "Generating…" : "Generate bill"}
             </button>
           </div>
         </section>
@@ -318,11 +323,11 @@ export function BillingPanel({
   return (
     <div ref={paymentScope} className={`billing-panel bill-layout${revisionEditing ? " revising" : ""}`}>
       {!revisionEditing ? (
-        <section className={`bill-receipt${bill.is_nc ? " nc" : ""}`} aria-label="Printed bill">
+        <section className={`bill-receipt${bill.is_nc ? " nc" : ""}`} aria-label="Bill details">
           <header className="bill-receipt-head">
             <strong>{tableName ?? "Bill"}</strong>
             <span>
-              {bill.revision_number && bill.revision_number > 1 ? `Revision ${bill.revision_number}` : "Bill printed"}
+              {bill.revision_number && bill.revision_number > 1 ? `Revision ${bill.revision_number}` : "Bill generated"}
               {bill.is_nc ? ` · NC${bill.nc_reason ? `: ${bill.nc_reason}` : ""}` : ""}
             </span>
             {bill.customer_name ? <span className="bill-receipt-customer">Name: {bill.customer_name}</span> : null}
@@ -330,21 +335,27 @@ export function BillingPanel({
           {receiptLines}
           <div className="bill-receipt-totals">
             <div><span>Subtotal</span><span>{formatInr(billBaseTotal)}</span></div>
-            {discountPaise > 0 ? <div><span>Discount</span><span>−{formatInr(discountPaise)}</span></div> : null}
-            {tipPaise > 0 ? <div><span>Tip</span><span>+{formatInr(tipPaise)}</span></div> : null}
-            <div className="bill-receipt-grand"><span>Bill total</span><strong>{formatInr(finalTotal)}</strong></div>
+            {validDiscount && appliedDiscount > 0 ? <div><span>Discount</span><span>−{formatInr(appliedDiscount)}</span></div> : null}
+            {validTip && tipPaise > 0 ? <div><span>Tip</span><span>+{formatInr(tipPaise)}</span></div> : null}
+            <div className="bill-receipt-grand"><span>Bill total</span><strong>{validAdjustments ? formatInr(finalTotal) : "—"}</strong></div>
             {existingPaid > 0 ? <div><span>Already paid</span><span>{formatInr(existingPaid)}</span></div> : null}
-            {existingPaid > 0 ? <div className="bill-receipt-balance"><span>Balance</span><strong>{formatInr(balancePaise)}</strong></div> : null}
+            {existingPaid > 0 ? <div className="bill-receipt-balance"><span>Balance</span><strong>{validAdjustments ? formatInr(balancePaise) : "—"}</strong></div> : null}
           </div>
         </section>
       ) : null}
-      {!revisionEditing ? (
-        <section className="bill-settle" aria-label="Take payment">
+      {!revisionEditing && closed ? (
+        <section className="bill-settle" role="status">
+          <h3 className="bill-prepare-title">{bill.is_nc ? "No charge" : "Bill paid"}</h3>
+          <p>No payment is due.</p>
+        </section>
+      ) : null}
+      {!revisionEditing && !closed ? (
+        <section className="bill-settle" aria-label="Take payment" aria-busy={busy} inert={busy}>
           {adjustmentControls}
           <section className="bill-payment-section" aria-label="Payment">
             <div className="mini-title">
-              <strong>Payment</strong>
-              <span className={validPaymentState && overpaid === 0 && remaining === 0 && newPaid > 0 ? "settled" : ""}>{paymentStatus}</span>
+              <strong><Wallet size={16} aria-hidden="true" /> Payment</strong>
+              <span aria-live="polite" className={validPaymentState && overpaid === 0 && remaining === 0 && newPaid > 0 ? "settled" : ""}>{paymentStatus}</span>
             </div>
             <PaymentFields payments={payments} setPayments={setPayments} fillFull={fillFull} fillRemaining={fillRemaining} autoFocus />
             {paymentEntries.length > 1 ? (
@@ -364,7 +375,7 @@ export function BillingPanel({
           </section>
           <label className="payment-note-field">
             Payment note
-            <input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="UPI ref, card slip" />
+            <input maxLength={120} value={reference} onChange={(event) => setReference(event.target.value)} placeholder="UPI ref, card slip" />
           </label>
           <div className="bill-settle-bar">
             <div><span>Payment entered</span><strong>{validTenders ? formatInr(newPaid) : "—"}</strong></div>
@@ -386,25 +397,29 @@ export function BillingPanel({
             disabled={!canRequestReprint}
             onClick={() => { void requestReprint(); }}
           >
-            <span>{reprintBill.isPending ? "Queueing..." : "Reprint bill"}</span>
+            <Printer size={15} aria-hidden="true" /><span>{reprintBill.isPending ? "Queueing..." : "Reprint bill"}</span>
             <kbd>Enter</kbd>
           </button>
         ) : null}
         <BillRevisionEditor
           tableOrder={tableOrder}
+          printTestMode={printTestMode}
           menuItems={menuItems}
           existingPaid={existingPaid}
           onSettled={onSettled}
           setNotice={setNotice}
           requestManagerApproval={requestManagerApproval}
           onEditingChange={setRevisionEditing}
+          disabled={closed || billActionBlocked}
         />
         {!revisionEditing ? <button
           type="button"
           ref={ncTrigger}
           className="danger-link"
-          disabled={markNc.isPending}
+          disabled={closed || existingPaid > 0 || billActionBlocked || !validAdjustments}
+          title={existingPaid > 0 ? "Bills with recorded payments cannot be marked NC" : undefined}
           onClick={async () => {
+            setApprovalOpen(true);
             const approval = await requestManagerApproval({
               title: "Approve NC bill",
               defaultReason: "NC bill",
@@ -412,6 +427,7 @@ export function BillingPanel({
               confirmLabel: markNc.isPending ? "Marking..." : "Mark NC bill",
               danger: true
             }).catch(() => null);
+            setApprovalOpen(false);
             if (approval) setPendingNcApproval(approval);
           }}
         >
@@ -419,6 +435,7 @@ export function BillingPanel({
         </button> : null}
       </div>
       <BillPrinterChooser
+        printTestMode={printTestMode}
         open={Boolean(pendingReprintApproval)}
         title="Reprint bill where?"
         returnFocusRef={reprintTrigger}
@@ -432,6 +449,7 @@ export function BillingPanel({
         }}
       />
       <BillPrinterChooser
+        printTestMode={printTestMode}
         open={Boolean(pendingNcApproval)}
         title="Print NC bill where?"
         returnFocusRef={ncTrigger}

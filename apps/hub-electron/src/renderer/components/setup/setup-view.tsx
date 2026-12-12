@@ -1,6 +1,7 @@
+import { DeliveryChannels } from "./delivery-channels.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { searchMenuItems } from "@gaurav-pos/shared";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { hubApi, type Bootstrap, type CsvImportResult } from "../../hub-api.js";
 import { type NoticeSetter, messageOf } from "../../lib/format.js";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
@@ -41,20 +42,21 @@ export function SetupView({
   const [dishImportResult, setDishImportResult] =
     useState<CsvImportResult | null>(null);
   const [tableFloorId, setTableFloorId] = useState("");
-  const firstFloorId =
-    bootstrap.floors.find((floor) => floor.active)?.id ??
-    bootstrap.floors[0]?.id ??
-    "";
   const activeFloors = bootstrap.floors.filter((floor) => floor.active);
-  const dishSaleGroups = bootstrap.saleGroups.filter(
-    (group) => group.active && group.kind !== "alcohol",
+  const firstFloorId = activeFloors[0]?.id ?? "";
+  const dishSaleGroups = useMemo(
+    () => bootstrap.saleGroups.filter((group) => group.active && group.kind !== "alcohol"),
+    [bootstrap.saleGroups],
   );
-  const rawSetupDishItems = bootstrap.menuItems.filter(
-    (item) => item.sale_group_kind !== "alcohol",
+  // The shared search index is cached by array identity.
+  const rawSetupDishItems = useMemo(
+    () => bootstrap.menuItems.filter((item) => item.sale_group_kind !== "alcohol"),
+    [bootstrap.menuItems],
   );
-  const setupDishItems = searchMenuItems(rawSetupDishItems, dishListSearch, {
-    includeInactive: true,
-  });
+  const setupDishItems = useMemo(
+    () => searchMenuItems(rawSetupDishItems, dishListSearch, { includeInactive: true }),
+    [rawSetupDishItems, dishListSearch],
+  );
   const dishPricePaise = Math.round(Number(dishPrice || 0) * 100);
   useEffect(() => {
     if (
@@ -150,6 +152,7 @@ export function SetupView({
               <KdsOperationsCard bootstrap={bootstrap} setNotice={setNotice} />
             </>
           ) : null}
+          {section === "delivery" ? <DeliveryChannels /> : null}
           {section === "cloud" ? (
             <HubConnectionCard
               bootstrap={bootstrap}
@@ -265,12 +268,16 @@ function DeviceSettings({
     queryKey: ["devices"],
     queryFn: hubApi.devices,
     enabled: active,
+    refetchInterval: active ? 15_000 : false,
   });
+  if (query.isPending) return <p role="status" className="soft-note">Loading devices…</p>;
   return (
     <>
       <DevicePairingCard
         devices={query.data ?? []}
         loading={query.isFetching}
+        loadFailed={query.isError}
+        onRefresh={() => void query.refetch()}
         setNotice={setNotice}
         requestManagerApproval={requestManagerApproval}
         onChanged={async () => {

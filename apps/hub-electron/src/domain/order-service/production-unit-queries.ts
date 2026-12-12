@@ -5,14 +5,14 @@ import { productionUnits } from "../../db/drizzle-schema.js";
 import { DomainError } from "../errors.js";
 import type { UnitRow } from "./types.js";
 
-export function listProductionUnitReadModels(db: SqliteDatabase): unknown[] {
+export function listProductionUnitReadModels(db: SqliteDatabase) {
   return db
     .prepare(
       `SELECT id, name, printer_mode, printer_name, printer_host, printer_port, kds_enabled, active
        FROM production_units
        ORDER BY active DESC, name`
     )
-    .all();
+    .all() as Array<UnitRow & { printer_mode: "system" | "network"; active: number }>;
 }
 
 export function getProductionUnitsByIds(orm: HubOrm, ids: string[]): Map<string, UnitRow> {
@@ -47,16 +47,16 @@ export function getProductionUnit(orm: HubOrm, productionUnitId: string): UnitRo
     .get();
 }
 
-export function getFirstActiveProductionUnit(db: SqliteDatabase): UnitRow | undefined {
+export function getActivePrintStation(db: SqliteDatabase, productionUnitId?: string): UnitRow | undefined {
   return db
     .prepare(
       `SELECT id, name, printer_host, printer_port, printer_name, kds_enabled
        FROM production_units
-       WHERE active = 1
+       WHERE active = 1 AND (? IS NULL OR id = ?)
        ORDER BY name
        LIMIT 1`
     )
-    .get() as UnitRow | undefined;
+    .get(productionUnitId ?? null, productionUnitId ?? null) as UnitRow | undefined;
 }
 
 export function resolveProductionUnitRef(db: SqliteDatabase, value: string | null): string | null {

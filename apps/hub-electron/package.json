@@ -1,6 +1,6 @@
 {
   "name": "@gaurav-pos/hub-electron",
-  "version": "0.1.29",
+  "version": "0.1.30",
   "description": "Offline-first restaurant POS hub for Windows.",
   "author": "Gaurav POS",
   "private": true,
@@ -52,6 +52,7 @@
     "json-schema-ref-resolver": "3.0.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.14.0",
+    "multicast-dns": "7.2.5",
     "pngjs": "^7.0.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.6",
@@ -68,6 +69,7 @@
     "@testing-library/react": "^16.3.2",
     "@types/adm-zip": "^0.5.8",
     "@types/better-sqlite3": "^7.6.13",
+    "@types/multicast-dns": "7.2.4",
     "@types/pngjs": "^6.0.5",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.14",

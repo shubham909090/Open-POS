@@ -19,6 +19,7 @@ import {
   updateReceiptPrinterSchema
 } from "@gaurav-pos/shared";
 import { DomainError } from "../domain/errors.js";
+import { inspectPrinterNetwork, type PrinterNetwork } from "../printing/network-printers.js";
 import { listSystemPrinters } from "../printing/printer-discovery.js";
 import type { HeaderRequest, HubRouteContext } from "./route-context.js";
 
@@ -88,6 +89,11 @@ export function registerSettingsRoutes({ app, input, auth }: HubRouteContext): v
     return result;
   });
 
+  let discovery: Promise<PrinterNetwork> | undefined;
+  app.post("/settings/printers/discover", { preHandler: adminOnly }, async () => {
+    discovery ??= inspectPrinterNetwork(input.orderService).finally(() => { discovery = undefined; });
+    return discovery;
+  });
   app.get("/system-printers", { preHandler: adminOnly }, async (request) => {
     const query = request.query as { refresh?: string };
     return listSystemPrinters({ forceRefresh: query.refresh === "1" || query.refresh === "true" });

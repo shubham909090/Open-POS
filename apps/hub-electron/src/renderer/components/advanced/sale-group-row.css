@@ -1,0 +1,19 @@
+.sale-group-list .sale-group-editor { align-items: start; padding-block: 14px; }
+.sale-group-editor .record-row-main small { color: var(--teal); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sale-group-editor select, .sale-group-editor input { width: 100%; min-width: 0; }
+.sale-group-editor .sale-group-taxes, .sale-group-editor .sale-group-save { display: grid; gap: 6px; min-width: 0; }
+.sale-group-editor .sale-group-taxes > button { justify-self: start; }
+.sale-group-editor .sale-group-tax { display: grid; grid-template-columns: minmax(0, 1fr) minmax(72px, .75fr) auto; align-items: center; gap: 6px; }
+.sale-group-editor .sale-group-tax label { position: relative; min-width: 0; }
+.sale-group-editor .sale-group-tax label span { position: absolute; top: 50%; right: 7px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.sale-group-editor .sale-group-tax label input { text-align: right; padding-right: 22px; font-variant-numeric: tabular-nums; }
+.sale-group-editor .sale-group-tax button { min-width: 30px; min-height: 32px; padding: 0; }
+.sale-group-editor .sale-group-save button { padding-inline: 6px; }
+.sale-group-editor .field-error { grid-column: 1 / -1; }
+@container (max-width: 760px) {
+  .sale-group-list .sale-group-editor { grid-template-columns: minmax(0, 1fr) 84px; }
+  .sale-group-editor .sale-group-taxes { display: contents; }
+  .sale-group-editor .sale-group-tax { grid-column: 1 / -1; }
+  .sale-group-editor .sale-group-save { grid-column: 2; display: flex; justify-content: flex-end; }
+  .sale-group-editor .sale-group-save button { padding-inline: 14px; }
+}

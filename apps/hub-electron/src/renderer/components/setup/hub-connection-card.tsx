@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { CloudOff, CloudUpload, Settings } from "lucide-react";
+import { Cloud, CloudOff, CloudUpload, KeyRound, LockKeyhole, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { hubApi, type Bootstrap } from "../../hub-api.js";
@@ -25,6 +25,7 @@ export function HubConnectionCard({
   const [setupKey, setSetupKey] = useState("");
   const [connectionEditing, setConnectionEditing] = useState(!bootstrap.setup?.hubConnection?.configured);
   const connectionConfigured = Boolean(bootstrap.setup?.hubConnection?.configured);
+  const addressChanged = hubPublicUrl.trim() !== (bootstrap.setup?.hubConnection?.hubPublicUrl ?? "");
   const cloudBackupEnabled = Boolean(bootstrap.setup?.cloudBackupEnabled);
   const masterPinConfigured = Boolean(bootstrap.setup?.masterPinConfigured);
   const license = bootstrap.setup?.license;
@@ -128,29 +129,36 @@ export function HubConnectionCard({
     >
       {connectionConfigured && !connectionEditing ? (
         <>
-          <div className="saved-settings-card">
-            <div>
-              <strong>{bootstrap.setup?.hubConnection?.cloudUrl || "Cloud connection saved"}</strong>
-              <span>
-                ID {bootstrap.setup?.hubConnection?.installationId || "saved"} · Secret hidden · Public URL {bootstrap.setup?.hubConnection?.hubPublicUrl || "not set"}
-              </span>
-              <span>
-                License {license?.status ?? "missing"}{license?.licenseValidUntil ? ` · valid until ${license.licenseValidUntil.slice(0, 10)}` : ""}
-                {license?.hoursUntilOfflineLock !== undefined ? ` · offline lock in ${license.hoursUntilOfflineLock}h` : ""}
-              </span>
-              <span>
-                Cloud Backup {cloudBackupEnabled ? "On" : "Off"} · License checks and app updates stay active
-              </span>
-            </div>
+          <section className="cloud-details">
+            <h3 className="settings-section-title"><Cloud size={20} /> Saved connection</h3>
+            <dl className="cloud-fields">
+              <div>
+                <dt>Cloud URL</dt>
+                <dd>{bootstrap.setup?.hubConnection?.cloudUrl}</dd>
+              </div>
+              <div>
+                <dt>Hub connection ID</dt>
+                <dd>{bootstrap.setup?.hubConnection?.installationId}</dd>
+              </div>
+              <div>
+                <dt>Hub public URL</dt>
+                <dd>{bootstrap.setup?.hubConnection?.hubPublicUrl || "Use automatic address"}</dd>
+              </div>
+              <div>
+                <dt>Sync secret</dt>
+                <dd><LockKeyhole size={14} /> Hidden</dd>
+              </div>
+            </dl>
             <div className="row-actions">
               <button
                 type="button"
-                className={cloudBackupEnabled ? "secondary-button" : undefined}
-                onClick={() => void toggleCloudBackup()}
-                disabled={!masterPinConfigured || updateCloudBackup.isPending}
+                onClick={async () => {
+                  const approval = await approveConnectionAction("Test cloud connection", "Test hub cloud connection");
+                  if (approval) testHubConnection.mutate(approval.pin);
+                }}
+                disabled={testHubConnection.isPending}
               >
-                {cloudBackupEnabled ? <CloudOff size={18} /> : <CloudUpload size={18} />}
-                {cloudBackupEnabled ? "Turn Off Cloud Backup" : "Turn On Cloud Backup"}
+                {testHubConnection.isPending ? "Testing…" : "Test cloud connection"}
               </button>
               <button type="button" className="secondary-button" onClick={() => setConnectionEditing(true)}>
                 Edit
@@ -166,27 +174,44 @@ export function HubConnectionCard({
               >
                 Show saved details
               </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={async () => {
-                  const approval = await approveConnectionAction("Test cloud connection", "Test hub cloud connection");
-                  if (approval) testHubConnection.mutate(approval.pin);
-                }}
-                disabled={testHubConnection.isPending}
-              >
-                {testHubConnection.isPending ? "Testing…" : "Test cloud connection"}
-              </button>
-              <button type="button" className="secondary-button" onClick={() => checkLicense.mutate()} disabled={checkLicense.isPending}>
-                Check license
-              </button>
             </div>
-          </div>
-          {!masterPinConfigured ? <p className="soft-note">Create Master PIN first to change Cloud Backup.</p> : null}
+          </section>
+          <section className="settings-info-row cloud-option">
+            <div>
+              <h3 className="settings-section-title"><KeyRound size={18} /> License
+                <span className={`record-status ${license?.status === "active" ? "active" : license?.status === "locked" ? "danger" : "warning"}`}>
+                  {license?.status ?? "missing"}
+                </span>
+              </h3>
+              {license?.message && <p>{license.message}</p>}
+              {license?.licenseValidUntil && <p>Valid until {license.licenseValidUntil.slice(0, 10)}</p>}
+              {license?.hoursUntilOfflineLock !== undefined && <p>Offline lock in {license.hoursUntilOfflineLock}h</p>}
+            </div>
+            <button type="button" className="secondary-button" onClick={() => checkLicense.mutate()} disabled={checkLicense.isPending}>
+              {checkLicense.isPending ? "Checking…" : "Check license"}
+            </button>
+          </section>
+          <section className="settings-info-row cloud-option">
+            <div>
+              <h3 className="settings-section-title"><CloudUpload size={18} /> Cloud Backup</h3>
+              <p>Cloud Backup {cloudBackupEnabled ? "On" : "Off"} · License checks and app updates stay active</p>
+              {!masterPinConfigured && <p className="branding-lock"><LockKeyhole size={14} />Create Master PIN first to change Cloud Backup.</p>}
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void toggleCloudBackup()}
+              disabled={!masterPinConfigured || updateCloudBackup.isPending}
+            >
+              {cloudBackupEnabled ? <CloudOff size={16} /> : <CloudUpload size={16} />}
+              {cloudBackupEnabled ? "Turn Off Cloud Backup" : "Turn On Cloud Backup"}
+            </button>
+          </section>
         </>
       ) : (
         <>
-          <p className="text-sm text-muted">Activate with the platform setup key, or paste existing connection values for an older install.</p>
+          <h3 className="settings-section-title"><Cloud size={20} /> {connectionConfigured ? "Edit connection" : "Connect this hub"}</h3>
+          <p className="soft-note">Activate with a cloud URL and setup key, or save the connection ID and secret from an existing installation.</p>
           <form className="template-form hub-connection-form" onSubmit={(event) => event.preventDefault()}>
             <input className="sr-only" name="username" tabIndex={-1} autoComplete="username" value="hub-sync" readOnly aria-hidden="true" />
             <label>
@@ -205,9 +230,10 @@ export function HubConnectionCard({
               Sync secret
               <input value={syncSecret} onChange={(event) => { edited.current = true; setSyncSecret(event.target.value); }} type="password" autoComplete="current-password" />
             </label>
-            <label>
+            <label className="hub-public-address">
               Hub public URL
-              <input value={hubPublicUrl} onChange={(event) => { edited.current = true; setHubPublicUrl(event.target.value); }} placeholder="http://192.168.1.20:3737" autoComplete="off" />
+              <input aria-describedby="hub-address-note" value={hubPublicUrl} onChange={(event) => { edited.current = true; setHubPublicUrl(event.target.value); }} placeholder="http://192.168.1.20:3737" autoComplete="off" />
+              <small id="hub-address-note" className="field-help">Pairing codes use this address. Leave blank to let the hub choose one.</small>
             </label>
             <div className="row-actions hub-connection-actions">
               <button
@@ -220,7 +246,7 @@ export function HubConnectionCard({
               </button>
               <button
                 type="button"
-                disabled={saveHubConnection.isPending || (!connectionConfigured && !cloudUrl.trim() && !installationId.trim() && !syncSecret.trim())}
+                disabled={saveHubConnection.isPending || (!connectionConfigured && !addressChanged && !cloudUrl.trim() && !installationId.trim() && !syncSecret.trim())}
                 onClick={async () => {
                   const approval = await approveConnectionAction("Save cloud connection", "Save hub cloud connection");
                   if (approval) saveHubConnection.mutate(approval.pin);

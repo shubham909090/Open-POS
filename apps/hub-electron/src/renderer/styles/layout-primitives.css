@@ -1,11 +1,11 @@
 .panel,
 .sub-panel {
-  min-width: 0; background: var(--panel); border: 0; border-radius: var(--surface-radius);
+  min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--surface-radius);
 }
 
 .panel,
 .sub-panel {
-  padding: 24px;
+  padding: clamp(16px, 1.5vw, 22px);
 }
 
 .panel-title,
@@ -38,7 +38,7 @@
 }
 
 .catalog-status-filter button.active {
-  background: var(--panel); color: var(--ink); box-shadow: var(--shadow);
+  background: var(--panel); color: var(--teal); box-shadow: var(--shadow);
 }
 
 .panel-title span,
@@ -75,7 +75,7 @@
 .alcohol-edit-form,
 .stock-adjust-form {
   @apply grid min-w-0 items-end gap-3;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
 }
 
 .hub-connection-form {
@@ -112,7 +112,7 @@
 .variant-price-list,
 .recipe-list {
   @apply grid gap-2;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
 }
 
 .action-strip,
@@ -197,5 +197,5 @@
 .segment-row button.active,
 .alcohol-tabs button.active,
 .segmented-row button.active {
-  background: var(--panel); color: var(--ink); box-shadow: var(--shadow);
+  background: var(--panel); color: var(--teal); box-shadow: var(--shadow);
 }

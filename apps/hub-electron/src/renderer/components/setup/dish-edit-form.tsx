@@ -30,12 +30,14 @@ export function DishEditForm({
   );
   const [saving, setSaving] = useState(false);
   const pricePaise = Math.round(Number(price || 0) * 100);
+  const valid = Boolean(name.trim()) && Number.isSafeInteger(pricePaise) && pricePaise > 0;
 
   return (
     <form
       className="row-edit-form dish-edit-form"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!valid || saving) return;
         setSaving(true);
         hubApi
           .updateDish(item.id, {
@@ -74,7 +76,7 @@ export function DishEditForm({
             value={productionUnitId}
             onChange={(event) => setProductionUnitId(event.target.value)}
           >
-            <option value="">No kitchen assigned</option>
+            <option value="">Use category default</option>
             {units.map((unit) => (
               <option key={unit.id} value={unit.id}>
                 {unit.name}
@@ -97,8 +99,8 @@ export function DishEditForm({
         </label>
       </div>
       <div className="row-edit-actions">
-        <button type="submit" disabled={!name.trim() || pricePaise <= 0 || saving}>
-          Save dish
+        <button type="submit" disabled={!valid || saving}>
+          {saving ? "Saving…" : "Save dish"}
         </button>
       </div>
     </form>

@@ -16,7 +16,7 @@ export function Metric({
     <div className={cn("ui-metric", className)}>
       <span className="ui-metric-label">{label}</span>
       <span className="ui-metric-value">{value}</span>
-      {sub ? <span className="ui-metric-sub">{sub}</span> : null}
+      {sub || sub === 0 ? <span className="ui-metric-sub">{sub}</span> : null}
     </div>
   );
 }

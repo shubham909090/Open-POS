@@ -1,5 +1,5 @@
-import type { Dispatch, SetStateAction } from "react";
-import type { HistoryEditBillInput, HistoryEditSaveMode } from "@gaurav-pos/shared";
+import { useRef, type Dispatch, type SetStateAction } from "react";
+import { printOutcome, type HistoryEditBillInput, type HistoryEditSaveMode, type PrinterOutputMode } from "@gaurav-pos/shared";
 
 import type { DailyReportDetail, HubClient } from "../lib/hub-client";
 import type { BillPrinterSlot } from "../lib/mobile-types";
@@ -10,6 +10,7 @@ export type HistoryEditPayloadItem =
 
 type UseBillingHistoryActionsInput = {
   client: HubClient;
+  printerOutputMode?: PrinterOutputMode;
   deviceName: string;
   chooseBillPrinter: (title: string) => Promise<BillPrinterSlot | null>;
   operationKey: (prefix: string, scope: unknown) => string;
@@ -24,6 +25,7 @@ type UseBillingHistoryActionsInput = {
 
 export function useBillingHistoryActions({
   client,
+  printerOutputMode,
   deviceName,
   chooseBillPrinter,
   operationKey,
@@ -35,18 +37,26 @@ export function useBillingHistoryActions({
   setSending,
   setMessage,
 }: UseBillingHistoryActionsInput) {
+  const saving = useRef(false);
+  const dayRequest = useRef(0);
+  const currentClient = useRef(client);
+  currentClient.current = client;
+
   async function printHistoryBill(billId: string) {
+    if (saving.current) return;
+    saving.current = true;
     try {
       setSending(true);
       const printerSlot = await chooseBillPrinter("Print bill where?");
-      if (!printerSlot) return;
+      if (!printerSlot || currentClient.current !== client) return;
       const scope = { billId, printerSlot };
-      await client.historyReprintBill(billId, { idempotencyKey: operationKey("mobile-history-reprint", scope), printerSlot });
+      const result = await client.historyReprintBill(billId, { idempotencyKey: operationKey("mobile-history-reprint", scope), printerSlot });
       clearOperationKey("mobile-history-reprint", scope);
-      setMessage("History bill print queued.");
+      setMessage(printOutcome("Bill copy requested.", result.processed, printerOutputMode).text);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not print history bill.");
     } finally {
+      saving.current = false;
       setSending(false);
     }
   }
@@ -59,10 +69,12 @@ export function useBillingHistoryActions({
     saveMode: HistoryEditSaveMode = "save_print",
     payments?: HistoryEditBillInput["payments"],
   ): Promise<boolean> {
+    if (saving.current) return false;
+    saving.current = true;
     try {
       setSending(true);
       const printerSlot = saveMode === "save_print" ? await chooseBillPrinter("Print edited bill where?") : null;
-      if (saveMode === "save_print" && !printerSlot) return false;
+      if ((saveMode === "save_print" && !printerSlot) || currentClient.current !== client) return false;
       const payload = {
         saveMode,
         customerName: customerName.trim(),
@@ -71,34 +83,49 @@ export function useBillingHistoryActions({
         ...(payments === undefined ? {} : { payments }),
       };
       const scope = { billId, payload, printerSlot: printerSlot ?? "default" };
-      await client.historyEditBill(billId, payload, { idempotencyKey: operationKey("mobile-history-edit", scope), ...(printerSlot ? { printerSlot } : {}) });
+      const result = await client.historyEditBill(billId, payload, { idempotencyKey: operationKey("mobile-history-edit", scope), ...(printerSlot ? { printerSlot } : {}) });
       clearOperationKey("mobile-history-edit", scope);
-      await refresh(false);
-      if (selectedHistoryDayId) setSelectedHistoryDetail(await client.dailyReport(selectedHistoryDayId));
-      setMessage(saveMode === "save_print" ? "History bill edited and updated bill print queued." : "History bill edited.");
+      let message = saveMode === "save_print" ? printOutcome("History bill edited.", result.processed, printerOutputMode).text : "History bill edited.";
+      // The edit is committed. A subsequent refresh failure must not offer to save it again.
+      try {
+        await refresh(false);
+        if (selectedHistoryDayId && currentClient.current === client) {
+          const detail = await client.dailyReport(selectedHistoryDayId);
+          if (currentClient.current === client) setSelectedHistoryDetail(detail);
+        }
+      } catch {
+        setSelectedHistoryDetail(null);
+        message += " Reopen the day to refresh history.";
+      }
+      if (currentClient.current === client) setMessage(message);
       return true;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not edit history bill.");
       return false;
     } finally {
+      saving.current = false;
       setSending(false);
     }
   }
 
   async function selectHistoryDay(posDayId: string | null) {
+    if (saving.current) return;
+    const request = ++dayRequest.current;
     setSelectedHistoryDayId(posDayId);
+    setSelectedHistoryDetail(null);
     if (!posDayId) {
-      setSelectedHistoryDetail(null);
+      setSending(false);
       return;
     }
     try {
       setSending(true);
-      setSelectedHistoryDetail(await client.dailyReport(posDayId));
+      const detail = await client.dailyReport(posDayId);
+      if (request === dayRequest.current && currentClient.current === client) setSelectedHistoryDetail(detail);
     } catch (error) {
-      setSelectedHistoryDetail(null);
+      if (request !== dayRequest.current || currentClient.current !== client) return;
       setMessage(error instanceof Error ? error.message : "Could not load order history for that day.");
     } finally {
-      setSending(false);
+      if (request === dayRequest.current) setSending(false);
     }
   }
 

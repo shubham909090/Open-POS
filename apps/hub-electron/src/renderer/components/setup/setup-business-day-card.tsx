@@ -6,26 +6,21 @@ export function BusinessDayCard({ bootstrap }: { bootstrap: Bootstrap }) {
   return (
     <SetupCard
       title="Business day"
+      showHeading
       done
       icon={<CalendarCheck size={20} />}
       summary={`${bootstrap.currentBusinessDay.business_date} · rolls over at 6:00 AM IST`}
     >
-      <div className="settings-info-row">
+      <div className="business-day-summary">
         <div>
-          <h3>Current business date</h3>
-          <p>Orders, bills and reports are grouped under this date.</p>
+          <span>Current business date</span>
+          <strong>{bootstrap.currentBusinessDay.business_date}</strong>
         </div>
-        <strong>{bootstrap.currentBusinessDay.business_date}</strong>
-      </div>
-      <div className="settings-info-row">
         <div>
-          <h3>Automatic rollover</h3>
-          <p>
-            A new business day starts at 6:00 AM India time. Service after
-            midnight stays on the previous day.
-          </p>
+          <span>Automatic rollover</span>
+          <strong>6:00 AM IST</strong>
         </div>
-        <strong>6:00 AM IST</strong>
+        <p>Orders and bills between midnight and 6 AM appear in the previous day’s reports.</p>
       </div>
     </SetupCard>
   );

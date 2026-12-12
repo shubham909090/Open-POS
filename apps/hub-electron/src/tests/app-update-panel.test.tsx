@@ -142,6 +142,24 @@ describe("AppUpdatePanel", () => {
     expect(useHubStore.getState().updating).toBe(false);
   });
 
+  it("identifies the version that did not install and provides a retry and recovery details", async () => {
+    const status = updateStatus();
+    updateStatusMock.mockResolvedValue({
+      ...status, online: { ...status.online, status: "error", message: "Hub is still running 0.1.0", lastBackupFileName: "before.sqlite" },
+      pending: { version: "0.2.0", installerPath: "C:\\Updates\\Hub 0.2.0.exe" },
+      rollbackAvailable: false
+    });
+    installOnlineUpdateMock.mockResolvedValue({ status: "up_to_date", currentVersion: "0.1.0" });
+    const { AppUpdatePanel } = await import("../renderer/components/advanced/advanced-view.js");
+    renderAppUpdatePanel(AppUpdatePanel);
+    expect((await screen.findByRole("alert")).textContent).toContain("Version 0.2.0 did not install");
+    fireEvent.click(screen.getByText("Installer and backup details"));
+    expect(screen.getByText("before.sqlite")).toBeTruthy();
+    expect(screen.getByText(/Hub 0.2.0.exe/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry update" }));
+    await waitFor(() => expect(installOnlineUpdateMock).toHaveBeenCalledOnce());
+  });
+
   it("shows exact online update errors", async () => {
     updateStatusMock.mockResolvedValue(updateStatus());
     installOnlineUpdateMock.mockRejectedValue(new Error("GitHub update feed unavailable"));

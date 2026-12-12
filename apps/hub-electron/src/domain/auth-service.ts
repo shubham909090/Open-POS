@@ -190,7 +190,7 @@ export class AuthService {
     });
   }
 
-  listDevices(): unknown[] {
+  listDevices() {
     return this.db
       .select({
         id: localDevices.id,

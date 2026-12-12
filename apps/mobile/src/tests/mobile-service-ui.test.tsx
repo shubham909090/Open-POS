@@ -4,8 +4,9 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, it, vi } from "vitest";
 import { Keyboard } from "react-native";
 import { cropRestaurantIcon, requestRestaurantShortcut } from "../../modules/restaurant-shortcut";
-import { MenuItemRow } from "../components/menu-screen";
+import { MenuItemRow, MenuScreen } from "../components/menu-screen";
 import { BrandingSettings, MobileUpdatePanel, RestaurantShortcutSettings } from "../components/settings-panels";
+import { TablePicker } from "../components/table-screen";
 import { KitchenScreen } from "../components/kitchen-screen";
 import { TicketScreen } from "../components/ticket-screen";
 import { BillingHistoryPanel } from "../components/billing-history-panel";
@@ -16,7 +17,7 @@ vi.mock("react-native", () => ({
   View: ({ children, testID }: any) => createElement("div", { "data-testid": testID }, children),
   Text: ({ children, accessibilityLabel }: any) => createElement("span", { "aria-label": accessibilityLabel }, children),
   ScrollView: ({ children, testID }: any) => createElement("div", { "data-testid": testID }, children),
-  TextInput: ({ accessibilityLabel, placeholder, value, onChangeText }: any) => createElement("input", { "aria-label": accessibilityLabel, placeholder, value, onChange: (event: any) => onChangeText?.(event.target.value) }),
+  TextInput: ({ accessibilityLabel, placeholder, value, onChangeText, onFocus, onBlur }: any) => createElement("input", { "aria-label": accessibilityLabel, placeholder, value, onFocus, onBlur, onChange: (event: any) => onChangeText?.(event.target.value) }),
   ActivityIndicator: () => null,
   Alert: { alert: vi.fn() },
   Keyboard: { isVisible: () => false, addListener: vi.fn(() => ({ remove: vi.fn() })), dismiss: vi.fn() },
@@ -30,7 +31,14 @@ vi.mock("../components/form-modal", () => ({ FormModal: ({ visible, children }: 
 vi.mock("../styles/app-styles", () => ({ styles: {}, palette: {} }));
 vi.mock("../components/brand-mark", () => ({ BrandMark: () => null, DEFAULT_BRAND_NAME: "Restaurant", brandDisplayName: (branding: any) => branding?.restaurantName || "Restaurant" }));
 vi.mock("../../modules/restaurant-shortcut", () => ({ isRestaurantShortcutSupported: () => true, isRestaurantIconCropSupported: () => true, cropRestaurantIcon: vi.fn(), requestRestaurantShortcut: vi.fn(), updateRestaurantShortcut: vi.fn() }));
-vi.mock("lucide-react-native", () => ({ Plus: () => null, Search: () => null, X: () => null }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
+vi.mock("lucide-react-native", () => ({
+  Plus: () => null, Search: () => null, X: () => null, Minus: () => null, Pencil: () => null,
+  Store: () => null, Smartphone: () => null, Download: () => null, ImagePlus: () => null,
+  Check: () => null, Clock3: () => null, CookingPot: () => null, Users: () => null,
+  StickyNote: () => null, ArrowRight: () => null, ReceiptText: () => null, Printer: () => null,
+  Banknote: () => null, QrCode: () => null, CreditCard: () => null, Globe: () => null,
+}));
 vi.mock("../components/app-shell", () => ({
   EmptyState: ({ title, text }: any) => createElement("div", null, title, text),
   SummaryBox: () => null,
@@ -172,16 +180,27 @@ it("keeps history amounts above one thousand editable and submits exact paise", 
 it.each([
   ["available", "Version 0.1.16 available", "Download and install", "downloadAndInstall"],
   ["downloading", "Downloading version 0.1.16 · 42%", "Cancel download", "cancel"],
-  ["verifying", "Verifying…", "Cancel download", "cancel"],
+  ["verifying", "Verifying the download…", "Cancel", "cancel"],
   ["ready", "Version 0.1.16 ready", "Install update", "retryInstall"],
-  ["installer_opened", "Confirm installation in Android.", "Open installer", "retryInstall"],
+  ["pending_restart", "Reopen the app to confirm the update.", "Check again", "check"],
+  ["installed", "Version 0.1.15 installed", "Check for updates", "check"],
+  ["interrupted", "The last update didn’t finish.", "Check and resume", "check"],
   ["error", "Download failed", "Try again", "retryInstall"],
 ] as const)("renders supported update %s state and routes its action", (status, headline, label, action) => {
-  const update = { supported: true, currentVersion: "0.1.15", availableVersion: "0.1.16", progress: 0.42, status, error: "Download failed", downloadAndInstall: vi.fn(), cancel: vi.fn(), retryInstall: vi.fn(), openInstallPermission: vi.fn() } as any;
+  const update = { supported: true, currentVersion: "0.1.15", availableVersion: "0.1.16", progress: 0.42, status, error: "Download failed", check: vi.fn(), downloadAndInstall: vi.fn(), cancel: vi.fn(), retryInstall: vi.fn(), openInstallPermission: vi.fn() } as any;
   render(<MobileUpdatePanel update={update} />);
   expect(screen.getByText(headline)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: label }));
   expect(update[action]).toHaveBeenCalledOnce();
+});
+
+it("only offers Android install permissions for a verified update", () => {
+  const update = { supported: true, currentVersion: "0.1.15", availableVersion: "0.1.16", status: "error", error: "Download failed", openInstallPermission: vi.fn() } as any;
+  const { rerender } = render(<MobileUpdatePanel update={update} />);
+  expect(screen.queryByRole("button", { name: "Allow installs" })).toBeNull();
+  rerender(<MobileUpdatePanel update={{ ...update, hasVerifiedDownload: true, error: "Android didn’t confirm installation." }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Allow installs" }));
+  expect(update.openInstallPermission).toHaveBeenCalledOnce();
 });
 
 it("keeps the only variant label and groups its display price", () => {
@@ -338,4 +357,173 @@ it("keeps selected history loading until its own detail arrives", () => {
   expect(screen.getByText("Loading history…")).toBeTruthy();
   expect(screen.queryByTestId("history-settlement-overview")).toBeNull();
   expect(screen.queryByText("No bills found")).toBeNull();
+});
+
+function serviceTables(): HubBootstrap["tables"] {
+  return Array.from({ length: 8 }, (_, index) => ({
+    id: `t${index}`,
+    floor_id: index < 4 ? "inside" : "roof",
+    floor_name: index < 4 ? "Inside" : "Roof",
+    name: `T${index + 1}`,
+    status: index % 4 === 0 ? "occupied" : index % 4 === 1 ? "billed" : "free",
+    current_order_id: index % 4 < 2 ? `order${index}` : null,
+  }));
+}
+
+it("combines table status and floor search while preserving live counts and table selection", () => {
+  const select = vi.fn();
+  render(<TablePicker activeTables={serviceTables()} floors={[]} selectedTableId={null} loading={false}
+    tableOrder="name" onTableOrderChange={vi.fn()} onSelectTable={select} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Billed tables, 2" }));
+  expect(screen.queryByText("T1")).toBeNull();
+  expect(screen.getByText("T2")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Find table or floor"), { target: { value: "roof" } });
+  expect(screen.queryByText("T2")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Table T6, Roof, Billed" }));
+  expect(select).toHaveBeenCalledWith("t5");
+  fireEvent.click(screen.getByRole("radio", { name: "Free tables, 4" }));
+  expect(screen.getByText("T7")).toBeTruthy();
+  expect(screen.queryByText("T6")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Find table or floor"), { target: { value: "T6" } });
+  fireEvent.click(screen.getByRole("button", { name: /Show all tables/ }));
+  expect(screen.getByText("T1")).toBeTruthy();
+  expect(screen.getByText("T6")).toBeTruthy();
+});
+
+it("identifies a running destination as a merge and resets the destination when switching transfer modes", () => {
+  const move = vi.fn();
+  render(<TicketScreen {...ticketProps} selectedTableId="t0" tables={serviceTables()} onShiftTable={move} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Sent · 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Move table or items" }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose table" }));
+  expect(screen.queryByRole("button", { name: /Table T2,/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Table T5, Roof, Running" }));
+  expect(screen.getByText(/will join the running order/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Merge orders" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "Selected items" }));
+  expect((screen.getByRole("button", { name: "Move 1 Garden vegetable curry" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(move).not.toHaveBeenCalled();
+});
+
+it("offers exact remaining paise on an unused method without overwriting the first tender", () => {
+  const settle = vi.fn();
+  const currentOrder = { ...ticketProps.currentOrder, bill: { id: "bill", total_paise: 140025, paid_paise: 10000 } };
+  render(<CaptainBillingPanel canBill currentOrder={currentOrder} hasNewItems={false} sending={false}
+    onGenerateBill={vi.fn()} onReprintBill={vi.fn()} onMarkNc={vi.fn()} onReviseBill={vi.fn()} onSettleBill={settle} />);
+  fireEvent.change(screen.getByLabelText("CASH amount"), { target: { value: "300" } });
+  fireEvent.click(screen.getByRole("button", { name: "Put remaining amount on UPI" }));
+  expect((screen.getByLabelText("UPI amount") as HTMLInputElement).value).toBe("1000.25");
+  expect(settle).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Record ₹1,300.25" }));
+  expect(settle).toHaveBeenCalledWith(expect.objectContaining({
+    payments: [{ method: "cash", amountPaise: 30000, reference: undefined }, { method: "upi", amountPaise: 100025, reference: undefined }],
+  }));
+});
+
+it("finds and expands a bill beyond the first page without filtering the day totals", () => {
+  const billSummaries = Array.from({ length: 23 }, (_, index) => ({
+    billId: String(index + 1), billNumber: index + 1, orderId: String(index + 1), tableName: "T1", status: "paid",
+    totalPaise: 12000, discountPaise: 0, tipPaise: 0, finalTotalPaise: 12000, paidPaise: 12000, settledAt: null, payments: [],
+    items: [{ name: index ? "Soup" : "Paneer", quantity: 2, unitPricePaise: 6000, lineTotalPaise: 12000 }],
+  }));
+  const summary: CurrentDaySummary = {
+    businessDay: { business_date: "2026-11-09", period_start_at: "", period_end_at: "" }, billCount: 23, openOrders: 0, billedOrders: 0,
+    paidBills: 23, unpaidBills: 0, grossSalesPaise: 276000, discountPaise: 0, tipPaise: 0, finalSalesPaise: 276000,
+    cashPaymentsPaise: 276000, upiPaymentsPaise: 0, cardPaymentsPaise: 0, onlinePaymentsPaise: 0, totalPaymentsPaise: 276000,
+    billSummaries,
+  };
+  render(<BillingHistoryPanel currentSummary={summary} dailyReports={[]} selectedHistoryDayId={null} selectedHistoryDetail={null}
+    menuItems={[]} sending={false} actionMessage="" onHistoryPrint={vi.fn()} onHistoryEdit={vi.fn()} onSelectHistoryDay={vi.fn()} />);
+  expect(screen.queryByTestId("history-bill-1")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Search bills"), { target: { value: "paneer" } });
+  expect(within(screen.getByTestId("history-settlement-overview")).getByText("23")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show items for bill 1" }));
+  expect(screen.getByRole("button", { name: "Hide items for bill 1" })).toBeTruthy();
+  expect(screen.queryByTestId("history-bill-23")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear bill search" }));
+  fireEvent.click(screen.getByRole("button", { name: /Show more bills/ }));
+  expect(screen.getByTestId("history-bill-1")).toBeTruthy();
+});
+
+
+it("keeps the guest count field mounted while its own keyboard is open", () => {
+  const onPaxChange = vi.fn();
+  render(<TicketScreen {...ticketProps} onPaxChange={onPaxChange} />);
+  const guests = screen.getByLabelText("Guests");
+  fireEvent.focus(guests);
+  act(() => {
+    for (const [event, listener] of vi.mocked(Keyboard.addListener).mock.calls) {
+      if (event === "keyboardDidShow") listener({} as any);
+    }
+  });
+  expect(screen.getByLabelText("Guests")).toBe(guests);
+  fireEvent.change(guests, { target: { value: "12" } });
+  expect(onPaxChange).toHaveBeenCalledWith("12");
+  fireEvent.change(guests, { target: { value: "100" } });
+  expect(onPaxChange).toHaveBeenLastCalledWith("99");
+});
+
+it("offers a local draft save without a print action while offline", () => {
+  const onSubmit = vi.fn();
+  render(<TicketScreen {...ticketProps} connection="offline" onSubmit={onSubmit} />);
+  expect(screen.queryByRole("button", { name: "Print + KOT" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(onSubmit).toHaveBeenCalledWith("kot");
+});
+
+it("validates the open item at its fields and commits the exact one-off price", () => {
+  const add = vi.fn().mockReturnValue(true);
+  render(<MenuScreen selectedTableName="M1" visibleMenu={[]} saleGroupFilters={[]} selectedSaleGroup={null}
+    hasSearch={false} draftTotal={0} hasNewItems={false} draftQuantitiesByMenuItemId={{}} draftSelectionLabelsByMenuItemId={{}}
+    searchValue="" virtualized={false} saleGroups={[]} productionUnits={[]} onSearchChange={vi.fn()} onSaleGroupChange={vi.fn()}
+    onAddItem={vi.fn()} onAddOpenItem={add} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add open item" }));
+  const confirm = screen.getByRole("button", { name: "Confirm open item" });
+  fireEvent.change(screen.getByLabelText("Open item price"), { target: { value: "1.005" } });
+  fireEvent.click(confirm);
+  expect(screen.getByText("Enter an item name.")).toBeTruthy();
+  expect(screen.getByText(/up to two decimal places/)).toBeTruthy();
+  expect(add).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Open item name"), { target: { value: "  Tea " } });
+  fireEvent.change(screen.getByLabelText("Open item price"), { target: { value: "49.50" } });
+  fireEvent.click(screen.getByRole("button", { name: "No KOT" }));
+  fireEvent.click(confirm);
+  expect(add).toHaveBeenCalledWith({ openName: "Tea", openPricePaise: 4950, saleGroupId: "sg-food", productionUnitId: null });
+  expect(screen.queryByLabelText("Open item price")).toBeNull();
+});
+
+it("requires a manager PIN and an explanation for bill reprints and clears both on cancel", () => {
+  const reprint = vi.fn();
+  const order = { order: { id: "order", table_id: "M2" }, items: [], bill: { id: "bill", total_paise: 14000, paid_paise: 0 }, payments: [] } as unknown as HubOrder;
+  render(<CaptainBillingPanel canBill currentOrder={order} hasNewItems={false} sending={false}
+    onGenerateBill={vi.fn()} onReprintBill={reprint} onMarkNc={vi.fn()} onReviseBill={vi.fn()} onSettleBill={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Reprint" }));
+  fireEvent.change(screen.getByLabelText("Manager PIN"), { target: { value: "1234" } });
+  fireEvent.change(screen.getByLabelText("Reason for approval"), { target: { value: "ab" } });
+  expect((screen.getByRole("button", { name: "Reprint bill" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reprint" }));
+  expect((screen.getByLabelText("Manager PIN") as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("Reason for approval") as HTMLInputElement).value).toBe("");
+  fireEvent.change(screen.getByLabelText("Manager PIN"), { target: { value: "9876" } });
+  fireEvent.change(screen.getByLabelText("Reason for approval"), { target: { value: " Duplicate copy " } });
+  fireEvent.click(screen.getByRole("button", { name: "Reprint bill" }));
+  expect(reprint).toHaveBeenCalledWith("9876", "Duplicate copy");
+  expect(screen.queryByLabelText("Manager PIN")).toBeNull();
+});
+
+it("never converts a pasted negative payment into a valid positive charge", () => {
+  const settle = vi.fn();
+  const currentOrder = { order: { id: "order", table_id: "M2" }, items: [], bill: { id: "bill", total_paise: 140000, paid_paise: 0 }, payments: [] } as unknown as HubOrder;
+  render(<CaptainBillingPanel canBill currentOrder={currentOrder} hasNewItems={false} sending={false}
+    onGenerateBill={vi.fn()} onReprintBill={vi.fn()} onMarkNc={vi.fn()} onReviseBill={vi.fn()} onSettleBill={settle} />);
+  fireEvent.change(screen.getByLabelText("CASH amount"), { target: { value: "-1400" } });
+  expect((screen.getByLabelText("CASH amount") as HTMLInputElement).value).toBe("-1400");
+  expect((screen.getByRole("button", { name: "Record ₹1,400" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Cash" }));
+  fireEvent.click(screen.getByRole("button", { name: "% off" }));
+  fireEvent.change(screen.getByLabelText("Discount"), { target: { value: "101" } });
+  expect(screen.getByText("Discount can’t exceed 100%.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Record ₹1,400" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(settle).not.toHaveBeenCalled();
 });

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatInr, formatPosDateTime } from "@gaurav-pos/shared";
 import { hubApi, type ModifiedBillAuditChange, type ModifiedBillAuditRow } from "../../hub-api.js";
 import type { ManagerApproval, ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
+import { openHubSection } from "../setup/settings-workspace.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { Metric } from "../ui/metric.js";
 
@@ -88,19 +89,24 @@ export function ModifiedBillsPanel({
 
   if (!masterPinConfigured) {
     return (
-      <section className="panel reports-wide modified-bills-panel">
+      <section id="report-panel-modified" role="tabpanel" aria-labelledby="report-tab-modified" className="panel reports-wide modified-bills-panel">
         <div className="panel-title">
           <h2>Modified bills</h2>
           <span>Master PIN required</span>
         </div>
-        <EmptyState title="Create Master PIN first" description="Modified bill audit is owner-only." />
+        <EmptyState
+          icon={<LockKeyhole size={22} aria-hidden="true" />}
+          title="Create Master PIN first"
+          description="Set an owner PIN to open the bill audit."
+          action={<button type="button" className="secondary-button" onClick={() => openHubSection("security")}>Open Security</button>}
+        />
       </section>
     );
   }
 
   if (!approval) {
     return (
-      <section className="panel reports-wide modified-bills-panel">
+      <section id="report-panel-modified" role="tabpanel" aria-labelledby="report-tab-modified" className="panel reports-wide modified-bills-panel">
         <div className="panel-title">
           <h2>Modified bills</h2>
           <span>Owner audit</span>
@@ -108,7 +114,7 @@ export function ModifiedBillsPanel({
         <div className="modified-bill-unlock">
           <div>
             <strong>Master PIN required</strong>
-            <span>Audit opens only after owner approval.</span>
+            <span>Review who changed a bill, why it changed and the original receipt.</span>
           </div>
           <button type="button" className="secondary-button" onClick={() => void unlock()}>
             <LockKeyhole size={16} />
@@ -179,12 +185,19 @@ export function ModifiedBillsPanel({
         </button>
       </form>
       {dateInvalid ? <p className="warning-text">Choose a valid date range.</p> : null}
-      {modifiedBills.error ? <p className="warning-text">{modifiedBills.error instanceof Error ? modifiedBills.error.message : "Modified bills could not load."}</p> : null}
+      {modifiedBills.error ? (
+        <div className="report-error" role="alert">
+          <span>{modifiedBills.error instanceof Error ? modifiedBills.error.message : "Modified bills could not load."}</span>
+          <button type="button" disabled={modifiedBills.isFetching} onClick={() => void modifiedBills.refetch()}>Retry</button>
+        </div>
+      ) : null}
 
-      <div className="report-metrics modified-bill-metrics">
-        <Metric label="Modified bills" value={String(rows.length)} className="report-metric bills" />
-        <Metric label="Net change" value={formatSignedInr(finalDelta)} className="report-metric sales" />
-      </div>
+      {modifiedBills.isSuccess && !modifiedBills.isFetching ? (
+        <div className="report-metrics modified-bill-metrics">
+          <Metric label="Modified bills" value={String(rows.length)} className="report-metric bills" />
+          <Metric label="Net change" value={formatSignedInr(finalDelta)} className="report-metric sales" />
+        </div>
+      ) : null}
 
       <div className="report-table-wrap">
         <table className="data-table modified-bills-table">
@@ -224,7 +237,7 @@ export function ModifiedBillsPanel({
                   <td className="wrap-cell">{row.reason}</td>
                   <td>{formatPosDateTime(row.createdAt)}</td>
                   <td className="action-cell">
-                    <button type="button" className="secondary-button compact" onClick={() => setExpandedAuditId((current) => current === row.id ? null : row.id)}>
+                    <button type="button" className="secondary-button compact" aria-expanded={expandedAuditId === row.id} onClick={() => setExpandedAuditId((current) => current === row.id ? null : row.id)}>
                       {expandedAuditId === row.id ? "Hide" : "Open"}
                     </button>
                   </td>
@@ -240,8 +253,8 @@ export function ModifiedBillsPanel({
             ))}
           </tbody>
         </table>
-        {!modifiedBills.isLoading && rows.length === 0 ? <EmptyState title="No audited bill modifications" description="Try another date range or exact bill search." /> : null}
-        {modifiedBills.isLoading ? <p className="plain-state">Loading modified bills...</p> : null}
+        {modifiedBills.isSuccess && !modifiedBills.isFetching && rows.length === 0 ? <EmptyState title="No audited bill modifications" description="Try another date range or exact bill search." /> : null}
+        {modifiedBills.isFetching ? <p className="plain-state" role="status">Loading modified bills...</p> : null}
       </div>
     </section>
   );
@@ -255,7 +268,7 @@ function ModifiedBillAuditDetail({ row }: { row: ModifiedBillAuditRow }) {
     ...itemIds.map((id) => {
       const before = row.before.items.find((item) => item.orderItemId === id);
       const after = row.after.items.find((item) => item.orderItemId === id);
-      const describe = (item: typeof before) => item ? `${item.quantity} × ${item.name} · ${formatInr(item.lineTotalPaise)}` : "—";
+      const describe = (item: typeof before) => item ? `${item.quantity} × ${item.name} · ${formatInr(item.lineTotalPaise)}` : "None";
       return { label: after?.name ?? before?.name ?? "Item", before: describe(before), after: describe(after) };
     }),
     ...paymentKeys.map((key) => {

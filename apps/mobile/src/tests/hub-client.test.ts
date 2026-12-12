@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MOBILE_HEALTH_TIMEOUT_MS } from "../lib/connection-health";
 import { HubClient, buildRealtimeUrl, getLocalOnlyHubUrlMessage, getPairingFailureAlert, HubHttpError } from "../lib/hub-client";
 
 describe("HubClient", () => {
@@ -8,8 +9,25 @@ describe("HubClient", () => {
       options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
     }));
     const result = new HubClient("http://unreachable.local:3737", "").health();
-    await vi.advanceTimersByTimeAsync(6_000);
+    await vi.advanceTimersByTimeAsync(MOBILE_HEALTH_TIMEOUT_MS);
     await expect(result).resolves.toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("bounds stalled background reads and respects an explicit caller signal", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((_url, options) => new Promise((_resolve, reject) => {
+      options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    }));
+    const client = new HubClient("http://hub.local:3737", "device-token");
+    const stalled = expect(client.kds("kitchen")).rejects.toThrow(/hub didn’t respond/);
+    await vi.advanceTimersByTimeAsync(MOBILE_HEALTH_TIMEOUT_MS);
+    await stalled;
+    const controller = new AbortController();
+    const cancelled = expect(client.paymentQr(controller.signal)).rejects.toThrow("aborted");
+    expect(fetchMock.mock.calls[1]?.[1]?.signal).toBe(controller.signal);
+    controller.abort();
+    await cancelled;
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -17,6 +35,21 @@ describe("HubClient", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("reads and transitions delivery orders with the paired device token and observed stage", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}"));
+    const client = new HubClient("http://hub.local:3737", "captain-token");
+    await client.deliveryOrders();
+    const change = { stage: "ready", expectedStage: "preparing" } as const;
+    await client.changeDelivery("up/123", change);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "http://hub.local:3737/delivery/orders", expect.objectContaining({
+      headers: { "x-device-token": "captain-token" }, cache: "no-store"
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "http://hub.local:3737/delivery/orders/up%2F123/status", expect.objectContaining({
+      method: "POST", headers: { "x-device-token": "captain-token", "content-type": "application/json" },
+      body: JSON.stringify(change)
+    }));
   });
 
   it("sends the local device token to protected hub routes", async () => {
@@ -69,7 +102,7 @@ describe("HubClient", () => {
     await client.removePaymentQr(approval);
 
     expect(fetchMock).toHaveBeenNthCalledWith(1, "http://hub.local:3737/settings/payment-qr", {
-      signal: undefined,
+      signal: expect.any(AbortSignal),
       cache: "no-store",
       headers: { "x-device-token": "captain-token" }
     });

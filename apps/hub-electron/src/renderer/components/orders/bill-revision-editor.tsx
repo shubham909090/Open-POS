@@ -1,4 +1,6 @@
+import { printNotice } from "../../lib/print-queue.js";
 import { formatInr, searchMenuItems } from "@gaurav-pos/shared";
+import { FilePenLine } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { hubApi, type MenuItem, type TableOrder } from "../../hub-api.js";
@@ -23,14 +25,18 @@ type RevisionItem = {
 
 function BillRevisionEditor({
   tableOrder,
+  printTestMode,
   menuItems,
   existingPaid,
   onSettled,
   setNotice,
   requestManagerApproval,
   onEditingChange,
+  disabled = false,
 }: {
+  disabled?: boolean;
   tableOrder: TableOrder;
+  printTestMode: boolean;
   menuItems: MenuItem[];
   existingPaid: number;
   onSettled: () => Promise<void>;
@@ -54,7 +60,7 @@ function BillRevisionEditor({
   const operationKeys = useOperationKeys();
   const pendingScopes = useRef<Record<string, unknown>>({});
   const bill = tableOrder.bill;
-  const searchItems = searchMenuItems(menuItems, search);
+  const searchItems = open && search.trim() ? searchMenuItems(menuItems, search) : [];
   const searchOptions = searchItems.flatMap((item) => menuItemVariantOptions(item).map((variant) => ({ item, variant })));
   const searchItemIds = searchOptions.map(({ item, variant }) => `${item.id}-${variant.id ?? "default"}`).join("|");
 
@@ -94,7 +100,7 @@ function BillRevisionEditor({
       setOpen(false);
       onEditingChange?.(false);
       await onSettled();
-      setNotice({ tone: "good", text: "Bill revised and totals refreshed." });
+      setNotice(printNotice("Bill revised.", result.processed, printTestMode ? "test" : "live"));
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
   });
@@ -114,6 +120,7 @@ function BillRevisionEditor({
         name: item.name_snapshot,
         quantity: item.quantity
       }));
+    setSearch("");
     setItems(rows);
     setOpen(true);
     onEditingChange?.(true);
@@ -161,16 +168,18 @@ function BillRevisionEditor({
 
   if (!open) {
     return (
-      <button ref={triggerRef} type="button" className="secondary-button revision-trigger" title={bill.is_nc ? "NC bills cannot be revised here" : existingPaid > 0 ? "Bills with recorded payments cannot be revised here" : undefined} disabled={Boolean(bill.is_nc) || existingPaid > 0} onClick={openEditor}>
-        Revise printed bill
+      <button ref={triggerRef} type="button" className="secondary-button revision-trigger" title={bill.is_nc ? "NC bills cannot be revised here" : existingPaid > 0 ? "Bills with recorded payments cannot be revised here" : undefined} disabled={disabled || Boolean(bill.is_nc) || existingPaid > 0} onClick={openEditor}>
+        Revise bill
       </button>
     );
   }
 
+  const initialQuantities = new Map(tableOrder.items.map((item) => [item.id, item.quantity]));
+  const revisedTotal = items.reduce((total, item) => total + item.quantity * item.pricePaise, 0);
   return (
     <div className="revision-box">
       <div className="revision-head">
-        <strong>Revise bill items</strong>
+        <strong><FilePenLine size={18} aria-hidden="true" /> Revise bill items</strong>
         <button type="button" className="secondary-button" onClick={() => { setOpen(false); onEditingChange?.(false); }}>Cancel</button>
       </div>
       <div className="revision-add-row">
@@ -202,19 +211,24 @@ function BillRevisionEditor({
           title: item.name,
           meta: `${formatInr(item.pricePaise)} each`,
           quantity: item.quantity,
+          changed: (initialQuantities.get(item.orderItemId ?? "") ?? 0) !== item.quantity,
           amount: item.pricePaise * item.quantity,
           onMinus: () => changeQty(item.key, -1),
           onPlus: () => changeQty(item.key, 1)
         }))}
       />
-      <div className="revision-actions"><div><span>Revised items total</span><strong>{formatInr(items.reduce((total, item) => total + item.quantity * item.pricePaise, 0))}</strong></div><button
-        type="button"
-        className="primary-button"
-        disabled={reviseBill.isPending || items.every((item) => item.quantity <= 0)}
-        onClick={() => reviseBill.mutate()}
-      >
-        {reviseBill.isPending ? "Saving revision..." : "Save revised bill"}
-      </button></div>
+      <div className="revision-actions">
+        <span className="revision-approval">Manager approval required</span>
+        <div><span>Revised items total</span><strong>{formatInr(revisedTotal)}</strong></div>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={reviseBill.isPending || items.every((item) => item.quantity <= 0)}
+          onClick={() => reviseBill.mutate()}
+        >
+          {reviseBill.isPending ? "Saving revision…" : "Save revised bill"}
+        </button>
+      </div>
     </div>
   );
 }

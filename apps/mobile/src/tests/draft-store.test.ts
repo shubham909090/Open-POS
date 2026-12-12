@@ -86,3 +86,11 @@ it("serializes a table's slow writes, awaits latest on restore, and clears after
   await Promise.all([write, clear]);
   expect(await loadDraft("slow-A")).toBeNull();
 });
+
+it("keeps the pending send key with its exact draft and rejects mismatched table data", async () => {
+  const submission = { printMode: "kot_print" as const, key: "original-order" };
+  await saveDraft({ tableId: "C", items: [{ menuItemId: "coffee", quantity: 2 }], pax: 3, submission, updatedAt: "now" });
+  expect((await loadDraft("C"))?.submission).toEqual(submission);
+  storage.set("gaurav-pos:draft:D", storage.get("gaurav-pos:draft:C")!);
+  await expect(loadDraft("D")).rejects.toThrow("Invalid table draft");
+});

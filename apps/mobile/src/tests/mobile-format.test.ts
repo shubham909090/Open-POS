@@ -11,6 +11,7 @@ import {
   normaliseHubUrl,
   normalisePax,
   paiseToRupeeInput,
+  parseHubAddress,
   parsePairingPayload,
   stableStringify
 } from "../lib/mobile-format";
@@ -39,6 +40,18 @@ describe("mobile UI formatting helpers", () => {
     expect(payload?.code).toBe("123456");
     expect(parsePairingPayload("123456")).toBeNull();
     expect(parsePairingPayload("not-json")).toBeNull();
+  });
+
+  it("rejects malformed address and QR fields before using them", () => {
+    for (const invalid of ["   ", "http://", "http:///host", "ftp://hub", "user@hub", "hub:65536", "192.168.1", "192.168.0.256", "hub?q=1", "hub#part"]) {
+      expect(parseHubAddress(invalid)).toBeNull();
+    }
+    expect(parseHubAddress(" hub.local:3737/// ")).toBe("http://hub.local:3737");
+    expect(parseHubAddress("https://pos.example.test/hub/")).toBe("https://pos.example.test/hub");
+    const valid = { kind: "gaurav-pos-pairing", hubUrl: "hub.local:3737", code: "123456" };
+    for (const invalid of [{ version: 2 }, { code: 123456 }, { code: "ABCDEF" }, { deviceName: {} }, { role: true }, { expiresAt: [] }, { hubUrl: " " }]) {
+      expect(parsePairingPayload(JSON.stringify({ ...valid, ...invalid }))).toBeNull();
+    }
   });
 
   it("keeps stable operation keys and category tones deterministic", () => {

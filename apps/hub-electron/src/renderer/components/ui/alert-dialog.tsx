@@ -1,6 +1,7 @@
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import { type ReactNode } from "react";
 import { Button, type ButtonProps } from "./button.js";
+import { useDialogFocus } from "./dialog.js";
 
 export function AlertDialog({
   open,
@@ -23,26 +24,31 @@ export function AlertDialog({
   onConfirm: () => void;
   children?: ReactNode;
 }) {
+  const { content, restoreFocus } = useDialogFocus(open);
   return (
     <AlertDialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialogPrimitive.Portal>
-        <AlertDialogPrimitive.Overlay className="fixed inset-0 z-40 bg-ink/55 backdrop-blur-sm" />
-        <AlertDialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 grid w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-danger/30 bg-panel p-5 shadow-2xl outline-none">
-          <AlertDialogPrimitive.Title className="text-lg font-semibold text-ink">
+        <AlertDialogPrimitive.Overlay className="dialog-overlay" />
+        <AlertDialogPrimitive.Content
+          ref={content}
+          onCloseAutoFocus={restoreFocus}
+          className={confirmVariant === "danger" ? "dialog-surface decision-dialog dialog-danger" : "dialog-surface decision-dialog"}
+        >
+          <AlertDialogPrimitive.Title className="dialog-title">
             {title}
           </AlertDialogPrimitive.Title>
           {description ? (
-            <AlertDialogPrimitive.Description className="text-sm text-muted">
+            <AlertDialogPrimitive.Description className="dialog-copy">
               {description}
             </AlertDialogPrimitive.Description>
           ) : null}
           {children}
-          <div className="flex items-center justify-end gap-2">
+          <div className="decision-actions">
             <AlertDialogPrimitive.Cancel asChild>
-              <Button variant="secondary">{cancel}</Button>
+              <Button type="button" variant="secondary">{cancel}</Button>
             </AlertDialogPrimitive.Cancel>
             <AlertDialogPrimitive.Action asChild>
-              <Button variant={confirmVariant} onClick={onConfirm}>{confirm}</Button>
+              <Button type="button" variant={confirmVariant} onClick={onConfirm}>{confirm}</Button>
             </AlertDialogPrimitive.Action>
           </div>
         </AlertDialogPrimitive.Content>

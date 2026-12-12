@@ -95,7 +95,26 @@ export function getOrderReadModel(db: SqliteDatabase, orderId: string): unknown 
   };
 }
 
-export function listPrintJobReadModels(db: SqliteDatabase, limit: number): unknown[] {
+// Keep the frequent bootstrap response small while counting every unresolved
+// ticket, including failures older than the recent activity window.
+export function getPrintQueueCounts(db: SqliteDatabase) {
+  const rows = db.prepare<[], { status: string; count: number }>(
+    "SELECT status, COUNT(*) AS count FROM print_jobs WHERE status IN ('failed', 'interrupted', 'pending', 'printing') GROUP BY status"
+  ).all();
+  const counts = { failed: 0, active: 0, pending: 0 };
+  for (const { status, count } of rows) {
+    if (status === "pending") counts.pending = count;
+    if (status === "pending" || status === "printing") counts.active += count;
+    else counts.failed += count;
+  }
+  return counts;
+}
+
+export type QueueFilter = "failed" | "active";
+
+export function listPrintJobReadModels(db: SqliteDatabase, limit: number, filter?: QueueFilter, offset = 0): unknown[] {
+  const where = filter === "failed" ? "WHERE p.status IN ('failed', 'interrupted')"
+    : filter === "active" ? "WHERE p.status IN ('pending', 'printing')" : "";
   return db
     .prepare(
       `SELECT p.id, p.target_type, p.target_id, p.production_unit_id, p.printer_host, p.printer_port, p.printer_name,
@@ -106,10 +125,11 @@ export function listPrintJobReadModels(db: SqliteDatabase, limit: number): unkno
        LEFT JOIN kots k ON p.target_type IN ('KOT', 'BOT') AND p.target_id = k.id
        LEFT JOIN orders o ON o.id = COALESCE(b.order_id, k.order_id)
        LEFT JOIN restaurant_tables t ON t.id = o.table_id
-       ORDER BY p.created_at DESC
-       LIMIT ?`
+       ${where}
+       ORDER BY p.created_at DESC, p.rowid DESC
+       LIMIT ? OFFSET ?`
     )
-    .all(limit);
+    .all(limit, offset);
 }
 
 export function getSyncStatusReadModel(orm: HubOrm, db: SqliteDatabase): unknown {

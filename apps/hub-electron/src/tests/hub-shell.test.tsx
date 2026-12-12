@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("Hub shell PIN flow", () => {
+  beforeEach(() => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  });
+
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -32,6 +36,23 @@ describe("Hub shell PIN flow", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Manager PIN")).toBeTruthy());
   });
+
+  it("offers a PIN prompt instead of guessing print status and keeps a rejected PIN error in the dialog", async () => {
+    const { App } = await importAppWithSession({ managerPinConfigured: true });
+    const { hubApi } = await import("../renderer/hub-api.js");
+    vi.mocked(hubApi.unlockAdminSession).mockRejectedValue(new Error("Manager PIN is incorrect"));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Enter PIN" }));
+    expect(screen.queryByText("Test printing")).toBeNull();
+    const dialog = within(await screen.findByRole("dialog", { name: "Unlock setup" }));
+    fireEvent.change(dialog.getByLabelText("Manager PIN"), { target: { value: "1122" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Unlock setup" }));
+    expect((await dialog.findByRole("alert")).textContent).toBe("Manager PIN is incorrect");
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enter PIN" }));
+    expect(screen.getByLabelText<HTMLInputElement>("Manager PIN").value).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 async function importAppWithSession(options: { managerPinConfigured: boolean }) {
@@ -40,7 +61,8 @@ async function importAppWithSession(options: { managerPinConfigured: boolean }) 
     setAuthToken: vi.fn(),
     hubApi: {
       adminSessionStatus: vi.fn().mockResolvedValue({ managerPinConfigured: options.managerPinConfigured }),
-      bootstrap: vi.fn().mockRejectedValue(new Error("Setup is locked")),
+      bootstrap: vi.fn().mockRejectedValue(Object.assign(new Error("Setup is locked"), { status: 401 })),
+      restaurantBranding: vi.fn().mockResolvedValue({ branding: { restaurantName: "Saffron Table" } }),
       setManagerPin: vi.fn().mockResolvedValue({ managerPinConfigured: true }),
       unlockAdminSession: vi.fn().mockResolvedValue({ token: "admin-session-token" }),
       lockAdminSession: vi.fn().mockResolvedValue({ locked: true })

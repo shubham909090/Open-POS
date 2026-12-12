@@ -1,3 +1,4 @@
+import type { DeliveryOrder, DeliveryProvider, DeliveryStage, ManualDelivery } from "@gaurav-pos/shared";
 import { relations, sql } from "drizzle-orm";
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -528,6 +529,34 @@ export const idempotencyRecords = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.key, table.route] })]
 );
+
+// Staging and production channels are isolated by environment and UrbanPiper business.
+export const deliveryChannels = sqliteTable("delivery_channels", {
+  scope: text("scope").notNull(),
+  provider: text("provider").$type<DeliveryProvider>().notNull(),
+  storeRef: text("store_ref").notNull(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull(),
+  lastReceivedAt: text("last_received_at")
+}, (t) => [primaryKey({ columns: [t.scope, t.provider] })]);
+
+export const deliveryOrders = sqliteTable("delivery_orders", {
+  id: text("id").primaryKey(),
+  scope: text("scope").notNull(),
+  remoteId: text("remote_id"),
+  storeRef: text("store_ref"),
+  provider: text("provider").$type<DeliveryProvider>().notNull(),
+  reference: text("reference").notNull(),
+  details: text("details", { mode: "json" }).$type<Omit<ManualDelivery, "provider" | "reference">>().notNull(),
+  stage: text("stage").$type<DeliveryStage>().notNull(),
+  placedAt: text("placed_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  changes: text("changes", { mode: "json" }).$type<DeliveryOrder["changes"]>().notNull(),
+  cancellationRequested: integer("cancellation_requested", { mode: "boolean" }).notNull().default(false)
+}, (t) => [
+  uniqueIndex("delivery_remote_id").on(t.scope, t.remoteId),
+  uniqueIndex("delivery_manual_ref").on(t.provider, t.reference).where(sql`scope = 'manual'`),
+  index("delivery_stage_time").on(t.scope, t.stage, t.updatedAt)
+]);
 
 export const floorRelations = relations(floors, ({ many }) => ({
   tables: many(restaurantTables)

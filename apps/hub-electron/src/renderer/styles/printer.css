@@ -1,21 +1,32 @@
-/* Shared payment destination: centered presentation, one change toolbar. */
-.payment-qr-panel { display: grid; gap: 24px; }
-.payment-qr-heading { display: flex; align-items: center; justify-content: flex-end; }
-.payment-qr-heading > div { display: none; }
+/* Keep the uploaded QR at its original proportions with a white quiet zone. */
+.payment-qr-panel { display: grid; min-width: 0; gap: 16px; }
+.payment-qr-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.payment-qr-heading h3 { margin: 0; font-size: 16px; font-weight: 650; }
 .payment-qr-lock { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-.payment-qr-content { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: center; gap: 32px; }
-.payment-qr-paper { display: grid; justify-items: center; gap: 8px; text-align: center; }
-.payment-qr-paper img { width: 224px; max-width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; }
-.payment-qr-paper > svg { margin-block: 40px; color: var(--muted); }
-.payment-qr-paper strong { font-size: 16px; font-weight: 600; }
-.payment-qr-paper small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.payment-qr-options { display: grid; min-width: 0; gap: 16px; }
-.payment-qr-options > small, .payment-qr-hint { font-size: 12px; color: var(--muted); }
+.payment-qr-content { display: grid; grid-template-columns: minmax(184px, 252px) minmax(0, 1fr); align-items: start; gap: 24px; }
+.payment-qr-paper { display: grid; justify-items: center; min-width: 0; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--panel); text-align: center; box-shadow: var(--shadow); }
+.payment-qr-paper.pending { border-color: var(--warning-line); color: var(--warning); }
+.payment-qr-paper img { width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; }
+.payment-qr-paper > svg { margin: 26px auto; color: var(--teal); }
+.payment-qr-paper strong { margin-top: 6px; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.payment-qr-paper small, .payment-qr-options small, .payment-qr-sizes p { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.payment-qr-options { display: grid; min-width: 0; max-width: 580px; gap: 12px; }
 .payment-qr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.payment-qr-actions:empty { display: none; }
 .payment-qr-actions > button, .payment-qr-download { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.payment-qr-download { min-height: var(--control-height); padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); text-decoration: none; font-size: 13px; color: var(--ink); }
+.payment-qr-download { min-height: var(--control-height); padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); text-decoration: none; font-size: 13px; font-weight: 600; color: var(--ink); }
 .payment-qr-remove { margin-left: auto; background: transparent; color: var(--danger); }
-@media(max-width: 760px) { .payment-qr-content { grid-template-columns: 1fr; gap: 24px; } .payment-qr-options { justify-items: center; text-align: center; } }
+.payment-qr-remove:hover:not(:disabled) { background: var(--danger-soft); }
+.payment-qr-sizes { display: grid; gap: 8px; padding: 14px; background: var(--wash); border-radius: var(--control-radius); }
+.payment-qr-sizes h4 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; }
+.payment-qr-sizes h4 svg { color: var(--teal); }
+.payment-qr-sizes dl > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 4px; font-size: 13px; }
+.payment-qr-sizes dt { overflow-wrap: anywhere; }
+.payment-qr-sizes dd { font-weight: 650; white-space: nowrap; }
+@container (max-width: 570px) {
+  .payment-qr-content { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .payment-qr-paper { width: min(100%, 252px); justify-self: center; }
+}
 .printer-choice-panel {
   @apply grid gap-3;
 }

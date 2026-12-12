@@ -1,8 +1,10 @@
+import { readDeliveryConfig, type DeliveryConfig } from "./config/delivery.js";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join, resolve } from "node:path";
 
 export interface HubConfig {
+  delivery: DeliveryConfig;
   host: string;
   port: number;
   databasePath: string;
@@ -71,6 +73,7 @@ export function loadHubConfig(env = process.env): HubConfig {
   const fileEnv = loadHubEnvFiles(env);
   const source = { ...fileEnv, ...env };
   return {
+    delivery: readDeliveryConfig(source),
     host: source.HUB_HOST ?? "0.0.0.0",
     port: Number(source.HUB_PORT ?? 3737),
     databasePath: source.HUB_DATABASE_PATH ?? join(defaultAppDataRoot(source), "data", "hub.sqlite"),

@@ -1,7 +1,8 @@
 import { useRef, type Dispatch, type SetStateAction } from "react";
 import { Alert } from "react-native";
-import type { OrderItemInput } from "@gaurav-pos/shared";
+import { printOutcome, type OrderItemInput, type PrinterOutputMode } from "@gaurav-pos/shared";
 
+import type { DraftOrder } from "../lib/draft-store";
 import type { HubBootstrap, HubClient, HubOrder, RequestOptions } from "../lib/hub-client";
 import { approvalPayload, normalisePax } from "../lib/mobile-format";
 import type { ConnectionState, MobileOrderStateItem, OrderStateSaveMode, PaymentMethod, PrintMode, ViewMode } from "../lib/mobile-types";
@@ -10,6 +11,7 @@ import { orderMatchesTable } from "../lib/table-selection";
 
 type TableServiceActionsInput = {
   client: HubClient;
+  printerOutputMode?: PrinterOutputMode;
   connection: ConnectionState;
   currentOrder: HubOrder | null;
   deviceName: string;
@@ -19,7 +21,7 @@ type TableServiceActionsInput = {
   operationKey: (name: string, scope?: unknown) => string;
   clearOperationKey: (name: string, scope?: unknown) => void;
   pax: string;
-  persistDraft: (nextItems?: OrderItemInput[], nextPax?: string) => Promise<void>;
+  persistDraft: (nextItems?: OrderItemInput[], nextPax?: string, submission?: DraftOrder["submission"]) => Promise<DraftOrder | null>;
   clearSelectedTableDraft: () => Promise<void>;
   refresh: (showSpinner?: boolean) => Promise<void>;
   loadTableOrder: (tableId: string) => Promise<void>;
@@ -31,12 +33,13 @@ type TableServiceActionsInput = {
   sending: boolean;
   setMessage: Dispatch<SetStateAction<string>>;
   setMode: Dispatch<SetStateAction<ViewMode>>;
-  setSelectedTableId: (tableId: string | null) => void;
+  setSelectedTableId: (tableId: string) => Promise<void>;
   setSending: Dispatch<SetStateAction<boolean>>;
 };
 
 export function useTableServiceActions({
   client,
+  printerOutputMode,
   connection,
   currentOrder,
   deviceName,
@@ -58,12 +61,54 @@ export function useTableServiceActions({
   sending,
   setMessage,
   setMode,
-  setSelectedTableId,
+  setSelectedTableId: openTransferredTable,
   setSending,
 }: TableServiceActionsInput) {
-  const submitInFlight = useRef(false);
-  function canUseSelectedOrder() {
-    if (isCurrentSelection() && orderMatchesTable(currentOrder, selectedTableId)) return true;
+  // State alone does not guard against two taps in the same native event batch.
+  const actionInFlight = useRef(false);
+  const latestOrder = useRef(currentOrder);
+  latestOrder.current = currentOrder;
+
+  function beginAction() {
+    if (sending || actionInFlight.current) return false;
+    actionInFlight.current = true;
+    setSending(true);
+    return true;
+  }
+
+  function endAction() {
+    actionInFlight.current = false;
+    setSending(false);
+  }
+
+  async function refreshTable(tableId: string, success: string) {
+    if (!isCurrentSelection()) return;
+    try {
+      await refresh(false);
+      if (isCurrentSelection()) await loadTableOrder(tableId);
+    } catch {
+      success += " Refresh the table to see the latest items.";
+    }
+    if (isCurrentSelection()) setMessage(success);
+  }
+
+  async function finishDraft(tableId: string, success: string) {
+    if (!isCurrentSelection()) return;
+    try {
+      await clearSelectedTableDraft();
+    } catch {
+      success += " Could not remove the saved phone draft. Do not send it again.";
+    }
+    if (!isCurrentSelection()) return;
+    setMode("ticket");
+    await refreshTable(tableId, success);
+  }
+
+  function canUseSelectedOrder(allowEmpty = false) {
+    const latest = latestOrder.current;
+    const matches = currentOrder ? orderMatchesTable(currentOrder, selectedTableId) : allowEmpty;
+    if (isCurrentSelection() && matches && latest?.order.id === currentOrder?.order.id &&
+        latest?.bill?.id === currentOrder?.bill?.id) return true;
     setMessage("Reload this table before continuing.");
     return false;
   }
@@ -81,7 +126,7 @@ export function useTableServiceActions({
   }
 
   async function submitOrder(printMode: PrintMode) {
-    if (sending || submitInFlight.current) return;
+    if (sending || actionInFlight.current) return;
     if (!isCurrentSelection()) return;
     if (!selectedTableId) {
       setMessage("Choose a table first.");
@@ -94,15 +139,18 @@ export function useTableServiceActions({
       return;
     }
     if (connection !== "online") {
-      await persistDraft();
-      setMessage("Draft saved on this phone. Reconnect to the hub to send these items.");
+      const saved = await persistDraft();
+      if (saved && isCurrentSelection()) setMessage("Draft saved on this phone. Reconnect to the hub to send these items.");
       return;
     }
-    submitInFlight.current = true;
+    if (normalisePax(pax) > 99) {
+      setMessage("Enter up to 99 guests before sending.");
+      return;
+    }
+    if (!beginAction()) return;
     try {
-      setSending(true);
       if (!(await confirmSendKot(printMode))) return;
-      if (!isCurrentSelection()) return;
+      if (!canUseSelectedOrder(true)) return;
       const input = {
         tableId: selectedTableId,
         pax: normalisePax(pax),
@@ -111,18 +159,16 @@ export function useTableServiceActions({
         items
       };
       const scope = { tableId: selectedTableId, items, pax: normalisePax(pax), printMode };
-      await client.submitOrder(input, { idempotencyKey: operationKey("mobile-order", scope) });
+      const draft = await persistDraft(items, pax, { printMode, key: operationKey("mobile-order", scope) });
+      if (!draft?.submission || !canUseSelectedOrder(true)) return;
+      const result = await client.submitOrder(input, { idempotencyKey: draft.submission.key });
       clearOperationKey("mobile-order", scope);
-      await clearSelectedTableDraft();
-      await refresh(false);
-      await loadTableOrder(selectedTableId);
-      setMode("ticket");
-      setMessage(printMode === "kot" ? "KOT saved. New items are cleared; sent items stay on the table check." : "Print and KOT sent. New items are cleared; sent items stay on the table check.");
+      await finishDraft(selectedTableId, printMode === "kot"
+        ? "KOT saved." : printOutcome("KOT saved.", result?.processed, printerOutputMode).text);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not send order.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not send order.");
     } finally {
-      submitInFlight.current = false;
-      setSending(false);
+      endAction();
     }
   }
 
@@ -136,22 +182,23 @@ export function useTableServiceActions({
       setMessage("Reconnect to the hub before shifting a table.");
       return;
     }
+    if (!beginAction()) return;
     try {
-      setSending(true);
-      await client.moveTable({
+      const result = await client.moveTable({
         fromTableId: selectedTableId,
         toTableId,
         reason: "Shifted from captain app"
       });
+      if (!isCurrentSelection()) return;
       await refresh(false);
-      setSelectedTableId(toTableId);
-      await loadTableOrder(toTableId);
-      setMode("ticket");
-      setMessage("Table transferred. Source and target checks have been refreshed.");
+      if (isCurrentSelection()) await openTransferredTable(toTableId);
+      if (result?.processed?.failed || result?.processed?.skipped) {
+        setMessage(printOutcome("Table transferred.", result.processed, printerOutputMode).text);
+      }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not shift table.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not shift table.");
     } finally {
-      setSending(false);
+      endAction();
     }
   }
 
@@ -165,21 +212,20 @@ export function useTableServiceActions({
       setMessage("Reconnect to the hub before shifting items.");
       return;
     }
+    if (!beginAction()) return;
     try {
-      setSending(true);
-      await client.moveItems({
+      const result = await client.moveItems({
         fromTableId: selectedTableId,
         toTableId,
         reason: "Items shifted from captain app",
         items: [{ orderItemId, quantity }]
       });
-      await refresh(false);
-      await loadTableOrder(selectedTableId);
-      setMessage("Item quantity transferred. The table checks have been refreshed.");
+      await refreshTable(selectedTableId, result?.processed?.failed || result?.processed?.skipped
+        ? printOutcome("Items transferred.", result.processed, printerOutputMode).text : "Items transferred.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not shift item.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not shift item.");
     } finally {
-      setSending(false);
+      endAction();
     }
   }
 
@@ -189,21 +235,19 @@ export function useTableServiceActions({
       setMessage("Send items first, then generate the bill.");
       return;
     }
+    if (!beginAction()) return;
     try {
-      setSending(true);
       const printerSlot = await chooseBillPrinter("Print bill where?");
       if (!printerSlot) return;
       if (!canUseSelectedOrder()) return;
       const trimmedCustomerName = customerName?.trim() || undefined;
       const scope = { orderId: currentOrder.order.id, printerSlot, customerName: trimmedCustomerName };
-      await client.generateBill(currentOrder.order.id, { idempotencyKey: operationKey("mobile-bill-generate", scope), printerSlot, customerName: trimmedCustomerName });
-      await refresh(false);
-      await loadTableOrder(selectedTableId);
-      setMessage("Bill generated and print queued for this table.");
+      const result = await client.generateBill(currentOrder.order.id, { idempotencyKey: operationKey("mobile-bill-generate", scope), printerSlot, customerName: trimmedCustomerName });
+      await refreshTable(selectedTableId, printOutcome("Bill generated.", result?.processed, printerOutputMode).text);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not generate bill.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not generate bill.");
     } finally {
-      setSending(false);
+      endAction();
     }
   }
 
@@ -217,23 +261,22 @@ export function useTableServiceActions({
       setMessage("Choose a running or billed table first.");
       return;
     }
+    if (!beginAction()) return;
     try {
-      setSending(true);
       const approval = managerApproval ? approvalPayload(managerApproval.pin, managerApproval.reason, deviceName).managerApproval : undefined;
       const scope = { orderId: currentOrder.order.id, saveMode, stateItems, approval };
-      await client.updateOrderState(
+      const result = await client.updateOrderState(
         currentOrder.order.id,
         { saveMode, items: stateItems, ...(approval ? { managerApproval: approval } : {}) },
         { idempotencyKey: operationKey("mobile-order-state", scope) }
       );
       clearOperationKey("mobile-order-state", scope);
-      await refresh(false);
-      await loadTableOrder(selectedTableId);
-      setMessage(saveMode === "save" ? "Table state saved. No KDS or print update was sent." : "Table state saved and modification tickets were sent.");
+      await refreshTable(selectedTableId, saveMode === "save" ? "Table state saved. No KDS or print update was sent."
+        : printOutcome("Table changes saved.", result?.processed, printerOutputMode).text);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save table state.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not save table state.");
     } finally {
-      setSending(false);
+      endAction();
     }
   }
 
@@ -243,20 +286,20 @@ export function useTableServiceActions({
       setMessage("Generate the bill before reprinting.");
       return;
     }
+    if (!beginAction()) return;
     try {
-      setSending(true);
       const printerSlot = await chooseBillPrinter("Reprint bill where?");
       if (!printerSlot) return;
       if (!canUseSelectedOrder()) return;
       const payload = approvalPayload(pin, reason, deviceName);
       const scope = { billId: currentOrder.bill.id, payload, printerSlot };
-      await client.reprintBill(currentOrder.bill.id, payload, { idempotencyKey: operationKey("mobile-bill-reprint", scope), printerSlot });
+      const result = await client.reprintBill(currentOrder.bill.id, payload, { idempotencyKey: operationKey("mobile-bill-reprint", scope), printerSlot });
       clearOperationKey("mobile-bill-reprint", scope);
-      setMessage("Bill reprint queued.");
+      if (isCurrentSelection()) setMessage(printOutcome("Reprint approved.", result?.processed, printerOutputMode).text);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not reprint bill.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not reprint bill.");
     } finally {
-      setSending(false);
+      endAction();
     }
   }
 
@@ -266,22 +309,20 @@ export function useTableServiceActions({
       setMessage("Generate the bill before marking NC.");
       return;
     }
+    if (!beginAction()) return;
     try {
-      setSending(true);
       const printerSlot = await chooseBillPrinter("Print NC bill where?");
       if (!printerSlot) return;
       if (!canUseSelectedOrder()) return;
       const payload = approvalPayload(pin, reason, deviceName);
       const scope = { billId: currentOrder.bill.id, payload, printerSlot };
-      await client.markBillNc(currentOrder.bill.id, payload, { idempotencyKey: operationKey("mobile-bill-nc", scope), printerSlot });
+      const result = await client.markBillNc(currentOrder.bill.id, payload, { idempotencyKey: operationKey("mobile-bill-nc", scope), printerSlot });
       clearOperationKey("mobile-bill-nc", scope);
-      await refresh(false);
-      await loadTableOrder(selectedTableId);
-      setMessage("NC bill saved and print queued.");
+      await refreshTable(selectedTableId, printOutcome("NC bill saved.", result?.processed, printerOutputMode).text);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not mark NC bill.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not mark NC bill.");
     } finally {
-      setSending(false);
+      endAction();
     }
   }
 
@@ -296,18 +337,16 @@ export function useTableServiceActions({
       setMessage("Generate the bill before taking payment.");
       return;
     }
+    if (!beginAction()) return;
     try {
-      setSending(true);
       const scope = { billId: currentOrder.bill.id, existingPaid: currentOrder.bill.paid_paise ?? 0, input };
       await client.settleBill(currentOrder.bill.id, input, { idempotencyKey: operationKey("mobile-bill-settle", scope) });
       clearOperationKey("mobile-bill-settle", scope);
-      await refresh(false);
-      await loadTableOrder(selectedTableId);
-      setMessage("Payment saved. Table status has been refreshed.");
+      await refreshTable(selectedTableId, "Payment saved. Table status has been refreshed.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not punch bill.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not punch bill.");
     } finally {
-      setSending(false);
+      endAction();
     }
   }
 
@@ -321,23 +360,20 @@ export function useTableServiceActions({
       setMessage("Add new dishes before revising this bill.");
       return;
     }
+    if (!beginAction()) return;
     try {
-      setSending(true);
       const payload = {
         ...approvalPayload(pin, reason, deviceName),
         items: buildBillRevisionItems(sentItems, items)
       };
       const scope = { billId: currentOrder.bill.id, payload };
-      await client.reviseBill(currentOrder.bill.id, payload, { idempotencyKey: operationKey("mobile-bill-revise", scope) });
+      const result = await client.reviseBill(currentOrder.bill.id, payload, { idempotencyKey: operationKey("mobile-bill-revise", scope) });
       clearOperationKey("mobile-bill-revise", scope);
-      await clearSelectedTableDraft();
-      await refresh(false);
-      await loadTableOrder(selectedTableId);
-      setMessage("Bill revised. Latest bill is ready for payment or print.");
+      await finishDraft(selectedTableId, printOutcome("Bill revised.", result?.processed, printerOutputMode).text);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not revise bill.");
+      if (isCurrentSelection()) setMessage(error instanceof Error ? error.message : "Could not revise bill.");
     } finally {
-      setSending(false);
+      endAction();
     }
   }
 

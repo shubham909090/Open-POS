@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudDownload } from "lucide-react";
+import { CircleAlert, CloudDownload, DatabaseBackup, ReceiptText, Server, Wifi, type LucideIcon } from "lucide-react";
 import { useContext } from "react";
 
 import { hubApi } from "../../hub-api.js";
@@ -21,6 +21,7 @@ export function AppUpdatePanel({ setNotice }: { setNotice: NoticeSetter }) {
     queryKey: ["app-update-status"],
     queryFn: hubApi.updateStatus,
     enabled: active,
+    retry: false,
   });
   const installOnlineUpdate = useMutation({
     mutationFn: () => {
@@ -28,8 +29,8 @@ export function AppUpdatePanel({ setNotice }: { setNotice: NoticeSetter }) {
       return hubApi.installOnlineUpdate();
     },
     onMutate: () => useHubStore.getState().setUpdating(true),
-    onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: ["app-update-status"] });
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["app-update-status"] });
       if ("installing" in result) {
         setNotice({
           tone: "good",
@@ -45,6 +46,7 @@ export function AppUpdatePanel({ setNotice }: { setNotice: NoticeSetter }) {
     },
     onError: (error) => {
       useHubStore.getState().setUpdating(false);
+      void queryClient.invalidateQueries({ queryKey: ["app-update-status"] });
       setNotice({ tone: "bad", text: messageOf(error) });
     },
   });
@@ -52,94 +54,58 @@ export function AppUpdatePanel({ setNotice }: { setNotice: NoticeSetter }) {
   const status = updateStatus.data;
   const online = status?.online;
   const activeOrderCount = status?.activeOrderCount ?? 0;
-  const busy =
-    installOnlineUpdate.isPending ||
-    online?.status === "checking" ||
-    online?.status === "downloading" ||
-    online?.status === "installing";
-  const updateDisabled = busy || !status || online?.enabled === false || unsentItems > 0;
-  const rollbackReady = Boolean(
-    status && (status.rollbackAvailable || status.baselineRegistered),
-  );
-  const unavailable = updateStatus.isError && !status;
-  const pendingLabel = unavailable ? "Status unavailable" : "Loading";
-  const onlineReady = online?.enabled && online.status !== "error";
-  const rollbackCardClass = status
-    ? rollbackReady
-      ? "update-status-card ready"
-      : "update-status-card warning"
-    : "update-status-card";
-  const rollbackBadgeClass = status
-    ? rollbackReady
-      ? "record-status active"
-      : "record-status warning"
-    : "record-status disabled";
+  const busy = installOnlineUpdate.isPending || (online &&
+    ["checking", "available", "downloading", "downloaded", "installing"].includes(online.status));
+  const updateDisabled = busy || !status || !online?.enabled || unsentItems > 0 || updateStatus.isError;
+  const failed = online?.status === "error";
+  const previousAttempt = failed && status?.pending;
+  const backupName = online?.lastBackupFileName ?? status?.previous?.preUpdateBackupFileName;
+  const rollbackReady = status?.rollbackAvailable || status?.baselineRegistered;
 
   return (
-    <section className="panel app-update-panel">
-      <p className="update-version">{status ? `App ${status.appVersion} · DB ${status.dbSchemaVersion}` : unavailable ? "Update status unavailable" : "Loading update status…"}</p>
-      {!unavailable ? <div className="update-status-grid">
-        <article
-          className={
-            onlineReady
-              ? "update-status-card ready"
-              : "update-status-card warning"
-          }
-        >
+    <section className="panel app-update-panel" aria-label="Hub update">
+      <header className="update-version">
+        <Server size={21} aria-hidden />
+        <div>
+          <strong>Gaurav POS Hub</strong>
+          <p role="status">{status ? `App ${status.appVersion} · DB ${status.dbSchemaVersion}` :
+            updateStatus.isError ? "Update status unavailable" : "Loading update status…"}</p>
+        </div>
+      </header>
+      {failed && (
+        <section role="alert" className="update-recovery">
+          <CircleAlert size={18} aria-hidden />
           <div>
-            <strong>Online updater</strong>
-            <span>
-              {online
-                ? onlineStatusText(
-                    online.status,
-                    online.availableVersion,
-                    online.downloadPercent,
-                  )
-                : pendingLabel}
-            </span>
+            <strong>{previousAttempt ? `Version ${previousAttempt.version} did not install` : "Update interrupted"}</strong>
+            <p>{online.message ?? "Check your connection and try again."}</p>
+            {previousAttempt && <details>
+              <summary>Installer and backup details</summary>
+              <p>Downloaded installer</p>
+              <code>{previousAttempt.installerPath}</code>
+              {backupName && <>
+                <p>Pre-update backup</p>
+                <code>{backupName}</code>
+              </>}
+            </details>}
           </div>
-          <span
-            className={
-              onlineReady ? "record-status active" : "record-status warning"
-            }
-          >
-            {online ? online.status === "error" ? "Needs attention" : online.enabled ? "Ready" : "Unavailable" : pendingLabel}
-          </span>
-        </article>
-        <article
-          className={
-            !status ? "update-status-card" : activeOrderCount === 0
-              ? "update-status-card ready"
-              : "update-status-card warning"
-          }
-        >
-          <div>
-            <strong>Running orders</strong>
-            <span>{status ? `${activeOrderCount} must be closed before update install` : "Waiting for the hub status"}</span>
-          </div>
-          <span
-            className={
-              !status ? "record-status disabled" : activeOrderCount === 0
-                ? "record-status active"
-                : "record-status warning"
-            }
-          >
-            {status ? activeOrderCount === 0 ? "Clear" : "Blocked" : pendingLabel}
-          </span>
-        </article>
-        <article className={rollbackCardClass}>
-          <div>
-            <strong>Rollback</strong>
-            <span>{status ? rollbackStatusText(status) : pendingLabel}</span>
-          </div>
-          <span className={rollbackBadgeClass}>
-            {status ? (rollbackReady ? "Ready" : "Backup only") : pendingLabel}
-          </span>
-        </article>
-      </div> : null}
-      <div className="update-action-card github-update-card">
-        {unsentItems > 0 ? <p className="warning-text" role="status">{unsentUpdateMessage} {unsentItems} unsent item{unsentItems === 1 ? "" : "s"}.</p> : null}
+        </section>
+      )}
+      {status && online && <div className="update-status-grid">
+        <UpdateRow icon={Wifi} title="Online updater" ready={online.enabled && !failed}
+          badge={failed ? "Needs attention" : !online.enabled ? "Unavailable" : busy ? "Working" : "Ready"}
+          detail={failed ? `Running version ${status.appVersion}` :
+            onlineStatusText(online.status, online.availableVersion, online.downloadPercent)} />
+        <UpdateRow icon={ReceiptText} title="Running orders" ready={activeOrderCount === 0}
+          badge={activeOrderCount ? "Blocked" : "Clear"}
+          detail={activeOrderCount === 0 ? "All orders are closed" :
+            `Close or settle ${activeOrderCount} running order${activeOrderCount === 1 ? "" : "s"} before updating.`} />
+        <UpdateRow icon={DatabaseBackup} title="Rollback" ready={Boolean(rollbackReady)}
+          badge={rollbackReady ? "Ready" : "Backup only"} detail={rollbackStatusText(status)} />
+      </div>}
+      {status && <div className="update-action-card">
+        {unsentItems > 0 && <p className="warning-text" role="status">{unsentUpdateMessage} {unsentItems} unsent item{unsentItems === 1 ? "" : "s"}.</p>}
         <div className="update-action-row">
+          <p>Hub saves a backup and closes for Windows setup. Keep this PC on until Hub reopens.</p>
           <button
             type="button"
             className="primary-button"
@@ -161,13 +127,11 @@ export function AppUpdatePanel({ setNotice }: { setNotice: NoticeSetter }) {
               installOnlineUpdate.mutate();
             }}
           >
-            <CloudDownload size={18} /> {busy ? "Updating..." : "Update app"}
+            <CloudDownload size={18} aria-hidden /> {busy ? "Updating…" : failed ? "Retry update" : "Update app"}
           </button>
         </div>
-        {online?.message ? (
-          <p className="warning-text">{online.message}</p>
-        ) : null}
-      </div>
+        {!failed && online?.message && <p className="soft-note">{online.message}</p>}
+      </div>}
       {updateStatus.error ? (
         <div role="alert" className="settings-info-row">
           <p className="warning-text">{messageOf(updateStatus.error)}</p>
@@ -182,6 +146,18 @@ export function AppUpdatePanel({ setNotice }: { setNotice: NoticeSetter }) {
         </div>
       ) : null}
     </section>
+  );
+}
+
+function UpdateRow({ icon: Icon, title, ready, badge, detail }: {
+  icon: LucideIcon; title: string; ready: boolean; badge: string; detail: string;
+}) {
+  return (
+    <article className={`update-status-card ${ready ? "ready" : "warning"}`}>
+      <Icon size={17} aria-hidden />
+      <div><strong>{title}</strong><span>{detail}</span></div>
+      <span className={`record-status ${ready ? "active" : "warning"}`}>{badge}</span>
+    </article>
   );
 }
 
@@ -212,5 +188,5 @@ function onlineStatusText(
   if (status === "up_to_date") return "Up to date";
   if (status === "error") return "Needs attention";
   if (status === "disabled") return "Unavailable";
-  return "Ready";
+  return "Checks for a newer version before installing";
 }

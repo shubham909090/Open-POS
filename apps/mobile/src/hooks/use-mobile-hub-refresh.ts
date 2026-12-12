@@ -1,6 +1,7 @@
 import {
   useEffect,
   useRef,
+  useState,
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
@@ -21,6 +22,7 @@ import {
   MOBILE_REALTIME_REFRESH_DEBOUNCE_MS,
   MOBILE_REFRESH_INTERVAL_MS,
   nextConnectionAfterRefresh,
+  withHubTimeout,
 } from "../lib/connection-health";
 import { getKitchenRefreshTarget } from "../lib/kitchen-refresh-target";
 import type { ConnectionState } from "../lib/mobile-types";
@@ -95,8 +97,13 @@ export function useMobileHubRefresh({
   const connectionMessageRef = useRef("Checking hub connection...");
   const currentClient = useRef(client);
   currentClient.current = client;
+  const activeDay = useRef(selectedHistoryDayId);
+  const activeKitchen = useRef(kitchenUnitId);
+  activeDay.current = selectedHistoryDayId;
+  activeKitchen.current = kitchenUnitId;
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
+  const [deliveryRevision, setDeliveryRevision] = useState(0);
 
   function showConnectionMessage(message: string) {
     connectionMessageRef.current = message;
@@ -106,15 +113,18 @@ export function useMobileHubRefresh({
   useEffect(() => {
     let alive = true;
     async function hydrate() {
-      const [savedHubUrl, savedToken] = await Promise.all([
-        getHubUrl(),
-        getDeviceToken(),
-      ]);
-      if (!alive) return;
-      setHubUrlState(savedHubUrl);
-      setDeviceTokenState(savedToken);
-      hydrateDrafts(savedHubUrl, savedToken);
-      setInitializing(false);
+      try {
+        const [savedHubUrl, savedToken] = await Promise.all([getHubUrl(), getDeviceToken()]);
+        if (!alive) return;
+        setHubUrlState(savedHubUrl);
+        setDeviceTokenState(savedToken);
+        hydrateDrafts(savedHubUrl, savedToken);
+      } catch {
+        if (!alive) return;
+        Alert.alert("Couldn’t read this phone’s connection", "Check the phone’s storage and reopen the app before pairing again. No settings were changed.");
+      } finally {
+        if (alive) setInitializing(false);
+      }
     }
     void hydrate();
     return () => {
@@ -124,24 +134,23 @@ export function useMobileHubRefresh({
 
   useEffect(() => {
     if (initializing) return;
-    void refresh();
+    void latestRefresh.current();
     const interval = setInterval(
-      () => void refresh(false),
+      () => void latestRefresh.current(false),
       MOBILE_REFRESH_INTERVAL_MS,
     );
     return () => clearInterval(interval);
-  }, [
-    client,
-    initializing,
-    kitchenUnitId,
-    selectedHistoryDayId,
-    selectedTableId,
-  ]);
+  }, [client, initializing]);
 
   useEffect(() => {
     if (initializing || !deviceToken) return;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
-    const unsubscribe = client.subscribeRealtime(() => {
+    const unsubscribe = client.subscribeRealtime((event) => {
+      // Delivery is independent of table, kitchen and daily report data.
+      if (event.type === "delivery.changed") {
+        setDeliveryRevision((revision) => revision + 1);
+        return;
+      }
       if (refreshTimer) return;
       refreshTimer = setTimeout(() => {
         refreshTimer = null;
@@ -152,14 +161,7 @@ export function useMobileHubRefresh({
       if (refreshTimer) clearTimeout(refreshTimer);
       unsubscribe();
     };
-  }, [
-    client,
-    deviceToken,
-    initializing,
-    kitchenUnitId,
-    selectedHistoryDayId,
-    selectedTableId,
-  ]);
+  }, [client, deviceToken, initializing]);
 
   async function refresh(showSpinner = true) {
     if (refreshInFlightRef.current) {
@@ -195,10 +197,10 @@ export function useMobileHubRefresh({
         return;
       }
 
-      const [nextBootstrap, session] = await Promise.all([
-        client.bootstrap(),
-        client.me(),
-      ]);
+      // A previous LAN address can silently stop responding after a router restart.
+      const [nextBootstrap, session] = await withHubTimeout((signal) =>
+        Promise.all([client.bootstrap(signal), client.me(signal)]),
+      );
       if (currentClient.current !== client) return;
       const healthy = nextConnectionAfterRefresh({
         success: true,
@@ -213,10 +215,11 @@ export function useMobileHubRefresh({
       setDeviceNameState(session.name);
       setDeviceRoleState(session.role);
       if (session.role === "kitchen") {
-        const { kdsEnabled, kitchenUnits, nextUnitId } =
+        if (activeKitchen.current !== kitchenUnitId) return;
+        const { kdsEnabled, nextUnitId } =
           getKitchenRefreshTarget(nextBootstrap, kitchenUnitId);
         const nextTickets = nextUnitId ? await client.kds(nextUnitId) : [];
-        if (currentClient.current !== client) return;
+        if (currentClient.current !== client || activeKitchen.current !== kitchenUnitId) return;
         chimeForNewKdsTickets(nextUnitId, nextTickets);
         setKitchenUnitId(nextUnitId);
         setCurrentSummary(null);
@@ -242,24 +245,26 @@ export function useMobileHubRefresh({
           if (currentClient.current !== client) return;
           setCurrentSummary(summary);
           setDailyReports(reports);
-          if (selectedHistoryDayId) {
+          if (selectedHistoryDayId && activeDay.current === selectedHistoryDayId) {
             try {
               const detail = await client.dailyReport(selectedHistoryDayId);
               if (currentClient.current !== client) return;
-              setSelectedHistoryDetail(detail);
+              if (activeDay.current === selectedHistoryDayId) setSelectedHistoryDetail(detail);
             } catch {
               if (currentClient.current !== client) return;
-              setSelectedHistoryDayId(null);
-              setSelectedHistoryDetail(null);
+              if (activeDay.current === selectedHistoryDayId) {
+                setSelectedHistoryDayId(null);
+                setSelectedHistoryDetail(null);
+              }
             }
-          } else {
+          } else if (!activeDay.current) {
             setSelectedHistoryDetail(null);
           }
         } catch {
           if (currentClient.current !== client) return;
           setCurrentSummary(null);
           setDailyReports([]);
-          setSelectedHistoryDetail(null);
+          if (activeDay.current === selectedHistoryDayId) setSelectedHistoryDetail(null);
         }
       } else {
         setCurrentSummary(null);
@@ -292,7 +297,8 @@ export function useMobileHubRefresh({
           : "Connection hiccup. Keeping latest hub data while the phone reconnects.",
       );
     } finally {
-      if (showSpinner && currentClient.current === client) setLoading(false);
+      // Refreshes are serialized. Release this spinner even when the next client is queued.
+      if (showSpinner) setLoading(false);
     }
   }
 
@@ -315,5 +321,5 @@ export function useMobileHubRefresh({
     }
   }
 
-  return { refresh };
+  return { refresh, deliveryRevision };
 }

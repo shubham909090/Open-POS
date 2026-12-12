@@ -13,12 +13,12 @@ import { feedbackTiming, type SaleGroupKind } from "@gaurav-pos/shared";
 import { HubClient, type CurrentDaySummary, type DailyReportDetail, type DailyReportRow, type HubBootstrap, type HubOrder, type KdsTicket } from "./lib/hub-client";
 import { getMobileServiceViewModel } from "./lib/mobile-app-view-model";
 import { palette, styles } from "./styles/app-styles";
-import { Button } from "./components/ui-primitives";
-import { formatRupees } from "./lib/mobile-format";
 import { AppHeader, ConnectionBanner, DraftBar, ModeTabs, OnboardingScreen } from "./components/app-shell";
 import { PairingScannerModal } from "./components/pairing-scanner-modal";
 import { PaymentQrModal } from "./components/payment-qr-modal";
 import { BillingHistoryPanel, KitchenScreen, MenuScreen, TablePicker, TicketScreen } from "./components/screens";
+import { DeliveryScreen } from "./components/delivery-screen";
+import { useDeliveryAttention } from "./hooks/use-delivery-inbox";
 import type { ConnectionState, ViewMode } from "./lib/mobile-types";
 import { useBillingHistoryActions } from "./hooks/use-billing-history-actions";
 import { useBillPrinterChooser } from "./hooks/use-bill-printer-chooser";
@@ -38,8 +38,38 @@ import {
   shouldShowMobileOnboarding
 } from "./lib/connection-health";
 import { orderMatchesTable } from "./lib/table-selection";
+import { EventModeApp } from "./event/event-mode-app";
+import { EventModeEntryCard } from "./event/event-mode-entry";
+import { loadAppMode, saveAppMode, type AppMode } from "./event/event-store";
 
 export default function App() {
+  const [appMode, setAppMode] = useState<AppMode | null>(null);
+  useEffect(() => {
+    let active = true;
+    void loadAppMode().then((mode) => { if (active) setAppMode(mode); });
+    return () => { active = false; };
+  }, []);
+  const switchMode = (mode: AppMode) => {
+    setAppMode(mode);
+    void saveAppMode(mode).catch(() => undefined);
+  };
+  if (appMode === null) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.loadingShell}>
+          <View style={styles.loadingShell} accessibilityRole="progressbar">
+            <ActivityIndicator size="large" color={palette.teal} />
+            <Text style={styles.loadingText}>Opening POS…</Text>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+  if (appMode === "event") return <EventModeApp onExit={() => switchMode("hub")} />;
+  return <HubApp onEnterEventMode={() => switchMode("event")} />;
+}
+
+function HubApp({ onEnterEventMode }: { onEnterEventMode: () => void }) {
   const [initializing, setInitializing] = useState(true);
   const [hubUrl, setHubUrlState] = useState("http://192.168.1.10:3737");
   const [deviceToken, setDeviceTokenState] = useState("");
@@ -65,7 +95,7 @@ export default function App() {
     setPairingCode,
     pairingPayload,
     setPairingPayload,
-    formRevision,
+    pairingAction,
     scannerOpen,
     setScannerOpen,
     setupOpen,
@@ -121,13 +151,14 @@ export default function App() {
     clearSelectedTableDraft,
   } = useOrderDraft({
     connection,
+    sending,
     client,
     setCurrentOrder,
     setMode,
     setMessage,
   });
   const currentOrder = isCurrentSelection() && orderMatchesTable(loadedOrder, selectedTableId) ? loadedOrder : null;
-  const { refresh } = useMobileHubRefresh({
+  const { refresh, deliveryRevision } = useMobileHubRefresh({
     client,
     initializing,
     hubUrl,
@@ -162,6 +193,13 @@ export default function App() {
 
   const { tableOrder, setTableOrder } = useTableOrderPreference();
   const mobileUpdate = useMobileUpdate();
+  const { launchNotice, dismissLaunchNotice } = mobileUpdate;
+  const opening = initializing || Boolean(deviceToken && !bootstrap && connection === "checking");
+  useEffect(() => {
+    if (opening || !launchNotice || mobileUpdate.status !== "installed") return;
+    const timer = setTimeout(dismissLaunchNotice, feedbackTiming.successNoticeMs);
+    return () => clearTimeout(timer);
+  }, [opening, launchNotice, mobileUpdate.status, dismissLaunchNotice]);
   const restaurantBranding = useRestaurantBranding({ client, hubUrl, online: Boolean(deviceToken) && connection === "online", deviceName });
   const { chooseBillPrinter } = useBillPrinterChooser({ client, setMessage });
   const {
@@ -170,6 +208,7 @@ export default function App() {
     selectHistoryDay,
   } = useBillingHistoryActions({
     client,
+    printerOutputMode: bootstrap?.setup?.printerOutputMode,
     deviceName,
     chooseBillPrinter,
     operationKey,
@@ -216,12 +255,16 @@ export default function App() {
   });
   const canBill = deviceRole === "admin" || deviceRole === "captain";
   const historyMode = mode === "history" && canBill;
+  const deliveryMode = mode === "delivery" && canBill;
   const isKitchenDevice = deviceRole === "kitchen";
   const shouldShowOnboarding = shouldShowMobileOnboarding({ setupOpen, deviceToken, connection });
   const useVirtualMenu = mode === "menu";
   const license = bootstrap?.setup?.license;
   const licenseBlocked = license?.status === "locked" || license?.status === "missing";
   const licenseWarning = license?.status === "warning";
+  const deliveryAttention = useDeliveryAttention(client,
+    canBill && !deliveryMode && !shouldShowOnboarding && !licenseBlocked && connection === "online",
+    deliveryRevision);
   const {
     submitOrder,
     shiftTable,
@@ -234,6 +277,7 @@ export default function App() {
     reviseSelectedBill,
   } = useTableServiceActions({
     client,
+    printerOutputMode: bootstrap?.setup?.printerOutputMode,
     connection,
     currentOrder,
     deviceName,
@@ -260,19 +304,19 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (!canBill && mode === "history") setMode("tables");
+    if (!canBill && (mode === "history" || mode === "delivery")) setMode("tables");
   }, [canBill, mode]);
 
   useEffect(() => {
     if (shouldShowOnboarding) setPaymentQrOpen(false);
   }, [shouldShowOnboarding]);
 
-  if (initializing || (deviceToken && !bootstrap && connection === "checking")) {
+  if (opening) {
     return (
       <SafeAreaProvider>
-        <SafeAreaView style={styles.safe}>
-          <View style={styles.loadingShell}>
-            <ActivityIndicator size="large" color={palette.green} />
+        <SafeAreaView style={styles.loadingShell}>
+          <View style={styles.loadingShell} accessibilityRole="progressbar">
+            <ActivityIndicator size="large" color={palette.teal} />
             <Text style={styles.loadingText}>{initializing ? "Opening POS app…" : "Connecting to your hub…"}</Text>
           </View>
         </SafeAreaView>
@@ -280,7 +324,9 @@ export default function App() {
     );
   }
 
-  const workArea = draftLoading && mode !== "tables" ? (
+  const workArea = deliveryMode ? (
+    <DeliveryScreen client={client} revision={deliveryRevision} />
+  ) : draftLoading && mode !== "tables" ? (
     <View style={styles.loadingShell} accessibilityRole="progressbar">
       <ActivityIndicator color={palette.green} />
       <Text style={styles.muted}>Loading this table…</Text>
@@ -375,7 +421,6 @@ export default function App() {
 
   const licenseBlockContent = (
     <>
-      <ConnectionBanner message={license?.message ?? "This POS needs an active license check."} savingDraft={false} />
       <View style={styles.stepCard}>
         <Text style={styles.kicker}>License</Text>
         <Text style={styles.heroTitle}>{license?.status === "missing" ? "Activation required" : "Service locked"}</Text>
@@ -408,21 +453,24 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.safe}>
-        <StatusBar barStyle="dark-content" backgroundColor={palette.wash} />
+      <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+        <StatusBar barStyle="light-content" backgroundColor={palette.chrome} />
         <KeyboardAvoidingView style={styles.keyboardShell} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <AppHeader
             branding={restaurantBranding.branding}
             connection={connection}
-            title={shouldShowOnboarding ? (setupOpen ? "Settings" : !deviceToken ? "Connect this phone" : "Hub offline") : isKitchenDevice ? "Kitchen" : historyMode ? "History" : mode === "tables" ? "Tables" : selectedTable ? `Table ${selectedTable.name}` : mode === "menu" ? "Menu" : "Check"}
-
+            title={shouldShowOnboarding ? (setupOpen ? "Settings" : !deviceToken ? "Connect this phone" : "Hub offline") : isKitchenDevice ? "Kitchen" : deliveryMode ? "Delivery orders" : historyMode ? "History" : mode === "tables" ? "Tables" : selectedTable ? `Table ${selectedTable.name}` : mode === "menu" ? "Menu" : "Check"}
             onSetupPress={() => openSetup(hubUrl, deviceToken)}
             onPaymentQrPress={deviceToken && !shouldShowOnboarding ? () => setPaymentQrOpen(true) : undefined}
             setupVisible={shouldShowOnboarding}
-            onBackPress={deviceToken && connection === "online" ? () => setSetupOpen(false) : undefined}
+            onBackPress={!pairingAction && deviceToken && connection === "online" ? () => setSetupOpen(false) : undefined}
           />
 
-
+          {launchNotice ? (
+            <View style={styles.serviceFeedback}>
+              <ConnectionBanner message={launchNotice} savingDraft={false} onDismiss={dismissLaunchNotice} />
+            </View>
+          ) : null}
 
           {!shouldShowOnboarding && !licenseBlocked && (message || licenseWarning) ? (
             <View style={styles.serviceFeedback}>
@@ -433,12 +481,12 @@ export default function App() {
           {shouldShowOnboarding ? (
             <OnboardingScreen
               connection={connection}
-              formRevision={formRevision}
               hubUrl={hubUrlDraft}
               savedHubUrl={hubUrl}
               deviceName={deviceName}
               deviceRole={deviceRole}
-              branding={restaurantBranding.branding}
+              eventEntry={<EventModeEntryCard onStart={onEnterEventMode} disabled={Boolean(pairingAction)} />}
+              pairingAction={pairingAction}
               extraSections={
                 <>
                   {deviceToken && canBill ? (
@@ -470,11 +518,10 @@ export default function App() {
               onSaveConnection={() => void saveHubConnection()}
               onScan={() => void openScanner()}
               onPair={() => void pairDevice()}
-              onStart={() => setSetupOpen(false)}
             />
           ) : (
             <>
-              {useVirtualMenu || (!isKitchenDevice && mode === "ticket") ? (
+              {!licenseBlocked && !isKitchenDevice && (deliveryMode || useVirtualMenu || mode === "ticket") ? (
                 <View style={styles.screen}>
                   <View style={[styles.screenContent, styles.virtualMenuContent]}>
                     {serviceContent}
@@ -485,7 +532,7 @@ export default function App() {
                   {serviceContent}
                 </ScrollView>
               )}
-              {!isKitchenDevice && hasNewItems && (mode === "menu" || mode === "tables") ? (
+              {!licenseBlocked && !isKitchenDevice && hasNewItems && (mode === "menu" || mode === "tables") ? (
                 <DraftBar
                   count={items.reduce((total, item) => total + item.quantity, 0)}
                   total={draftTotal}
@@ -495,9 +542,10 @@ export default function App() {
             </>
           )}
           {!shouldShowOnboarding && !isKitchenDevice && !licenseBlocked ? (
-            <ModeTabs mode={mode} onModeChange={setMode} newItemCount={items.reduce((total, item) => total + item.quantity, 0)} showHistory={canBill} />
+            <ModeTabs mode={mode} onModeChange={setMode} newItemCount={items.reduce((total, item) => total + item.quantity, 0)} showHistory={canBill} deliveryAttention={deliveryAttention} />
           ) : null}
         </KeyboardAvoidingView>
+        <SafeAreaView style={styles.bottomInset} edges={["bottom"]} />
 
         <PairingScannerModal
           visible={scannerOpen}

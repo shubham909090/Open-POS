@@ -8,7 +8,7 @@ export function Pressable({ style, disabled, accessibilityState, android_ripple,
       disabled={disabled}
       accessibilityRole={props.accessibilityRole ?? "button"}
       accessibilityState={{ ...accessibilityState, disabled: Boolean(disabled) }}
-      android_ripple={android_ripple ?? { color: "rgba(24, 24, 27, 0.09)" }}
+      android_ripple={android_ripple ?? { color: "rgba(17, 103, 96, 0.14)" }}
       style={(state) => [
         feedback.control,
         typeof style === "function" ? style(state) : style,
@@ -20,5 +20,5 @@ export function Pressable({ style, disabled, accessibilityState, android_ripple,
 
 const feedback = StyleSheet.create({
   control: { minHeight: 48, overflow: "hidden" },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: 0.82 },
 });

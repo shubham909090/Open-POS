@@ -1,5 +1,6 @@
+import { printNotice } from "../../lib/print-queue.js";
 import { formatInr, getOrderStateSignature, hasOrderStateReduction, isTransferTargetTable, searchMenuItems } from "@gaurav-pos/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { hubApi, type BillAdjustmentPayload, type BillPrinterSlot, type Bootstrap, type MenuItem } from "../../hub-api.js";
 import { menuItemVariantOptions, messageOf, type NoticeSetter } from "../../lib/format.js";
@@ -60,6 +61,9 @@ export function TableWorkspace({
   const setOrderPanel = useHubStore((state) => state.setOrderPanel);
   const selectTable = useHubStore((state) => state.selectTable);
   const drafts = useHubStore((state) => state.drafts);
+  const sendingDraft = useHubStore((state) => Boolean(tableId && state.submittingDrafts[tableId]));
+  const transferKey = ["transfer", tableId];
+  const transferring = useIsMutating({ mutationKey: transferKey }) > 0;
   const clearDraft = useHubStore((state) => state.clearDraft);
   const tableOrderMode = useHubStore((state) => state.tableOrderMode);
   const [shiftTargetTableId, setShiftTargetTableId] = useState("");
@@ -110,7 +114,9 @@ export function TableWorkspace({
     sentItems.map((item) => ({ orderItemId: item.id, quantity: item.quantity })),
     orderStateItems.map((item) => ({ orderItemId: item.orderItemId, quantity: item.quantity }))
   );
-  const shiftTargets = sortTablesByFloor(bootstrap.tables.filter((table) => table.id !== tableId && isTransferTargetTable(table)), bootstrap.floors, tableOrderMode);
+  const shiftTargets = transferOpen
+    ? sortTablesByFloor(bootstrap.tables.filter((table) => table.id !== tableId && isTransferTargetTable(table)), bootstrap.floors, tableOrderMode)
+    : [];
   const selectedShiftTarget = shiftTargets.find((table) => table.id === shiftTargetTableId);
   const draftTotal = draft.reduce((total, item) => total + item.pricePaise * item.quantity, 0);
   const sentTotal = sentItems.reduce((total, item) => total + item.unit_price_paise * item.quantity, 0);
@@ -121,7 +127,13 @@ export function TableWorkspace({
       ? "Running table must keep at least one item. Use Cancel order instead."
       : null;
   const canSaveOrderState = !orderStateGuardMessage;
-  const orderStateMatches = searchMenuItems(bootstrap.menuItems, orderStateSearch, {}).slice(0, 8);
+  const orderStateMatches = orderStateSearch.trim() ? searchMenuItems(bootstrap.menuItems, orderStateSearch, { limit: 8 }) : [];
+  useEffect(() => {
+    setTransferOpen(false);
+    setShiftTargetTableId("");
+    setShiftQuantities({});
+  }, [tableId, data?.order?.id]);
+
   const setTransferQuantity = (itemId: string, value: number, max: number) => {
     const next = Math.min(max, Math.max(0, Math.trunc(value || 0)));
     setShiftQuantities((current) => ({ ...current, [itemId]: next ? String(next) : "" }));
@@ -137,47 +149,44 @@ export function TableWorkspace({
       if (!orderId) throw new Error("No active order to bill.");
       return hubApi.generateBill(orderId, operationKeys.keyFor("bill-generate", { orderId, printerSlot, pendingBillAdjustments }), printerSlot, pendingBillAdjustments);
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       await refreshTable();
-      setOrderPanel("bill");
+      if (useHubStore.getState().selectedTableId === tableId) {
+        setNotice(printNotice("Bill generated.", result?.processed, bootstrap.setup?.printerOutputMode));
+      }
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
   });
 
   const cancelOrder = useMutation({
+    onMutate: () => tableId ? useHubStore.getState().drafts[tableId] : undefined,
     mutationFn: (approval: ManagerApproval) => {
       const orderId = data?.order?.id;
       if (!orderId) throw new Error("No active order to cancel.");
       return hubApi.cancelOrder(orderId, { managerApproval: approval });
     },
-    onSuccess: async () => {
-      if (tableId) clearDraft(tableId);
+    onSuccess: async (result, _approval, previousDraft) => {
+      if (tableId && useHubStore.getState().drafts[tableId] === previousDraft) clearDraft(tableId);
       await refreshTable();
+      if (useHubStore.getState().selectedTableId !== tableId) return;
       setOrderPanel("new");
+      if (result?.processed?.failed || result?.processed?.skipped) {
+        setNotice(printNotice("Order cancelled.", result.processed, bootstrap.setup?.printerOutputMode));
+      }
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
   });
-  const shiftTable = useMutation({
-    mutationFn: () => {
-      if (!tableId || !shiftTargetTableId) throw new Error("Choose a target table first.");
-      return hubApi.moveTable({
-        fromTableId: tableId,
-        toTableId: shiftTargetTableId,
-        reason: "Full table transferred from hub"
-      });
-    },
-    onSuccess: async () => {
-      const targetId = shiftTargetTableId;
-      await refreshTable();
-      if (targetId) selectTable(targetId);
-      setOrderPanel("sent");
-      setNotice({ tone: "good", text: "Table transferred. Source and target checks were refreshed." });
-    },
-    onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
-  });
-  const shiftItems = useMutation({
-    mutationFn: () => {
-      if (!tableId || !shiftTargetTableId) throw new Error("Choose a target table first.");
+  const transfer = useMutation({
+    mutationKey: transferKey,
+    mutationFn: async ({ targetId, mode }: { targetId: string; mode: "table" | "items" }) => {
+      if (!tableId || !targetId) throw new Error("Choose a target table first.");
+      if (mode === "table") {
+        return hubApi.moveTable({
+          fromTableId: tableId,
+          toTableId: targetId,
+          reason: "Full table transferred from hub"
+        });
+      }
       const items = sentItems
         .map((item) => ({
           orderItemId: item.id,
@@ -187,18 +196,25 @@ export function TableWorkspace({
       if (!items.length) throw new Error("Choose at least one item quantity to transfer.");
       return hubApi.moveItems({
         fromTableId: tableId,
-        toTableId: shiftTargetTableId,
+        toTableId: targetId,
         reason: "Selected items transferred from hub",
         items
       });
     },
-    onSuccess: async () => {
-      const targetId = shiftTargetTableId;
+    onSuccess: async (result, { targetId, mode }) => {
       await refreshTable();
+      const current = useHubStore.getState();
+      if (current.selectedTableId !== tableId) return;
+      setTransferOpen(false);
       setShiftQuantities({});
-      if (targetId) selectTable(targetId);
-      setOrderPanel("sent");
-      setNotice({ tone: "good", text: "Selected quantities transferred. Source and target checks were refreshed." });
+      if (current.orderPanel === "sent") {
+        selectTable(targetId);
+        setOrderPanel("sent");
+      }
+      const transfer = mode === "table" ? "Table transferred." : "Selected quantities transferred.";
+      setNotice(result?.processed?.failed || result?.processed?.skipped
+        ? printNotice(transfer, result.processed, bootstrap.setup?.printerOutputMode)
+        : { tone: "good", text: transfer });
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
   });
@@ -281,12 +297,17 @@ export function TableWorkspace({
               note: item.note?.trim() ?? ""
             })
       };
-      return hubApi.updateOrderState(order.id, payload, operationKeys.keyFor("order-state", { orderId: order.id, payload }));
+      const scope = { orderId: order.id, payload };
+      const result = await hubApi.updateOrderState(order.id, payload, operationKeys.keyFor("order-state", scope));
+      operationKeys.clear("order-state", scope);
+      return result;
     },
-    onSuccess: async (_result, input) => {
+    onSuccess: async (result, input) => {
       await refreshTable();
-      setOrderPanel("sent");
-      setNotice({ tone: "good", text: input.saveMode === "save" ? "Table state saved without printing." : "Table state saved and modification ticket sent." });
+      if (useHubStore.getState().selectedTableId !== tableId) return;
+      setNotice(input.saveMode === "save"
+        ? { tone: "good", text: "Table state saved without printing." }
+        : printNotice("Table changes saved.", result?.processed, bootstrap.setup?.printerOutputMode));
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) })
   });
@@ -305,7 +326,7 @@ export function TableWorkspace({
           ? saveMode === "save" ? "Billed table state saved" : "Billed table state saved and printed"
           : "Running table item reduced",
         message: order.status === "billed"
-          ? "Manager PIN is required to change a printed bill."
+          ? "Manager PIN is required to change a generated bill."
           : "Manager PIN is required to reduce or remove an already-sent item.",
         confirmLabel: saveMode === "save" ? "Save" : "Save and print"
       }).catch(() => null);
@@ -324,6 +345,14 @@ export function TableWorkspace({
     return (
       <section className="ticket-workspace panel">
         <EmptyState title="No table selected" description="Choose or add a table before taking an order." />
+      </section>
+    );
+  }
+
+  if ((sendingDraft && orderPanel !== "new") || (transferring && orderPanel !== "sent")) {
+    return (
+      <section className="ticket-workspace panel" aria-busy="true">
+        <div className="workspace-load-state" role="status">{sendingDraft ? "Sending KOT" : "Transferring items"} for {tableName}…</div>
       </section>
     );
   }
@@ -360,6 +389,9 @@ export function TableWorkspace({
     }}>
       {/* Panel tabs live in the order dialog header so they never move between panels. */}
       <div className={`ticket-body panel-${orderPanel}`}>
+        {shownNotice?.tone === "good" && shownNotice.text && (
+          <Notice variant="success" className="workspace-operation-success">{shownNotice.text}</Notice>
+        )}
         {shownNotice?.tone === "bad" ? <Notice variant="error" className="workspace-operation-error"><span>{shownNotice.text}</span><button type="button" aria-label="Dismiss operation error" className="ui-button-ghost" onClick={() => setLocalNotice({ tone: "good", text: "" })}>Dismiss</button></Notice> : null}
         {orderPanel === "bill" && draft.length > 0 ? <p className="bill-draft-note" role="status">{draft.reduce((total, item) => total + item.quantity, 0)} unsent items are not included in this bill. Send them from New order first if they should be billed.</p> : null}
       {orderPanel === "new" ? (
@@ -367,6 +399,7 @@ export function TableWorkspace({
           showSearch={!menuVisible}
           tableId={tableId}
           tableTotalPaise={sentTotal}
+          tableGuests={data?.order?.pax}
           bootstrap={bootstrap}
           draft={draft}
           setNotice={setNotice}
@@ -403,11 +436,10 @@ export function TableWorkspace({
           shiftQuantities={shiftQuantities}
           setTransferQuantity={setTransferQuantity}
           tableName={tableName}
-          shiftTablePending={shiftTable.isPending}
-          shiftItemsPending={shiftItems.isPending}
+          transferring={transferring}
           onTransfer={() => {
-            if (transferMode === "table") shiftTable.mutate();
-            else shiftItems.mutate();
+            if (!selectedShiftTarget || queryClient.isMutating({ mutationKey: transferKey })) return;
+            transfer.mutate({ targetId: selectedShiftTarget.id, mode: transferMode });
           }}
           cancelOrderPending={cancelOrder.isPending}
           onCancelOrder={async () => {
@@ -424,6 +456,7 @@ export function TableWorkspace({
 
       {orderPanel === "bill" ? (
         <BillingPanel
+          printTestMode={bootstrap.setup?.printerOutputMode === "test"}
           tableOrder={data}
           tableName={tableName}
           menuItems={bootstrap.menuItems}
@@ -440,6 +473,7 @@ export function TableWorkspace({
       ) : null}
       </div>
       <BillPrinterChooser
+        printTestMode={bootstrap.setup?.printerOutputMode === "test"}
         open={billPrintIntent === "generate"}
         title="Print bill where?"
         busy={generateBill.isPending}

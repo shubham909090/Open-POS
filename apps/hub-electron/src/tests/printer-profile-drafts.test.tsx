@@ -22,6 +22,9 @@ import {
 vi.mock("../renderer/hub-api.js", () => ({
   hubApi: {
     billPrinters: vi.fn(),
+    devices: vi.fn().mockResolvedValue([]),
+    discoverPrinters: vi.fn(),
+    updateUnit: vi.fn(),
     systemPrinters: vi.fn(),
     printLayouts: vi.fn(),
     paymentQr: vi.fn(),
@@ -92,6 +95,7 @@ const clients: QueryClient[] = [];
 afterEach(() => {
   cleanup();
   clients.splice(0).forEach((client) => client.clear());
+  localStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -102,6 +106,7 @@ function renderPrinterSettings() {
     },
   });
   clients.push(client);
+  client.setQueryData(["devices"], []);
   client.setQueryData(["bill-printers"], initialPrinters);
   client.setQueryData(
     ["system-printers"],
@@ -225,5 +230,55 @@ describe("printer profile drafts", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Preview printer" }), { target: { value: "alternate" } });
     expect(screen.getByText("58 mm · printer setting", { selector: ".layout-preview-meta" })).toBeTruthy();
     expect(document.querySelector<HTMLElement>(".print-paper")?.style.getPropertyValue("--paper-chars")).toBe("32");
+  });
+});
+
+describe("discover and review printer addresses", () => {
+  const printer = { address: "192.168.1.71", rawPort: 9100, hostname: "receipt.local", name: "Receipt counter" };
+  const discovery = { printers: [printer], checks: { "192.168.1.71:9100": true }, checkedAt: new Date().toISOString(), discoveryFailed: false, hubAddress: "192.168.1.1" };
+
+  it("remembers a responding printer and offers its changed IP without applying it automatically", async () => {
+    const client = renderPrinterSettings();
+    vi.mocked(hubApi.systemPrinters).mockResolvedValue([]);
+    vi.mocked(hubApi.discoverPrinters).mockResolvedValueOnce(discovery);
+    fireEvent.click(screen.getByRole("button", { name: "Find printers" }));
+    await screen.findByText("Responded");
+    await act(async () => {
+      client.setQueryData(["printer-network"], { ...discovery, printers: [{ ...printer, address: "192.168.1.88" }], checks: { "192.168.1.71:9100": false } });
+    });
+    await screen.findByText(/IP may have changed/);
+    fireEvent.change(screen.getByRole("combobox", { name: /Assign Receipt counter/ }), { target: { value: "alternate" } });
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Printer IP" }).value).toBe("192.168.1.88");
+    expect(hubApi.updateBillPrinters).not.toHaveBeenCalled();
+    expect(hubApi.testBillPrint).not.toHaveBeenCalled();
+    vi.mocked(hubApi.updateBillPrinters).mockResolvedValueOnce({
+      ...initialPrinters,
+      alternate: { ...initialPrinters.alternate, printerHost: "192.168.1.88" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save printer" }));
+    await waitFor(() => expect(hubApi.updateBillPrinters).toHaveBeenCalledWith(expect.objectContaining({
+      alternate: expect.objectContaining({ printerHost: "192.168.1.88", paperWidthMm: 58, paymentQrSizeMm: 38 }),
+    })));
+    await screen.findByText("LAN · 192.168.1.88:9100");
+    await act(async () => {
+      client.setQueryData(["printer-network"], { ...discovery, printers: [{ ...printer, address: "192.168.1.96" }], checks: { "192.168.1.88:9100": false } });
+    });
+    await screen.findByText(/IP may have changed.*192.168.1.96/);
+  });
+
+  it("changes only the chosen station connection and blocks invalid ports", async () => {
+    const client = renderPrinterSettings();
+    vi.mocked(hubApi.updateUnit).mockResolvedValueOnce({ id: "unit-kitchen" });
+    await act(async () => { client.setQueryData(["printer-network"], discovery); });
+    fireEvent.change(await screen.findByRole("combobox", { name: /Assign Receipt counter/ }), { target: { value: "unit:unit-kitchen" } });
+    const port = screen.getByRole("textbox", { name: "Port" });
+    fireEvent.change(port, { target: { value: "65536" } });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save printer" });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(port, { target: { value: "9100" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(hubApi.updateUnit).toHaveBeenCalledWith("unit-kitchen", {
+      printerMode: "network", printerHost: "192.168.1.71", printerPort: 9100, printerName: null,
+    }));
   });
 });

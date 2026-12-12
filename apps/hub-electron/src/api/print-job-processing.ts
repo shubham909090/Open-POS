@@ -1,10 +1,7 @@
+import type { PrintProcessSummary } from "@gaurav-pos/shared";
 import type { PrintJobService } from "../printing/print-job-service.js";
 
-export type PrintJobTotals = {
-  printed: number;
-  failed: number;
-  skipped: number;
-};
+export type PrintJobTotals = Required<PrintProcessSummary>;
 
 export function createPrintJobProcessor(printJobService: PrintJobService) {
   return async (printJobIds: string[] = []): Promise<PrintJobTotals> => {

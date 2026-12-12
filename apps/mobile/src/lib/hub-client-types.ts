@@ -1,5 +1,5 @@
 import type { BillPrinterSlot } from "./mobile-types";
-import type { KotType, PaymentMethod } from "@gaurav-pos/shared";
+import type { KotType, PaymentMethod, PrinterOutputMode } from "@gaurav-pos/shared";
 
 export interface HubBootstrap {
   currentBusinessDay: { id: string; business_date: string; period_start_at: string; period_end_at: string; status: string };
@@ -49,6 +49,7 @@ export interface HubBootstrap {
   menuPopularity?: Array<{ menuItemId: string; quantity: number }>;
   syncStatus?: { counts: Record<string, number> };
   setup?: {
+    printerOutputMode?: PrinterOutputMode;
     kdsEnabled?: boolean;
     license?: {
       status: "missing" | "active" | "warning" | "locked";

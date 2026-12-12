@@ -148,7 +148,6 @@ describe("PrintJobService", () => {
       orderType: "dine_in",
       items: [{ menuItemId: "item-dal-fry", quantity: 1 }]
     });
-    const printJob = database.db.prepare("SELECT id FROM print_jobs LIMIT 1").get() as { id: string };
     const liveAdapter = new FailingPrinterAdapter();
     const testAdapter = new DryRunPrinterAdapter();
     const service = new PrintJobService(database.orm, liveAdapter, testAdapter);
@@ -157,15 +156,75 @@ describe("PrintJobService", () => {
     expect(await service.processPending()).toEqual({ printed: 1, failed: 0 });
     expect(testAdapter.printed).toHaveLength(1);
 
-    orderService.retryPrintJob(printJob.id, { requestedBy: "captain-1" });
     orderService.updatePrinterOutputMode("live");
+    const { printJobId } = orderService.enqueueTestKotPrint("captain-1", "unit-kitchen");
     expect(await service.processPending()).toEqual({ printed: 0, failed: 1 });
-    expect(database.db.prepare("SELECT status, last_error FROM print_jobs WHERE id = ?").get(printJob.id)).toEqual({
+    expect(database.db.prepare("SELECT status, last_error FROM print_jobs WHERE id = ?").get(printJobId)).toEqual({
       status: "failed",
       last_error: "printer offline"
     });
 
     database.close();
+  });
+
+  it("claims a pending ticket once and refuses to reset an in-flight or completed job", async () => {
+    const { database, orderService } = createTestHub();
+    try {
+      const { printJobId } = orderService.enqueueTestKotPrint("Owner", "unit-kitchen");
+      orderService.updatePrinterOutputMode("live");
+      const adapter = new DryRunPrinterAdapter();
+      const service = new PrintJobService(database.orm, adapter);
+      const retry = () => orderService.retryPrintJob(printJobId, { requestedBy: "captain-1" });
+      const first = service.processOne(printJobId);
+      expect(retry).toThrow(/Only failed jobs/);
+      const second = service.processOne(printJobId);
+      expect(await first).toMatchObject({ printed: 1 });
+      expect(await second).toMatchObject({ skipped: true });
+      expect(retry).toThrow(/Only failed jobs/);
+      expect(adapter.printed).toHaveLength(1);
+    } finally {
+      database.close();
+    }
+  });
+
+  it("holds interrupted tickets for review across restarts without another automatic copy", async () => {
+    const { database, orderService } = createTestHub();
+    try {
+      const { printJobId } = orderService.enqueueTestKotPrint("Owner", "unit-kitchen");
+      database.db.prepare("UPDATE print_jobs SET status='printing', attempts=1 WHERE id=?").run(printJobId);
+      orderService.updatePrinterOutputMode("live");
+      const adapter = new DryRunPrinterAdapter();
+      const service = new PrintJobService(database.orm, adapter);
+      expect(service.recoverInterrupted()).toBe(1);
+      expect(service.recoverInterrupted()).toBe(0);
+      expect(await service.processPending()).toEqual({ printed: 0, failed: 0 });
+      expect(await service.processOne(printJobId)).toMatchObject({ skipped: true });
+      const job = database.db.prepare<[string], { updated_at: string; status: string }>(
+        "SELECT updated_at, status FROM print_jobs WHERE id=?"
+      ).get(printJobId)!;
+      expect(job.status).toBe("interrupted");
+      orderService.prepareFailedJobRetry(printJobId, { updatedAt: job.updated_at, destination: "192.168.1.51:9100" }, "Owner");
+      expect(await service.processOne(printJobId)).toMatchObject({ printed: 1 });
+      expect(adapter.printed).toHaveLength(1);
+    } finally {
+      database.close();
+    }
+  });
+
+  it("never marks a failed paper job completed by running the queue in test mode", async () => {
+    const { database, orderService } = createTestHub();
+    try {
+      orderService.updatePrinterOutputMode("live");
+      const { printJobId } = orderService.enqueueTestKotPrint("Owner", "unit-kitchen");
+      const service = new PrintJobService(database.orm, new FailingPrinterAdapter());
+      expect(await service.processOne(printJobId)).toMatchObject({ failed: 1 });
+      orderService.updatePrinterOutputMode("test");
+      expect(await service.processPending()).toEqual({ printed: 0, failed: 0 });
+      expect(await service.processOne(printJobId)).toMatchObject({ skipped: true });
+      expect(orderService.listPrintJobs(1)[0]).toMatchObject({ status: "failed", attempts: 1 });
+    } finally {
+      database.close();
+    }
   });
 
   it("processes one requested print job without draining older queued jobs", async () => {

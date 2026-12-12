@@ -134,3 +134,17 @@ it("saves a logo-only identity without requiring a restaurant name", async () =>
   await waitFor(() => expect(hubApi.updateRestaurantBranding).toHaveBeenCalledWith(expect.objectContaining({ restaurantName: "", masterApproval: approval })));
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("shows the actual framed app icon and gives precise keyboard zoom controls", () => {
+  renderPanel();
+  fireEvent.click(screen.getByRole("button", { name: "Adjust icon" }));
+  const zoom = screen.getByRole<HTMLInputElement>("slider", { name: "Zoom" });
+  expect(zoom.getAttribute("aria-valuetext")).toBe("100%");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Zoom out" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(zoom.getAttribute("aria-valuetext")).toBe("125%");
+  fireEvent.click(screen.getByRole("button", { name: "Frame icon" }));
+  expect(screen.getByRole("img", { name: "App icon preview" }).style.width).toBe("200%");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(hubApi.updateRestaurantBranding).not.toHaveBeenCalled();
+});

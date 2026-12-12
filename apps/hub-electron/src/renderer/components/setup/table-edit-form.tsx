@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { type NoticeSetter, messageOf } from "../../lib/format.js";
+import type { NoticeSetter } from "../../lib/format.js";
 import { hubApi, type Floor, type Table } from "../../hub-api.js";
+import { LocationEditForm } from "./location-edit-form.js";
 
 export function TableEditForm({
   table,
@@ -13,53 +14,33 @@ export function TableEditForm({
   onSaved: () => Promise<void>;
   setNotice: NoticeSetter;
 }) {
-  const [name, setName] = useState(table.name);
   const [floorId, setFloorId] = useState(table.floor_id);
-  const [saving, setSaving] = useState(false);
+  const destination = floors.find((floor) => floor.id === floorId);
+  const moving = destination && destination.id !== table.floor_id;
 
   return (
-    <form
-      className="row-edit-form table-edit-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setSaving(true);
-        hubApi
-          .updateTable(table.id, { name, floorId })
-          .then(onSaved)
-          .then(() => setNotice({ tone: "good", text: "Table updated." }))
-          .catch((error) =>
-            setNotice({ tone: "bad", text: messageOf(error) }),
-          )
-          .finally(() => setSaving(false));
-      }}
+    <LocationEditForm
+      kind="table"
+      originalName={table.name}
+      save={(name) => hubApi.updateTable(table.id, { name, ...(moving ? { floorId } : {}) })}
+      onSaved={onSaved}
+      setNotice={setNotice}
+      move={moving ? { from: table.floor_name, to: destination.name, reset: () => setFloorId(table.floor_id) } : undefined}
     >
-      <div className="row-edit-fields">
-        <label>
-          Table name
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <label>
-          Floor
-          <select
-            value={floorId}
-            onChange={(event) => setFloorId(event.target.value)}
-          >
-            {floors.map((floor) => (
-              <option key={floor.id} value={floor.id}>
-                {floor.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="row-edit-actions">
-        <button type="submit" disabled={!name.trim() || !floorId || saving}>
-          Save table
-        </button>
-      </div>
-    </form>
+      <label>
+        Floor
+        <select
+          value={destination?.id ?? table.floor_id}
+          onChange={(event) => setFloorId(event.target.value)}
+        >
+          {!floors.some((floor) => floor.id === table.floor_id) && (
+            <option value={table.floor_id}>{table.floor_name} (disabled)</option>
+          )}
+          {floors.map((floor) => (
+            <option key={floor.id} value={floor.id}>{floor.name}</option>
+          ))}
+        </select>
+      </label>
+    </LocationEditForm>
   );
 }

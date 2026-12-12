@@ -289,6 +289,7 @@ export function AlcoholEditForm({
             {recipe.map((row, index) => (
               <div className="recipe-row" key={index}>
                 <select
+                  aria-label={`Liquor ${index + 1}`}
                   value={row.liquorMenuItemId}
                   onChange={(event) =>
                     setRecipe((current) =>
@@ -311,6 +312,7 @@ export function AlcoholEditForm({
                   ))}
                 </select>
                 <input
+                  aria-label={`Liquor ${index + 1} quantity in ml`}
                   value={row.mlPerUnit}
                   onChange={(event) =>
                     setRecipe((current) =>
@@ -326,6 +328,8 @@ export function AlcoholEditForm({
                 />
                 <button
                   type="button"
+                  className="secondary-inline"
+                  aria-label={`Remove liquor ${index + 1}`}
                   onClick={() =>
                     setRecipe((current) =>
                       current.filter(

@@ -1,4 +1,5 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { Printer, Search } from "lucide-react";
 import { formatInr, formatPosDateTime, groupPaymentsForDisplay } from "@gaurav-pos/shared";
 import { type CloseSummary } from "../../hub-api.js";
 
@@ -10,6 +11,7 @@ function ReportHistoryTable({
   hasBillSummaries,
   billHistoryPlaceholder,
   reprintPending,
+  printNotice,
   onLoadMore,
   onPrint,
   onEdit
@@ -19,18 +21,40 @@ function ReportHistoryTable({
   hasBillSummaries: boolean;
   billHistoryPlaceholder?: ReactNode;
   reprintPending: boolean;
+  printNotice?: ReactNode;
   onLoadMore: () => void;
   onPrint: (billId: string) => void;
   onEdit: (bill: HistoryBill) => void;
 }) {
+  const [search, setSearch] = useState("");
+  const needle = search.trim().toLowerCase();
+  const matches = needle ? bills.filter((bill) => {
+    const id = String(bill.billNumber ?? bill.billId).toLowerCase();
+    if (needle.startsWith("#")) return id === needle.slice(1);
+    return id.includes(needle) || bill.tableName.toLowerCase().includes(needle) || bill.customerName?.toLowerCase().includes(needle);
+  }) : bills;
+
   return (
     <section className="report-detail-card report-history-panel">
       <div className="mini-title">
         <strong>Order history</strong>
-        <span>
-          showing {Math.min(billLimit, bills.length)} of {bills.length} bills
-        </span>
+        {hasBillSummaries ? (
+          <span role="status">Showing {Math.min(billLimit, matches.length)} of {matches.length} bills</span>
+        ) : null}
+        {hasBillSummaries && bills.length ? (
+          <label className="history-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={search}
+              aria-label="Search order history"
+              placeholder="Bill #, table or customer"
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+        ) : null}
       </div>
+      {printNotice}
       {!hasBillSummaries && billHistoryPlaceholder ? (
         billHistoryPlaceholder
       ) : (
@@ -48,7 +72,7 @@ function ReportHistoryTable({
               </tr>
             </thead>
             <tbody>
-              {bills.slice(0, billLimit).map((bill) => (
+              {matches.slice(0, billLimit).map((bill) => (
                 <tr key={bill.billId}>
                   <td className="strong-cell">
                     #{bill.billNumber ?? bill.billId}
@@ -78,6 +102,7 @@ function ReportHistoryTable({
                         disabled={reprintPending}
                         onClick={() => onPrint(bill.billId)}
                       >
+                        <Printer size={14} aria-hidden="true" />
                         {reprintPending ? "Printing..." : "Print"}
                       </button>
                       {bill.status === "paid" || bill.isNc ? (
@@ -91,8 +116,10 @@ function ReportHistoryTable({
               ))}
             </tbody>
           </table>
-          {!bills.length ? <p className="plain-state">No bills recorded yet.</p> : null}
-          {bills.length > billLimit ? (
+          {!matches.length ? (
+            <p className="plain-state">{needle ? "No bills match this search." : "No bills recorded yet."}</p>
+          ) : null}
+          {matches.length > billLimit ? (
             <button type="button" className="load-more-button compact" onClick={onLoadMore}>
               Load more bills
             </button>

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const historyEditBillMock = vi.fn();
+const historyReprintBillMock = vi.fn();
 const billPrintersMock = vi.fn();
 const currentBusinessDaySummaryMock = vi.fn();
 const rangeReportMock = vi.fn();
@@ -21,6 +22,81 @@ const cancelPendingRestoreMock = vi.fn();
 const restartPendingRestoreMock = vi.fn();
 
 describe("reports history payment edit", () => {
+  it("searches beyond the first item page, sorts and recovers from a download error", async () => {
+    const itemSummaries = Array.from({ length: 8 }, (_, i) => ({
+      menuItemId: String(i), name: `Dish ${i}`, saleGroupName: i === 7 ? "Bar" : "Food", quantity: i + 1, grossSalesPaise: 100 * i,
+    }));
+    currentBusinessDaySummaryMock.mockResolvedValue({ ...summary(), itemSummaries });
+    const { ReportsView } = await importReportsView();
+    const download = await import("../renderer/lib/download.js");
+    const trigger = vi.spyOn(download, "triggerDownload").mockImplementationOnce(() => { throw new Error("Download interrupted"); })
+      .mockImplementation(() => {});
+    renderReportsView(ReportsView);
+    const search = await screen.findByLabelText("Search item summary");
+    expect(screen.queryByText("Dish 7")).toBeNull();
+    fireEvent.change(search, { target: { value: "bar" } });
+    expect(screen.getByText("Dish 7")).toBeTruthy();
+    expect(screen.getByText("CSV includes all 8 items.")).toBeTruthy();
+    fireEvent.keyDown(search, { key: "Escape" });
+    fireEvent.change(screen.getByLabelText("Sort item summary"), { target: { value: "quantity" } });
+    const rows = within(screen.getByRole("table", { name: "Item sales" })).getAllByRole("row");
+    expect(rows[1]?.textContent).toContain("Dish 7");
+    const button = screen.getByRole("button", { name: "Download item summary" });
+    fireEvent.click(button);
+    expect(screen.getByRole("alert").textContent).toContain("Download interrupted");
+    fireEvent.click(button);
+    expect(trigger).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Download interrupted")).toBeNull();
+  });
+
+  it("keeps split payments precise and rejects negative adjustments or offsetting payments", async () => {
+    const report = summary();
+    report.billSummaries[0]!.payments = [
+      { method: "cash", amountPaise: 14, reference: null },
+      { method: "cash", amountPaise: 1, reference: null },
+      { method: "upi", amountPaise: 49985, reference: null },
+    ];
+    currentBusinessDaySummaryMock.mockResolvedValue(report);
+    const { ReportsView } = await importReportsView();
+    renderReportsView(ReportsView);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Master PIN"), { target: { value: "9876" } });
+    const cash = screen.getByLabelText<HTMLInputElement>("History Cash amount");
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+    expect(cash.value).toBe("0.15");
+    expect(save.disabled).toBe(false);
+    fireEvent.change(cash, { target: { value: "-10" } });
+    fireEvent.change(screen.getByLabelText("History UPI amount"), { target: { value: "510" } });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "History Full Cash" }));
+    expect(save.disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("History tip amount"), { target: { value: "abc" } });
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByText(/NaN/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("History tip amount"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reduce Dal Fry" }));
+    expect(screen.getByText("Add at least one item to save.")).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    expect(historyEditBillMock).not.toHaveBeenCalled();
+  });
+
+  it("lets the operator discard a blank ledger without blocking CSV", async () => {
+    rangeReportMock.mockResolvedValue(rangeSummary(false, { missingDates: [], groupSummaries: [foodGroupSummary()] }));
+    const { ReportsView } = await importReportsView();
+    renderReportsView(ReportsView);
+    fireEvent.click(await screen.findByRole("tab", { name: "Date range" }));
+    fireEvent.click(await screen.findByText("Tally ledger settings"));
+    const cash = await screen.findByLabelText<HTMLInputElement>("Cash ledger");
+    fireEvent.change(cash, { target: { value: "   " } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save Tally settings" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Download CSV" }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Download Tally" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(cash.value).toBe("Cash");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Download Tally" }).disabled).toBe(false);
+    expect(updateTallyExportSettingsMock).not.toHaveBeenCalled();
+  });
+
   it("downloads the item summary from the current report", async () => {
     currentBusinessDaySummaryMock.mockResolvedValue({ ...summary(), itemSummaries: [{ menuItemId: "dish", name: "Dal Fry", saleGroupName: "Food", quantity: 2, grossSalesPaise: 40000 }] });
     const { ReportsView } = await importReportsView();
@@ -46,6 +122,7 @@ describe("reports history payment edit", () => {
     vi.restoreAllMocks();
     vi.resetModules();
     historyEditBillMock.mockReset();
+    historyReprintBillMock.mockReset();
     billPrintersMock.mockReset();
     currentBusinessDaySummaryMock.mockReset();
     rangeReportMock.mockReset();
@@ -107,6 +184,17 @@ describe("reports history payment edit", () => {
       expect.any(String),
       "default"
     );
+  });
+
+  it("surfaces failed history prints and links directly to the queue", async () => {
+    historyReprintBillMock.mockResolvedValue({ printJobId: "job", processed: { printed: 0, failed: 1 } });
+    const { ReportsView } = await importReportsView();
+    renderReportsView(ReportsView);
+    fireEvent.click(await screen.findByRole("button", { name: "Print" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Default printer/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Bill #7. Printing failed.");
+    expect(screen.getByRole("button", { name: "Print queue" })).toBeTruthy();
+    expect(historyReprintBillMock).toHaveBeenCalledTimes(1);
   });
 
   it("switches the entire edited payment to any method in one click", async () => {
@@ -475,7 +563,7 @@ async function importReportsView() {
       cancelPendingRestore: cancelPendingRestoreMock,
       restartPendingRestore: restartPendingRestoreMock,
       historyEditBill: historyEditBillMock,
-      historyReprintBill: vi.fn(),
+      historyReprintBill: historyReprintBillMock,
       billPrinters: billPrintersMock
     }
   }));

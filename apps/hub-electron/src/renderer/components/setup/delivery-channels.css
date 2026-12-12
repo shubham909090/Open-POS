@@ -1,0 +1,40 @@
+.delivery-connections { container-type: inline-size; color: var(--ink); min-width: 0; }
+.delivery-connections :is(h3,p) { margin: 0; overflow-wrap: anywhere; }
+.delivery-connections h3 { font-size: 16px; font-weight: 680; letter-spacing: -.02em; }
+.delivery-connections p:not(.field-error, .channel-saved) { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.channel-overview {
+  display: flex; align-items: center; gap: 12px; border-radius: var(--surface-radius);
+  padding: 14px 16px; background: var(--teal-soft); color: var(--teal); margin-bottom: 6px;
+}
+.channel-overview strong { color: var(--ink); font-weight: 670; }
+.channel-overview .ui-button { margin-left: auto; }
+.channel-config { padding: 18px 2px; border-bottom: 1px solid var(--line); }
+.channel-config > header { display: grid; gap: 12px; align-items: center; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.channel-identity { padding-left: 12px; border-left: 4px solid #e67215; }
+.channel-config[data-channel=zomato] .channel-identity { border-color: #d8384c; }
+.channel-receipt strong { font-size: 13px; color: var(--ink-2); font-weight: 610; }
+.channel-receipt strong[data-enabled=true], .channel-config .channel-saved { color: var(--success); }
+.channel-config .channel-saved { font-size: 12px; margin-top: 10px; display: flex; gap: 6px; align-items: center; }
+.channel-config form { display: grid; gap: 10px; padding: 16px; background: var(--wash); border-radius: var(--surface-radius); margin-top: 14px; }
+.channel-toggle, .channel-config footer { display: flex; align-items: center; gap: 8px; }
+.channel-toggle { min-height: 32px; cursor: pointer; }
+.channel-config footer { justify-content: flex-end; }
+.channel-link { display: grid; gap: 14px; padding: 20px 2px 0; }
+.channel-link > header, .channel-endpoint, .channel-link summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.channel-link header span { font-size: 12px; font-weight: 610; color: var(--muted); }
+.channel-checks { display: grid; gap: 10px; }
+.channel-checks p { display: flex; align-items: center; gap: 8px; }
+.channel-checks p strong { margin-left: auto; color: var(--ink-2); font-weight: 620; }
+.channel-link summary { font-size: 13px; font-weight: 650; color: var(--teal); cursor: pointer; padding-block: 8px; }
+.channel-link summary::after { display: none; }
+.channel-link details[open] summary svg { transform: rotate(180deg); }
+.channel-link ol { display: grid; gap: 8px; margin: 4px 0 12px; padding-left: 20px; list-style: decimal; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+.channel-link code { user-select: all; font-size: 12px; overflow-wrap: anywhere; }
+.channel-endpoint { padding: 10px 12px; background: var(--wash); border-radius: var(--control-radius); margin-bottom: 8px; }
+@container (max-width: 500px) {
+  .channel-overview { flex-wrap: wrap; }
+  .channel-overview .ui-button { margin-left: 0; }
+  .channel-config > header { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+  .channel-receipt { grid-row: 2; padding-left: 16px; }
+  .channel-config header button { grid-column: 2; grid-row: 1 / 3; }
+}
