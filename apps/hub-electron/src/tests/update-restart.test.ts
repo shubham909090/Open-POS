@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { UPDATE_FAILURE_FILE, writeWindowsInstallerHandoff } from "../update/windows-update-handoff.js";
 
 // Exercise the real generated helper. Only the installer and Hub executable are
@@ -10,7 +10,7 @@ import { UPDATE_FAILURE_FILE, writeWindowsInstallerHandoff } from "../update/win
 const windows = process.platform === "win32";
 const shell = windows ? "powershell.exe" : process.env.GPOS_TEST_PWSH;
 describe.runIf(Boolean(shell))("update restart verification in PowerShell", () => {
-  function run(options: { version: string; installerOpensApp?: boolean; exitCode?: number }) {
+  async function run(options: { version: string; installerOpensApp?: boolean; exitCode?: number }) {
     const dir = mkdtempSync(join(tmpdir(), "gpos-restart-"));
     const attempt = join(dir, "handoff-fixture");
     const scriptPath = join(attempt, "install.ps1");
@@ -36,38 +36,46 @@ describe.runIf(Boolean(shell))("update restart verification in PowerShell", () =
       });
       if (result.error) throw result.error;
       const read = (file: string) => existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+      // Recovery starts the old app asynchronously. Wait for its final write
+      // before reading the launch count or removing its working directory.
+      if (options.exitCode) {
+        await vi.waitFor(() => expect(read(receipt)).toBe(options.version), { timeout: 2500 });
+      }
       return {
         code: result.status, log: read(plan.handoff!.startupLogPath), launches: read(join(dir, "launches")),
         error: read(join(dir, UPDATE_FAILURE_FILE)), output: result.stdout + result.stderr
       };
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    } finally {
+      // Windows may hold the directory until the fixture's cmd.exe exits.
+      rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
+    }
   }
 
-  it("opens the verified installation when a successful installer fails to reopen Hub", () => {
-    const result = run({ version: "0.2.0" });
+  it("opens the verified installation when a successful installer fails to reopen Hub", async () => {
+    const result = await run({ version: "0.2.0" });
     expect(result.launches, result.log + result.output).toBe("reopened");
     expect(result.log).toContain("Confirmed Hub 0.2.0");
     expect(result.code).toBe(0);
     expect(result.error).toBe("");
   }, 25_000);
 
-  it("does not launch a duplicate if the new version already confirmed startup", () => {
-    const result = run({ version: "0.2.0", installerOpensApp: true });
+  it("does not launch a duplicate if the new version already confirmed startup", async () => {
+    const result = await run({ version: "0.2.0", installerOpensApp: true });
     expect(result.log, result.output).toContain("Confirmed Hub 0.2.0");
     expect(result.launches).toBe("");
     expect(result.code).toBe(0);
   }, 25_000);
 
-  it("records installer failure and reopens the existing Hub", () => {
-    const result = run({ version: "0.1.0", exitCode: 7 });
+  it("records installer failure and reopens the existing Hub", async () => {
+    const result = await run({ version: "0.1.0", exitCode: 7 });
     expect(result.code, result.log + result.output).toBe(1);
     expect(result.error).toContain("exit code 7");
     expect(result.log).toContain("Reopening Hub after update failure");
     expect(result.launches).toBe("reopened");
   }, 25_000);
 
-  it("rejects a zero exit followed by the previous version opening", () => {
-    const result = run({ version: "0.1.0" });
+  it("rejects a zero exit followed by the previous version opening", async () => {
+    const result = await run({ version: "0.1.0" });
     expect(result.code, result.log + result.output).toBe(1);
     expect(result.error).toContain("0.1.0");
     expect(result.error).toContain("0.2.0");
