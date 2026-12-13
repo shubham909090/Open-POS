@@ -139,8 +139,10 @@ export function TableWorkspace({
     setShiftQuantities((current) => ({ ...current, [itemId]: next ? String(next) : "" }));
   };
   const refreshTable = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
-    await queryClient.invalidateQueries({ queryKey: ["tableOrder"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["bootstrap"] }),
+      queryClient.invalidateQueries({ queryKey: ["tableOrder"] })
+    ]);
   };
 
   const generateBill = useMutation({

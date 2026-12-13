@@ -134,6 +134,13 @@
       "when": 1797104209026,
       "tag": "0018_delivery_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797150466615,
+      "tag": "0019_hub_read_indexes",
+      "breakpoints": true
     }
   ]
 }

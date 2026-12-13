@@ -22,7 +22,12 @@ interface LocalDeviceRow {
   name: string;
   role: UserRole;
   status: string;
+  lastSeenAt: string | null;
 }
+
+// "Seen" is shown to the minute; refreshing it on every request would turn
+// each authenticated read into a disk write.
+const LAST_SEEN_REFRESH_MS = 60_000;
 
 interface PairingCodeRow {
   id: string;
@@ -113,7 +118,8 @@ export class AuthService {
         id: localDevices.id,
         name: localDevices.name,
         role: localDevices.role,
-        status: localDevices.status
+        status: localDevices.status,
+        lastSeenAt: localDevices.lastSeenAt
       })
       .from(localDevices)
       .where(eq(localDevices.tokenHash, tokenHash))
@@ -121,7 +127,11 @@ export class AuthService {
 
     if (!row || row.status !== "active") throw new DomainError("Invalid or revoked device token", 401);
 
-    this.db.update(localDevices).set({ lastSeenAt: new Date().toISOString() }).where(eq(localDevices.id, row.id)).run();
+    const now = Date.now();
+    const lastSeenMs = row.lastSeenAt ? Date.parse(row.lastSeenAt) : Number.NaN;
+    if (!(Math.abs(now - lastSeenMs) < LAST_SEEN_REFRESH_MS)) {
+      this.db.update(localDevices).set({ lastSeenAt: new Date(now).toISOString() }).where(eq(localDevices.id, row.id)).run();
+    }
 
     return {
       id: row.id,

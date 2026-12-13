@@ -187,7 +187,10 @@ export const orders = sqliteTable(
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull()
   },
-  (table) => [index("idx_orders_table_status").on(table.tableId, table.status)]
+  (table) => [
+    index("idx_orders_table_status").on(table.tableId, table.status),
+    index("idx_orders_pos_day_status").on(table.posDayId, table.status)
+  ]
 );
 
 export const orderItems = sqliteTable(
@@ -237,6 +240,8 @@ export const kots = sqliteTable(
   (table) => [
     index("idx_kots_status").on(table.status),
     index("idx_kots_unit_status").on(table.productionUnitId, table.status),
+    index("idx_kots_order_created").on(table.orderId, table.createdAt),
+    index("idx_kots_sequence").on(table.sequence),
     index("idx_kots_open_unit_created")
       .on(table.productionUnitId, table.createdAt)
       .where(sql`${table.status} IN ('queued', 'preparing', 'ready')`)
@@ -364,7 +369,10 @@ export const printJobs = sqliteTable(
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull()
   },
-  (table) => [index("idx_print_jobs_status").on(table.status, table.createdAt)]
+  (table) => [
+    index("idx_print_jobs_status").on(table.status, table.createdAt),
+    index("idx_print_jobs_created").on(table.createdAt)
+  ]
 );
 
 export const managerApprovals = sqliteTable(

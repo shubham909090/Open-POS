@@ -40,7 +40,7 @@
 .variant-buttons, .menu-variant-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .split-input, .payment-input-row, .secret-field, .secret-input, .money-input-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .split-input input, .payment-input-row input, .shift-qty-input { min-width: 0; }
-.modal-backdrop { position: fixed; inset: 0; z-index: var(--layer-overlay); background: color-mix(in srgb, var(--chrome) 55%, transparent); backdrop-filter: blur(2px); }
+.modal-backdrop { position: fixed; inset: 0; z-index: var(--layer-overlay); background: color-mix(in srgb, var(--chrome) 60%, transparent); }
 .modal-card { display: grid; gap: 16px; width: min(460px, 100%); padding: 20px; border-radius: var(--dialog-radius); background: var(--panel); box-shadow: var(--shadow-lg); }
 .csv-import-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .csv-file-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-height); width: fit-content; padding: 0 12px; border-radius: var(--control-radius); background: var(--chrome); color: var(--chrome-text); font-weight: 600; cursor: pointer; }

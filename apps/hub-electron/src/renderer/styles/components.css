@@ -1,5 +1,5 @@
 /* Composed controls: one visual rule for every workflow. */
-.dialog-overlay { position: fixed; inset: 0; z-index: var(--layer-dialog); background: color-mix(in srgb, var(--chrome) 55%, transparent); backdrop-filter: blur(2px); animation: overlay-in var(--motion-enter) ease-out; }
+.dialog-overlay { position: fixed; inset: 0; z-index: var(--layer-dialog); background: color-mix(in srgb, var(--chrome) 60%, transparent); animation: overlay-in var(--motion-enter) ease-out; }
 @keyframes overlay-in { from { opacity: 0; } }
 @keyframes surface-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 6px)) scale(.985); } }
 .dialog-surface { position: fixed; top: 50%; left: 50%; z-index: var(--layer-nested); display: grid; gap: 14px; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 18px 20px 20px; overflow: auto; transform: translate(-50%, -50%); outline: none; border: 1px solid var(--line); border-radius: var(--dialog-radius); background: var(--panel); box-shadow: var(--shadow-lg); animation: surface-in var(--motion-enter) ease-out; }

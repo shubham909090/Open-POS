@@ -55,6 +55,27 @@ export class PrintJobService {
     return { printed, failed };
   }
 
+  // Groups keep the given order. A system printer is keyed by name, a LAN
+  // printer by address; jobs without a destination share one group.
+  groupByPrinter(printJobIds: string[]): string[][] {
+    if (printJobIds.length < 2) return printJobIds.length ? [printJobIds] : [];
+    const rows = this.db
+      .select({ id: printJobs.id, printerHost: printJobs.printerHost, printerPort: printJobs.printerPort, printerName: printJobs.printerName })
+      .from(printJobs)
+      .where(inArray(printJobs.id, printJobIds))
+      .all();
+    const keyById = new Map(rows.map((row) => [
+      row.id,
+      row.printerName ? `system:${row.printerName}` : `lan:${row.printerHost ?? ""}:${row.printerPort ?? ""}`
+    ]));
+    const groups = new Map<string, string[]>();
+    for (const id of printJobIds) {
+      const key = keyById.get(id) ?? "";
+      groups.set(key, [...(groups.get(key) ?? []), id]);
+    }
+    return [...groups.values()];
+  }
+
   async processOne(printJobId: string, expectedUpdate?: string): Promise<{ printed: number; failed: number; skipped: boolean; error?: string }> {
     const mode = this.printerOutputMode();
     const adapter = mode === "test" ? this.testAdapter : this.liveAdapter;

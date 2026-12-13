@@ -1,5 +1,4 @@
 import {
-  QueryClient,
   QueryClientProvider,
   useMutation,
   useQuery,
@@ -35,6 +34,7 @@ import {
   ManagerApprovalModal,
 } from "./hooks/use-manager-approval.js";
 import { messageOf } from "./lib/format.js";
+import { createHubQueryClient } from "./lib/query-client.js";
 
 import { SetupView } from "./components/setup/setup-view.js";
 import { OrdersView } from "./components/orders/orders-view.js";
@@ -72,11 +72,7 @@ import "./styles/report-stock-movements.css";
 import "./styles/responsive.css";
 
 const pinRule = managerPinSchema.shape.newPin;
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { staleTime: 3_000, retry: 1, refetchOnWindowFocus: true },
-  },
-});
+const queryClient = createHubQueryClient();
 
 export default function App() {
   return (

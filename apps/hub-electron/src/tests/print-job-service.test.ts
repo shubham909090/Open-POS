@@ -3,6 +3,7 @@ import { createTestHub } from "./helpers.js";
 import type { PrinterAdapter } from "../printing/escpos.js";
 import { DryRunPrinterAdapter } from "../printing/escpos.js";
 import { PrintJobService } from "../printing/print-job-service.js";
+import { createPrintJobProcessor } from "../api/print-job-processing.js";
 
 class FailingPrinterAdapter implements PrinterAdapter {
   async print(): Promise<void> {
@@ -255,5 +256,38 @@ describe("PrintJobService", () => {
     });
 
     database.close();
+  });
+  it("prints to different printers at once but one ticket at a time per printer, in order", async () => {
+    const { database, orderService } = createTestHub();
+    try {
+      orderService.updatePrinterOutputMode("live");
+      const ids = ["a1", "b1", "a2"].map(() => orderService.enqueueTestKotPrint("Owner", "unit-kitchen").printJobId);
+      const setHost = database.db.prepare("UPDATE print_jobs SET printer_host = ?, printer_port = 9100, printer_name = NULL WHERE id = ?");
+      setHost.run("192.168.1.51", ids[0]!);
+      setHost.run("192.168.1.52", ids[1]!);
+      setHost.run("192.168.1.51", ids[2]!);
+      const events: string[] = [];
+      const busy = new Set<string>();
+      let overlapped = false;
+      const adapter: PrinterAdapter = {
+        async print(target) {
+          if (busy.has(target.printerHost!)) throw new Error("two tickets sent to one printer at once");
+          busy.add(target.printerHost!);
+          overlapped ||= busy.size > 1;
+          events.push(target.printerHost!);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          busy.delete(target.printerHost!);
+        }
+      };
+      const process = createPrintJobProcessor(new PrintJobService(database.orm, adapter));
+
+      expect(await process([...ids, ids[0]!])).toEqual({ printed: 3, failed: 0, skipped: 1 });
+      expect(overlapped).toBe(true);
+      expect(events.filter((host) => host === "192.168.1.51")).toHaveLength(2);
+      const statuses = database.db.prepare("SELECT id, status, attempts FROM print_jobs").all() as { id: string; status: string; attempts: number }[];
+      expect(statuses.filter((row) => ids.includes(row.id)).every((row) => row.status === "printed" && row.attempts === 1)).toBe(true);
+    } finally {
+      database.close();
+    }
   });
 });

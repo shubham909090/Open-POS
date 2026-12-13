@@ -21,6 +21,11 @@ export class HubDatabase {
     }
 
     this.db = new Database(path);
+    // WAL commits with one flush instead of creating, flushing and deleting a
+    // rollback journal per write. FULL keeps every commit durable on power loss;
+    // better-sqlite3 would otherwise default WAL to NORMAL.
+    this.db.pragma("journal_mode = WAL");
+    this.db.pragma("synchronous = FULL");
     this.db.pragma("foreign_keys = ON");
     this.orm = drizzle(this.db, { schema });
   }
