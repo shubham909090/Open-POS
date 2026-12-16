@@ -1,3 +1,5 @@
+import type { MapChange } from "../api/printer-map-routes.js";
+import type { PrinterMap } from "../printing/printer-map.js";
 import type { DeliveryChannel, DeliveryInbox, DeliveryOrder, DeliveryProvider, DeliverySettings, DeliveryTransition, ManualDelivery } from "@gaurav-pos/shared";
 import type { HistoryEditBillInput, RemoveRestaurantLogoInput, ResetAlcoholStockInput, RestaurantBranding, UpdateBillPrintersInput, UpdateRestaurantBrandingInput } from "@gaurav-pos/shared";
 import type { FailedJobRetry } from "../domain/order-service/print-settings-actions.js";
@@ -307,6 +309,8 @@ export const hubApi = {
     }),
   updateSaleGroup: (id: string, payload: { defaultProductionUnitId?: string | null; taxComponents?: Array<{ name: string; rateBps: number }>; ticketLabel?: "KOT" | "BOT"; active?: boolean }) =>
     apiFetch<{ id: string }>(`/sale-groups/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  printerMap: () => apiFetch<PrinterMap>("/settings/printers/map", { method: "POST" }),
+  connectPrinter: (change: MapChange) => apiFetch<{ destination: string }>("/settings/printers/connect", { method: "POST", body: JSON.stringify(change) }),
   discoverPrinters: () => apiFetch<PrinterNetwork>("/settings/printers/discover", { method: "POST" }),
   systemPrinters: (options: { refresh?: boolean } = {}) => apiFetch<SystemPrinterInfo[]>(`/system-printers${options.refresh ? "?refresh=1" : ""}`),
   billPrinters: () => apiFetch<BillPrinters>("/settings/bill-printers"),

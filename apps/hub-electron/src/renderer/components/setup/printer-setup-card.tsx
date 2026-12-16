@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChefHat, ListOrdered, Pencil, Printer, ReceiptText } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { ChefHat, Network, ListOrdered, Pencil, Printer, ReceiptText } from "lucide-react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 
 import { hubApi, type BillPrinterProfile, type BillPrinterSlot, type Bootstrap, type NetworkPrinter } from "../../hub-api.js";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
@@ -19,6 +19,7 @@ import { openHubSection } from "./settings-workspace.js";
 import { PrintLayoutEditor } from "./print-layout-editor.js";
 import { SettingsPageActiveContext, SetupCard } from "./setup-card.js";
 
+const PrinterMapDialog = lazy(() => import("./printer-map-dialog.js"));
 const BILL_PRINTER_SLOTS: BillPrinterSlot[] = ["default", "alternate"];
 
 export function PrinterSetupCard({
@@ -34,6 +35,7 @@ export function PrinterSetupCard({
 }) {
   const queryClient = useQueryClient();
   const active = useContext(SettingsPageActiveContext);
+  const [mapOpen, setMapOpen] = useState(false);
   const overview = useRef<HTMLElement>(null);
   const [editor, setEditor] = useState<{
     target: BillPrinterSlot | { station: string };
@@ -185,10 +187,19 @@ export function PrinterSetupCard({
               ))}
             </div>
           </div>
+          <button type="button" disabled={Boolean(editor) || savePrinter.isPending} onClick={() => setMapOpen(true)}>
+            <Network size={16} /> Device map
+          </button>
           <button type="button" className={failed ? "danger-link" : "secondary-button"} onClick={() => openHubSection("print-queue")}>
             <ListOrdered size={16} /> Print queue{failed ? ` · ${failed} to review` : ""}
           </button>
         </header>
+        {mapOpen && active && <Suspense fallback={<p>Opening device map…</p>}>
+          <PrinterMapDialog onClose={() => setMapOpen(false)} onChanged={async () => {
+            await Promise.all([billPrinters.refetch(), invalidate(), queryClient.resetQueries({ queryKey: ["printer-network"] }),
+              queryClient.resetQueries({ queryKey: ["system-printers"] })]);
+          }} />
+        </Suspense>}
         <PrinterFinder
           discovery={discovery}
           printers={printers}

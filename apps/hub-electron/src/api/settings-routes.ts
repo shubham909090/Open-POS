@@ -1,3 +1,4 @@
+import { registerPrinterMap } from "./printer-map-routes.js";
 import {
   RESTAURANT_LOGO_MAX_DATA_URL_LENGTH,
   updateRestaurantBrandingSchema,
@@ -89,6 +90,7 @@ export function registerSettingsRoutes({ app, input, auth }: HubRouteContext): v
     return result;
   });
 
+  registerPrinterMap({ app, input, auth }, isLocalRequest);
   let discovery: Promise<PrinterNetwork> | undefined;
   app.post("/settings/printers/discover", { preHandler: adminOnly }, async () => {
     discovery ??= inspectPrinterNetwork(input.orderService).finally(() => { discovery = undefined; });

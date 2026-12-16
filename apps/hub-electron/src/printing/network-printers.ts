@@ -17,7 +17,7 @@ export interface NetworkPrinter {
   rawPort: number | null;
 }
 
-function isLanAddress(address: string) {
+export function isLanAddress(address: string) {
   return isIPv4(address) && (isPrivateIpv4Address(address) || address.startsWith("169.254."));
 }
 
@@ -102,7 +102,7 @@ async function browsePrinters() {
 type Destination = { host: string; port: number };
 
 // Only check the restaurant's saved LAN destinations. No print data is sent.
-function checkConnection({ host, port }: Destination): Promise<boolean> {
+export function checkConnection({ host, port }: Destination): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = createConnection({ host, port, timeout: PRINTER_TIMEOUT_MS });
     const finish = (connected: boolean) => {
