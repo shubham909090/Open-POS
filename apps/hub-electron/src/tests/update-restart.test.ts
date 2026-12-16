@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { UPDATE_FAILURE_FILE, writeWindowsInstallerHandoff } from "../update/windows-update-handoff.js";
 
@@ -15,7 +15,7 @@ describe.runIf(process.platform === "win32")("Windows update restart verificatio
     const plan = writeWindowsInstallerHandoff({
       attemptDir: attempt, logPath: join(dir, "install.log"), appExecutablePath: app,
       parentPid: 2147483646, expectedVersion: "0.2.0",
-      installer: { filePath: process.execPath, args: ["installer.cjs"] }
+      installer: { filePath: process.execPath, args: [basename(dir) + "/installer.cjs"] }
     });
     const receipt = join(attempt, "started-version");
     writeFileSync(plan.handoff!.decisionPath, "go");
@@ -24,10 +24,11 @@ describe.runIf(process.platform === "win32")("Windows update restart verificatio
       options.installerOpensApp ? `fs.writeFileSync(${JSON.stringify(receipt)}, ${JSON.stringify(options.version)});` : "",
       `process.exit(${options.exitCode ?? 0});`
     ].join("\n"));
-    writeFileSync(app, `@echo off\r\necho reopened>>"${dir}\\launches"\r\n>"${receipt}" echo ${options.version}\r\n`);
+    writeFileSync(app, `@echo off\r\necho reopened>>"${dir}\\launches"\r\n>"${receipt}" echo ${options.version}\r\nexit 0\r\n`);
     try {
       const result = spawnSync(plan.filePath, plan.args, {
-        cwd: dir, encoding: "utf8", timeout: 20_000, windowsHide: true
+        // The async recovery child must not inherit a working directory we delete.
+        cwd: tmpdir(), encoding: "utf8", timeout: 20_000, windowsHide: true
       });
       if (result.error) throw result.error;
       const read = (file: string) => existsSync(file) ? readFileSync(file, "utf8").trim() : "";
