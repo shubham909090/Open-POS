@@ -26,11 +26,18 @@ describe("real update process launch", () => {
   });
 
   it("keeps Hub open if the helper disappears just after reporting ready", async () => {
-    const test = fixture(paths => `require('node:fs').writeFileSync(${JSON.stringify(paths.readyPath)}, 'ready')`);
+    const test = fixture(paths => `const fs = require('node:fs');
+      const paths = ${JSON.stringify(paths)};
+      fs.writeFileSync(paths.readyPath, 'ready');
+      setInterval(() => {
+        if (!fs.existsSync(paths.decisionPath)) return;
+        fs.unlinkSync(paths.readyPath);
+        process.exit(17);
+      }, 5);`);
     try {
       await expect(launchUpdateProcess(test.plan, test.root, {
         ...updateHandoffTiming, startupTimeoutMs: 2000, pollIntervalMs: 10
-      })).rejects.toThrow("Hub has been kept open");
+      })).rejects.toThrow("exited before confirming shutdown (code 17");
       expect(readFileSync(test.plan.handoff.decisionPath, "utf8")).toBe("cancel");
     } finally { test.close(); }
   });

@@ -77,6 +77,12 @@ If any of these checks fail, do not use that build.
 5. Hub closes. Windows setup runs after the Hub processes exit. Leave the PC on and respond to any setup prompts.
 6. The helper waits for Hub to reopen. If setup does not start Hub, the helper starts the installed executable. The new Hub window reports its running version. An installer exit code of zero alone cannot confirm an update.
 
+### If Hub stays open
+
+Hub starts a copy of the bundled `HubUpdate.exe` in the attempt folder, outside the installation it will replace. For normal updates it watches this process directly. An early exit reports the stage and exit code. A timeout means Hub did not see the expected signal in time. Neither message identifies the cause by itself. Check Windows application events and the security product’s history at the time of the failure. Avoid rerunning the helper or editing its control files.
+
+Hub 0.1.32 and earlier use the older PowerShell handoff. In those builds the launcher PID belongs to the temporary command shell. Use the PowerShell PID in the attempt log when checking Windows events. A `decision` value of `cancel` after a timeout is expected because Hub overwrites the previous decision for safety.
+
 ### If Hub closes and the version does not change
 
 Open **Gaurav POS Hub** from the Start menu if setup has finished and no Hub window appears. Unlock it and choose **Review update**, or open **Administration → App updates**. Check the running version and the error before choosing **Retry update**. **Installer and backup details** shows the cached installer path and any recorded rollback backup for an unapplied update. Do not start another installer while Windows setup is running.
