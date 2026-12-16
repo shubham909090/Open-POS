@@ -6,7 +6,7 @@ if (process.platform === "win32") {
   const compiler = join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
   mkdirSync("build", { recursive: true });
   execFileSync(compiler, [
-    "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/out:build/HubUpdate.exe",
-    "/reference:System.Web.Extensions.dll", "/reference:System.Windows.Forms.dll", "resources/HubUpdate.cs"
+    "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/out:" + join("build", "HubUpdate.exe"),
+    "/reference:System.Web.Extensions.dll", "/reference:System.Windows.Forms.dll", join("resources", "HubUpdate.cs")
   ], { stdio: "inherit" });
 }
