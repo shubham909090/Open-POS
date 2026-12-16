@@ -157,7 +157,7 @@ import { join } from 'node:path';
 import { writeWindowsInstallerHandoff } from './dist/update/windows-update-handoff.js';
 import { launchUpdateProcess } from './dist/update/launch-update-process.js';
 const plan = writeWindowsInstallerHandoff({
-  scriptPath: join(process.env.HUB_UPDATE_DIR, 'recovery-check', 'Install Gaurav POS Update.ps1'),
+  attemptDir: join(process.env.HUB_UPDATE_DIR, 'recovery-check'),
   logPath: join(process.env.HUB_UPDATE_DIR, 'install-handoff.log'),
   parentPid: process.pid,
   appExecutablePath: process.env.SMOKE_APP_PATH,
@@ -176,7 +176,7 @@ await launchUpdateProcess(plan, process.env.HUB_UPDATE_DIR);
   $failure = Get-Content $reportPath -Raw | ConvertFrom-Json
   if (!$failure.message.Contains('exit code 7') -or !$failure.occurredAt) { throw "Installer failure was not persisted" }
   $helperLog = Get-Content (Join-Path $env:HUB_UPDATE_DIR 'recovery-check/startup.log') -Raw
-  if (!$helperLog.Contains('PowerShell helper started, PID') -or !$helperLog.Contains('Reopening Hub after update failure')) { throw "Recovery milestones were not logged" }
+  if (!$helperLog.Contains('Windows helper started, PID') -or !$helperLog.Contains('Reopening Hub after update failure')) { throw "Recovery milestones were not logged" }
   $windows = @(Get-Process -Name 'Gaurav POS Hub' | Where-Object { $_.MainWindowHandle -ne 0 })
   if ($windows.Count -ne 1) { throw "Recovery opened duplicate Hub windows" }
   Invoke-RestMethod "http://127.0.0.1:43737/admin/session/unlock" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"pin":"4321"}' | Out-Null
@@ -339,7 +339,7 @@ try {
 import { join } from 'node:path';
 import { writeWindowsInstallerHandoff } from './dist/update/windows-update-handoff.js';
 const plan = writeWindowsInstallerHandoff({
-  scriptPath: join(process.env.SMOKE_ROOT, "Handoff O'Hara & \u00e9", 'Install Gaurav POS Update.ps1'),
+  attemptDir: join(process.env.SMOKE_ROOT, "Handoff O'Hara & \u00e9"),
   logPath: join(process.env.SMOKE_ROOT, 'install-handoff.log'),
   parentPid: Number(process.env.SMOKE_PARENT_PID),
   appExecutablePath: process.env.SMOKE_APP_PATH,

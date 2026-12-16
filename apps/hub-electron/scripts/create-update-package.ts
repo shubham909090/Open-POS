@@ -35,7 +35,7 @@ const onlineMetadataPath = join(releaseDir, ONLINE_UPDATE_METADATA);
 run("pnpm", ["build"]);
 run("electron-builder", ["--win", "nsis", "--x64", "--publish", "never"]);
 
-for (const path of [installerPath, unpackedExePath, sqliteNativePath]) {
+for (const path of [installerPath, unpackedExePath, sqliteNativePath, join(releaseDir, "win-unpacked", "resources", "HubUpdate.exe")]) {
   if (!existsSync(path)) throw new Error(`Required release file missing: ${path}`);
 }
 

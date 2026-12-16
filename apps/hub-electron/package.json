@@ -7,7 +7,7 @@
   "type": "module",
   "main": "dist/electron.js",
   "scripts": {
-    "build": "pnpm --filter @gaurav-pos/shared build && vite build && tsc -p tsconfig.build.json",
+    "build": "node scripts/build-update-helper.cjs && pnpm --filter @gaurav-pos/shared build && vite build && tsc -p tsconfig.build.json",
     "build:renderer": "pnpm --filter @gaurav-pos/shared build && vite build --mode development",
     "dev": "pnpm build:renderer && dotenv -e ../../.env.local -- tsx src/main.ts",
     "dev:desktop": "pnpm build:renderer && dotenv -e ../../.env.local -- electron --no-sandbox --import tsx src/electron.ts",
@@ -20,7 +20,7 @@
     "package:dir": "pnpm build && electron-builder --dir",
     "lint": "pnpm --filter @gaurav-pos/shared build && tsc --noEmit",
     "perf:load": "pnpm --filter @gaurav-pos/shared build && tsx scripts/hub-load-probe.ts",
-    "test": "pnpm --filter @gaurav-pos/shared build && vitest run",
+    "test": "node scripts/build-update-helper.cjs && pnpm --filter @gaurav-pos/shared build && vitest run",
     "typecheck": "pnpm --filter @gaurav-pos/shared build && tsc --noEmit"
   },
   "dependencies": {
@@ -122,6 +122,9 @@
     ],
     "win": {
       "icon": "resources/brand-mark.png",
+      "extraResources": [
+        { "from": "build/HubUpdate.exe", "to": "HubUpdate.exe" }
+      ],
       "files": [
         {
           "from": "node_modules/@img/sharp-win32-x64",

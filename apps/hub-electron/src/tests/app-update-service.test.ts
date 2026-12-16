@@ -112,7 +112,7 @@ describe("AppUpdateService", () => {
     expect(existsSync(result.backup.path)).toBe(true);
     expect(onlineUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
     expect(onlineUpdater.downloadUpdate).toHaveBeenCalledTimes(1);
-    expect(launchInstaller).toHaveBeenCalledWith(expect.objectContaining({ filePath: "powershell.exe", args: expect.arrayContaining(["-File", expect.stringContaining("Install Gaurav POS Update.ps1")]) }));
+    expect(launchInstaller).toHaveBeenCalledWith(expect.objectContaining({ filePath: expect.stringMatching(/HubUpdate\.exe$/) }));
     expect(service.status().online.status).toBe("installing");
 
     fixture.close();
@@ -173,12 +173,12 @@ describe("AppUpdateService", () => {
       const onlineUpdater = createOnlineUpdater({ downloadedInstallerPath: writeInstaller(fixture.root, "0.2.0") });
       const service = createService(fixture, {
         onlineUpdater, exitApp, platform: "win32",
-        launchInstaller: vi.fn().mockRejectedValue(new Error("PowerShell could not start"))
+        launchInstaller: vi.fn().mockRejectedValue(new Error("Windows helper could not start"))
       });
-      await expect(service.installOnlineUpdate()).rejects.toThrow("PowerShell could not start");
+      await expect(service.installOnlineUpdate()).rejects.toThrow("Windows helper could not start");
       expect(exitApp).not.toHaveBeenCalled();
       expect(service.status().pending).toBeUndefined();
-      expect(service.status().online).toMatchObject({ status: "error", message: "PowerShell could not start" });
+      expect(service.status().online).toMatchObject({ status: "error", message: "Windows helper could not start" });
     } finally {
       fixture.close();
     }
@@ -289,15 +289,14 @@ describe("AppUpdateService", () => {
     expect(existsSync(result.backup.path)).toBe(true);
     expect(existsSync(result.recoveryScriptPath)).toBe(true);
     expect(launchInstaller).toHaveBeenCalledWith(expect.objectContaining({
-      filePath: "powershell.exe",
-      args: expect.arrayContaining(["-File", expect.stringContaining("Install Gaurav POS Update.ps1")])
+      filePath: expect.stringMatching(/HubUpdate\.exe$/)
     }));
     expect(service.status().rollbackAvailable).toBe(true);
 
     fixture.close();
   });
 
-  it("launches Windows update installers through a process-exit handoff script", async () => {
+  it("launches Windows update installers through a separate Windows helper", async () => {
     const fixture = createFixture();
     const launchInstaller = vi.fn();
     const service = createService(fixture, { launchInstaller, platform: "win32" });
@@ -306,14 +305,11 @@ describe("AppUpdateService", () => {
     await service.installUpdate(writePackage(fixture.root, "0.2.0"));
 
     const plan = launchInstaller.mock.calls[0]?.[0];
-    expect(plan.filePath).toBe("powershell.exe");
-    const scriptPath = plan.args.at(-1) as string;
-    expect(scriptPath).toContain("Install Gaurav POS Update.ps1");
-    const script = readFileSync(scriptPath, "utf8");
-    expect(script).toContain(`Get-Process -Id ${process.pid}`);
-    expect(script).toContain("Wait-Process -Timeout 120");
-    expect(script).toContain("Gaurav POS Hub Setup 0.2.0.exe");
-    expect(script.indexOf("Wait-Process")).toBeLessThan(script.indexOf("Start-Process"));
+    expect(plan.filePath).toBe(join(plan.handoff.readyPath, "..", "HubUpdate.exe"));
+    expect(plan.args).toEqual([
+      expect.stringContaining("install-handoff.log"), String(process.pid), process.execPath,
+      "0.2.0", expect.stringContaining("Gaurav POS Hub Setup 0.2.0.exe")
+    ]);
 
     fixture.close();
   });
@@ -397,11 +393,10 @@ describe("AppUpdateService", () => {
     expect(result.rollingBack).toBe(true);
     expect(existsSync(join(fixture.backupDir, "restore-pending.json"))).toBe(false);
     expect(launchInstaller).toHaveBeenLastCalledWith(expect.objectContaining({
-      filePath: "powershell.exe",
-      args: expect.arrayContaining(["-File", expect.stringContaining("Install Gaurav POS Update.ps1")])
+      filePath: expect.stringMatching(/HubUpdate\.exe$/)
     }));
     const rollbackPlan = launchInstaller.mock.lastCall?.[0];
-    expect(readFileSync(rollbackPlan.args.at(-1), "utf8")).toContain("Rollback Gaurav POS Update.cmd");
+    expect(rollbackPlan.args.at(-1)).toContain("Rollback Gaurav POS Update.cmd");
     const rollbackScript = readFileSync(recoveryScriptPath, "utf8");
     expect(rollbackScript).not.toContain("stale-pid-marker");
     expect(decodePowerShellCommands(rollbackScript).some((command) => command.includes("Wait-Process -Id $env:GPOS_PARENT_PID"))).toBe(true);
@@ -473,8 +468,7 @@ describe("AppUpdateService", () => {
 
     expect(existsSync(result.backup.path)).toBe(true);
     expect(launchInstaller).toHaveBeenCalledWith(expect.objectContaining({
-      filePath: "powershell.exe",
-      args: expect.arrayContaining(["-File", expect.stringContaining("Install Gaurav POS Update.ps1")])
+      filePath: expect.stringMatching(/HubUpdate\.exe$/)
     }));
     expect(service.status().rollbackAvailable).toBe(true);
 

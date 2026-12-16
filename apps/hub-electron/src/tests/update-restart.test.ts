@@ -5,18 +5,15 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { UPDATE_FAILURE_FILE, writeWindowsInstallerHandoff } from "../update/windows-update-handoff.js";
 
-// Exercise the real generated helper. Only the installer and Hub executable are
+// Exercise the packaged Windows helper. Only the installer and Hub executable are
 // stand-ins. Never launch the installed app or write to its update directory.
-const windows = process.platform === "win32";
-const shell = windows ? "powershell.exe" : process.env.GPOS_TEST_PWSH;
-describe.runIf(Boolean(shell))("update restart verification in PowerShell", () => {
+describe.runIf(process.platform === "win32")("Windows update restart verification", () => {
   async function run(options: { version: string; installerOpensApp?: boolean; exitCode?: number }) {
     const dir = mkdtempSync(join(tmpdir(), "gpos-restart-"));
     const attempt = join(dir, "handoff-fixture");
-    const scriptPath = join(attempt, "install.ps1");
-    const app = join(dir, windows ? "fixture-hub.cmd" : "fixture-hub");
+    const app = join(dir, "fixture-hub.cmd");
     const plan = writeWindowsInstallerHandoff({
-      scriptPath, logPath: join(dir, "install.log"), appExecutablePath: app,
+      attemptDir: attempt, logPath: join(dir, "install.log"), appExecutablePath: app,
       parentPid: 2147483646, expectedVersion: "0.2.0",
       installer: { filePath: process.execPath, args: ["installer.cjs"] }
     });
@@ -27,11 +24,9 @@ describe.runIf(Boolean(shell))("update restart verification in PowerShell", () =
       options.installerOpensApp ? `fs.writeFileSync(${JSON.stringify(receipt)}, ${JSON.stringify(options.version)});` : "",
       `process.exit(${options.exitCode ?? 0});`
     ].join("\n"));
-    writeFileSync(app, windows
-      ? `@echo off\r\necho reopened>>"${dir}\\launches"\r\n>"${receipt}" echo ${options.version}\r\n`
-      : `#!/bin/sh\necho reopened >> "${dir}/launches"\necho ${options.version} > "${receipt}"\n`, { mode: 0o700 });
+    writeFileSync(app, `@echo off\r\necho reopened>>"${dir}\\launches"\r\n>"${receipt}" echo ${options.version}\r\n`);
     try {
-      const result = spawnSync(shell!, plan.args, {
+      const result = spawnSync(plan.filePath, plan.args, {
         cwd: dir, encoding: "utf8", timeout: 20_000, windowsHide: true
       });
       if (result.error) throw result.error;

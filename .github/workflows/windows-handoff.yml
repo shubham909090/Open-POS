@@ -8,6 +8,8 @@ on:
     paths:
       - apps/hub-electron/src/update/**
       - apps/hub-electron/src/config/update-handoff.ts
+      - apps/hub-electron/resources/HubUpdate.cs
+      - apps/hub-electron/scripts/build-update-helper.cjs
       - apps/hub-electron/scripts/test-windows-handoff.cjs
       - .github/workflows/windows-handoff.yml
 
@@ -28,9 +30,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @gaurav-pos/shared build
       - run: pnpm --filter @gaurav-pos/hub-electron exec tsc -p tsconfig.build.json
+      - run: pnpm --filter @gaurav-pos/hub-electron exec node scripts/build-update-helper.cjs
       - name: Verify production helper readiness, parent exit, and late cancellation
         shell: pwsh
         run: |
+          $env:HUB_TEST_NODE = (Get-Command node.exe).Source
           $electron = node -e "process.stdout.write(require('./apps/hub-electron/node_modules/electron'))"
           $test = Resolve-Path apps/hub-electron/scripts/test-windows-handoff.cjs
           foreach ($scenario in @('success', 'rollback', 'cancel')) {
@@ -42,7 +46,7 @@ jobs:
             if ($scenario -eq 'cancel') { $logPath = "$output/late-install-handoff.log" }
             $deadline = (Get-Date).AddSeconds(30)
             while (!(Test-Path $logPath) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
-            while ((Get-Content $logPath -Raw) -notmatch 'Transcript end' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+            while ((Get-Content $logPath -Raw) -notmatch 'completed successfully|Update failed:' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
             $log = Get-Content $logPath -Raw
             if ($scenario -ne 'cancel') {
               if (!(Test-Path "$output/authorized") -or !(Test-Path "$output/fake-installer-ran") -or $log -notmatch 'completed successfully') { throw 'Installer did not run after Electron shutdown' }

@@ -530,7 +530,7 @@ export class AppUpdateService {
     mkdirSync(this.input.updateDir, { recursive: true });
     const attemptDir = mkdtempSync(join(this.input.updateDir, "handoff-"));
     return writeWindowsInstallerHandoff({
-      scriptPath: join(attemptDir, "Install Gaurav POS Update.ps1"),
+      attemptDir,
       logPath: join(this.input.updateDir, "install-handoff.log"),
       installer: plan,
       expectedVersion,
