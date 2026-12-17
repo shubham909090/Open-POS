@@ -141,7 +141,8 @@ describe("Hub API order and billing routes", () => {
       finalSalesPaise: 10_000,
       availableDays: [expect.objectContaining({ business_date: "2026-05-01" })],
       unfinalizedDates: ["2026-05-02"],
-      missingDates: ["2026-05-03"]
+      skippedDates: ["2026-05-03"],
+      missingDates: []
     });
     expect(summaryResponse.json()).not.toHaveProperty("billSummaries");
     expect(billsResponse.json()).toMatchObject({ billSummaries: [expect.objectContaining({ billId: "bill-1" })] });
@@ -225,6 +226,7 @@ describe("Hub API order and billing routes", () => {
     });
     const csvResponse = await app.inject({ method: "GET", url: "/reports/range/export-csv?from=2026-05-04&to=2026-05-04", headers });
     const tallyResponse = await app.inject({ method: "GET", url: "/reports/range/export-tally?from=2026-05-04&to=2026-05-04", headers });
+    insertApiDailySnapshot(database, { id: "api-export-open", businessDate: "2026-05-05", finalSalesPaise: 0, status: "active" });
     const incompleteResponse = await app.inject({ method: "GET", url: "/reports/range/export-csv?from=2026-05-04&to=2026-05-05", headers });
 
     expect(saved.statusCode).toBe(200);
@@ -238,7 +240,7 @@ describe("Hub API order and billing routes", () => {
     expect(tallyResponse.body).toContain("<LEDGERNAME>Food Revenue</LEDGERNAME>");
     expect(tallyResponse.body).toContain("<AMOUNT>120.00</AMOUNT>");
     expect(incompleteResponse.statusCode).toBe(400);
-    expect(incompleteResponse.json()).toMatchObject({ error: expect.stringContaining("Export needs every selected date finalized") });
+    expect(incompleteResponse.json()).toMatchObject({ error: expect.stringContaining("Unfinalized reports: 2026-05-05") });
 
     await app.close();
     database.close();

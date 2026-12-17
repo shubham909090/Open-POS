@@ -253,14 +253,29 @@ describe("reports history payment edit", () => {
     await waitFor(() => expect(rangeReportMock).toHaveBeenCalledWith(expect.any(String), expect.any(String), true));
   });
 
-  it("downloads complete range exports as CSV and Tally files", async () => {
+  it("allows a range to end on a closed day after the last finalized report", async () => {
+    const { ReportsView } = await importReportsView();
+    const { hubApi } = await import("../renderer/hub-api.js");
+    vi.mocked(hubApi.dailyReports).mockResolvedValue(rangeSummary(false).availableDays);
+    rangeReportMock.mockResolvedValue(rangeSummary(false, { missingDates: [] }));
+    renderReportsView(ReportsView);
+    fireEvent.click(await screen.findByRole("tab", { name: "Date range" }));
+    const end = await screen.findByLabelText<HTMLInputElement>("To");
+    await waitFor(() => expect(end.value).toBe("2026-05-01"));
+    await waitFor(() => expect(end.max).toBe("2026-05-19"));
+    fireEvent.change(end, { target: { value: "2026-05-08" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(rangeReportMock).toHaveBeenCalledWith("2026-05-01", "2026-05-08", false));
+  });
+
+  it("shows skipped dates and downloads CSV and Tally across a closed day", async () => {
     const originalCreateObjectUrl = URL.createObjectURL;
     const originalRevokeObjectUrl = URL.revokeObjectURL;
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:report-export") });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-    rangeReportMock.mockResolvedValue(rangeSummary(false, { missingDates: [], groupSummaries: [foodGroupSummary()] }));
+    rangeReportMock.mockResolvedValue(rangeSummary(false, { missingDates: [], skippedDates: ["2026-05-02"], groupSummaries: [foodGroupSummary()] }));
     rangeReportCsvMock.mockResolvedValue(downloadedFile("gaurav-pos-report-2026-05-01-to-2026-05-03.zip"));
     rangeReportTallyMock.mockResolvedValue(downloadedFile("tally-vouchers-2026-05-01-to-2026-05-03.xml"));
 
@@ -271,6 +286,7 @@ describe("reports history payment edit", () => {
 
     const csvButton = await screen.findByRole("button", { name: "Download CSV" });
     const tallyButton = await screen.findByRole("button", { name: "Download Tally" });
+    expect(screen.getByText(/Skipped dates with no recorded POS activity .*2026-05-02/)).toBeTruthy();
     expect((csvButton as HTMLButtonElement).disabled).toBe(false);
     expect((tallyButton as HTMLButtonElement).disabled).toBe(false);
 
@@ -591,6 +607,7 @@ function rangeSummary(includeBills: boolean, overrides: Record<string, unknown> 
         finalized_at: "2026-05-01T19:00:00.000Z"
       }
     ],
+    skippedDates: [],
     missingDates: ["2026-05-02"],
     unfinalizedDates: [],
     openOrders: 0,

@@ -176,6 +176,7 @@ describe("OrderService reporting summaries", () => {
       upiPaymentsPaise: number;
       cardPaymentsPaise: number;
       availableDays: Array<{ business_date: string }>;
+      skippedDates: string[];
       missingDates: string[];
       unfinalizedDates: string[];
       itemSummaries: Array<{ name: string; quantity: number; grossSalesPaise: number }>;
@@ -189,7 +190,8 @@ describe("OrderService reporting summaries", () => {
       cashPaymentsPaise: 20_000,
       upiPaymentsPaise: 30_000,
       cardPaymentsPaise: 25_000,
-      missingDates: ["2026-05-02"],
+      skippedDates: ["2026-05-02"],
+      missingDates: [],
       unfinalizedDates: ["2026-05-04"]
     });
     expect(summary.availableDays.map((day) => day.business_date)).toEqual(["2026-05-01", "2026-05-03"]);

@@ -70,9 +70,9 @@ export function ReportsView({ requestManagerApproval }: { requestManagerApproval
   const closedReports = dailyReports.data ?? [];
   const stockMovements = alcoholStockMovements.data ?? [];
   const latestClosedDate = closedReports[0]?.business_date;
-  const defaultRangeTo = latestClosedDate ?? previousBusinessDate(currentBusinessDate ?? new Date().toISOString().slice(0, 10));
+  const maxRangeDate = currentBusinessDate ? previousBusinessDate(currentBusinessDate) : latestClosedDate ?? initialRangeTo;
+  const defaultRangeTo = latestClosedDate ?? maxRangeDate;
   const defaultRangeFrom = monthStart(defaultRangeTo);
-  const maxRangeDate = defaultRangeTo;
   const invalidRange = !rangeFrom || !rangeTo || rangeFrom > rangeTo || rangeTo > maxRangeDate;
   useEffect(() => {
     if (rangeTouched) return;
@@ -271,7 +271,7 @@ export function ReportsView({ requestManagerApproval }: { requestManagerApproval
                 Last 7 days
               </button>
               <button type="button" className="secondary-button" disabled={rangeReport.isFetching}
-                onClick={() => selectRange(defaultRangeFrom, maxRangeDate)}>
+                onClick={() => selectRange(monthStart(maxRangeDate), maxRangeDate)}>
                 Month to date
               </button>
             </div>

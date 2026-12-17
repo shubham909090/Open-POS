@@ -36,7 +36,7 @@ export function exportRangeCsvZip(db: SqliteDatabase, input: ReportRangeQueryInp
   zip.addFile("item-totals.csv", Buffer.from(buildItemTotalsCsv(exportRows.rows), "utf8"));
   zip.addFile("bill-history.csv", Buffer.from(buildBillHistoryCsv(exportRows.rows), "utf8"));
   zip.addFile("bill-items.csv", Buffer.from(buildBillItemsCsv(exportRows.rows), "utf8"));
-  zip.addFile("export-summary.csv", Buffer.from(buildExportSummaryCsv(input, exportRows.rows), "utf8"));
+  zip.addFile("export-summary.csv", Buffer.from(buildExportSummaryCsv(input, exportRows.rows, exportRows.skippedDates), "utf8"));
 
   return {
     fileName: `${prefix}.zip`,
@@ -171,7 +171,7 @@ function buildBillItemsCsv(rows: DailyReportSnapshotRow[]): string {
   return csv([["business_date", "bill_number", "bill_id", "order_item_id", "menu_item_id", "variant_id", "item", "sale_group_id", "quantity", "unit_price", "line_total"], ...records]);
 }
 
-function buildExportSummaryCsv(input: ReportRangeQueryInput, rows: DailyReportSnapshotRow[]): string {
+function buildExportSummaryCsv(input: ReportRangeQueryInput, rows: DailyReportSnapshotRow[], skippedDates: string[]): string {
   const totals = rows.reduce(
     (acc, row) => {
       acc.billCount += row.bill_count;
@@ -186,6 +186,7 @@ function buildExportSummaryCsv(input: ReportRangeQueryInput, rows: DailyReportSn
     ["from", input.from],
     ["to", input.to],
     ["finalized_days", rows.length],
+    ...(skippedDates.length ? [["skipped_dates", skippedDates.join(" | ")]] : []),
     ["bill_count", totals.billCount],
     ["final_sales", money(totals.finalSales)],
     ["total_payments", money(totals.totalPayments)]

@@ -171,13 +171,38 @@ describe("OrderService report exports", () => {
     database.close();
   });
 
-  it("blocks CSV and Tally exports until every selected date is finalized", () => {
+  it("exports both trading days across a closed 8th without inventing a daily report or voucher", () => {
+    const { database, orderService } = createTestHub();
+    for (const date of ["2026-05-07", "2026-05-09"]) {
+      insertDailySnapshot(database, {
+        id: `day-${date}`, businessDate: date, billCount: 1, finalSalesPaise: 12_000, cashPaise: 12_000,
+        groupSummaries: [
+          { saleGroupId: "sg-food", name: "Food", kind: "food", quantity: 1, grossSalesPaise: 12_000, taxPaise: 0, finalSalesPaise: 12_000, ncQuantity: 0, ncGrossSalesPaise: 0 }
+        ]
+      });
+    }
+    const range = { from: "2026-05-07", to: "2026-05-09", includeBills: false };
+    const zip = new AdmZip(orderService.exportRangeCsv(range).body);
+    const summary = zip.readAsText("export-summary.csv");
+    expect(summary).toContain("skipped_dates,2026-05-08");
+    expect(summary).toContain("finalized_days,2");
+    expect(summary).toContain("final_sales,240.00");
+    expect(zip.readAsText("daily-totals.csv")).not.toContain("2026-05-08");
+    const xml = orderService.exportRangeTally(range).body.toString("utf8");
+    expect(xml.match(/<DATE>.*?<\/DATE>/g)).toEqual(["<DATE>20260507</DATE>", "<DATE>20260509</DATE>"]);
+    expect(database.db.prepare("SELECT id FROM pos_days WHERE business_date = '2026-05-08'").get()).toBeUndefined();
+    expect(() => orderService.exportRangeCsv({ ...range, from: "2026-05-08", to: "2026-05-08" })).toThrow("No finalized reports");
+
+    database.close();
+  });
+
+  it("blocks CSV and Tally exports for unsettled days even alongside closed dates", () => {
     const { database, orderService } = createTestHub();
     insertDailySnapshot(database, { id: "day-export-ok", businessDate: "2026-05-01", billCount: 1, finalSalesPaise: 10_000, cashPaise: 10_000 });
     insertDailySnapshot(database, { id: "day-export-open", businessDate: "2026-05-02", billCount: 0, finalSalesPaise: 0, status: "active" });
 
-    expect(() => orderService.exportRangeCsv({ from: "2026-05-01", to: "2026-05-03", includeBills: false })).toThrow("Export needs every selected date finalized");
-    expect(() => orderService.exportRangeTally({ from: "2026-05-01", to: "2026-05-03", includeBills: false })).toThrow("Export needs every selected date finalized");
+    expect(() => orderService.exportRangeCsv({ from: "2026-05-01", to: "2026-05-03", includeBills: false })).toThrow("Unfinalized reports: 2026-05-02");
+    expect(() => orderService.exportRangeTally({ from: "2026-05-01", to: "2026-05-03", includeBills: false })).toThrow("Unfinalized reports: 2026-05-02");
 
     database.close();
   });

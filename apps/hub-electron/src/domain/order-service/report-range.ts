@@ -5,7 +5,7 @@ import { loadRangeReportRows } from "./report-range-rows.js";
 import type { DaySummary } from "./types.js";
 
 export function buildRangeReport(db: SqliteDatabase, input: ReportRangeQueryInput): unknown {
-  const { rows, missingDates, unfinalizedDates } = loadRangeReportRows(db, input);
+  const { rows, skippedDates, missingDates, unfinalizedDates } = loadRangeReportRows(db, input);
   const itemSummaryMap = new Map<string, DaySummary["itemSummaries"][number]>();
   const groupSummaryMap = new Map<string, DaySummary["groupSummaries"][number]>();
   const billSummaries: DaySummary["billSummaries"] = [];
@@ -100,6 +100,7 @@ export function buildRangeReport(db: SqliteDatabase, input: ReportRangeQueryInpu
       total_payments_paise: row.total_payments_paise,
       finalized_at: row.finalized_at
     })),
+    skippedDates,
     missingDates,
     unfinalizedDates,
     ...totals,

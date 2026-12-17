@@ -8,6 +8,7 @@ import type { DailyReportSnapshotRow } from "./types.js";
 
 export type RangeReportRows = {
   rows: DailyReportSnapshotRow[];
+  skippedDates: string[];
   missingDates: string[];
   unfinalizedDates: string[];
 };
@@ -26,29 +27,40 @@ export function loadRangeReportRows(db: SqliteDatabase, input: ReportRangeQueryI
     .all(input.from, input.to) as DailyReportSnapshotRow[];
   const posDayRows = db
     .prepare(
-      `SELECT business_date, status
+      `SELECT id, business_date, status
        FROM pos_days
        WHERE business_date BETWEEN ? AND ?
        ORDER BY business_date ASC`
     )
-    .all(input.from, input.to) as Array<{ business_date: string; status: string }>;
+    .all(input.from, input.to) as Array<{ id: string; business_date: string; status: string }>;
 
-  const availableDates = new Set(rows.map((row) => row.business_date));
-  const unfinalizedDates = posDayRows
-    .filter((row) => row.status !== "finalized" && !availableDates.has(row.business_date))
+  const snapshotIds = new Set(rows.map((row) => row.pos_day_id));
+  const recordedDates = new Set(posDayRows.map((row) => row.business_date));
+  const unfinalizedDates = posDayRows.filter((row) => row.status !== "finalized").map((row) => row.business_date);
+  const missingDates = posDayRows
+    .filter((row) => row.status === "finalized" && !snapshotIds.has(row.id))
     .map((row) => row.business_date);
-  const unfinalizedSet = new Set(unfinalizedDates);
-  const missingDates = businessDatesBetween(input.from, input.to).filter((date) => !availableDates.has(date) && !unfinalizedSet.has(date));
 
-  return { rows, missingDates, unfinalizedDates };
+  // Hub creates a POS day only when used. A past date with no POS day has no orders to finalize.
+  const skippedDates: string[] = [];
+  for (const date of businessDatesBetween(input.from, input.to)) {
+    if (recordedDates.has(date)) continue;
+    if (date < currentBusinessDate) skippedDates.push(date);
+    else unfinalizedDates.push(date);
+  }
+
+  return { rows, skippedDates, missingDates, unfinalizedDates };
 }
 
 export function requireCompleteFinalizedRange(result: RangeReportRows): void {
-  if (!result.missingDates.length && !result.unfinalizedDates.length) return;
+  if (!result.missingDates.length && !result.unfinalizedDates.length) {
+    if (!result.rows.length) throw new DomainError("No finalized reports in this date range.", 400);
+    return;
+  }
 
   const parts = [
     result.missingDates.length ? `Missing finalized reports: ${result.missingDates.join(", ")}` : "",
     result.unfinalizedDates.length ? `Unfinalized reports: ${result.unfinalizedDates.join(", ")}` : ""
   ].filter(Boolean);
-  throw new DomainError(`Export needs every selected date finalized. ${parts.join(". ")}`, 400);
+  throw new DomainError(`Each recorded business day must be finalized before export. ${parts.join(". ")}`, 400);
 }

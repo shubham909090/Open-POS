@@ -114,6 +114,7 @@ export function RangeReportExports({ report, rangeFrom, rangeTo, rangeRequest, r
         <div className="range-export-copy">
           <strong>Full report exports</strong>
           <span>{rangeRequest.from} to {rangeRequest.to} · CSV archive or TallyPrime XML</span>
+          {report.skippedDates.length ? <span>Skipped dates with no recorded POS activity · {report.skippedDates.join(", ")}</span> : null}
           {exportBlockedReason ? <em>{exportBlockedReason}</em> : null}
           {!exportBlockedReason && tallyBlockedReason ? <em>{tallyBlockedReason}</em> : null}
           {exportError ? <p role="alert" className="warning-text">{exportError}</p> : null}
@@ -197,7 +198,8 @@ function getRangeExportBlockedReason(report: RangeReportDetail | undefined, hasP
   if (hasPendingChanges) return "Apply the selected dates before export.";
   if (isFetching) return "Report is refreshing.";
   if (!report) return "Load a finalized range before export.";
-  if (report.missingDates.length || report.unfinalizedDates.length) return "Exports unlock after every date in this range has a finalized report.";
+  if (report.missingDates.length || report.unfinalizedDates.length) return "Each recorded business day must be finalized before export.";
+  if (!report.availableDays.length) return "No finalized reports in this date range.";
   return null;
 }
 

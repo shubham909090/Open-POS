@@ -109,6 +109,7 @@ export interface RangeReportDayRow extends DailyReportRow {
 export interface RangeReportDetail {
   range: { from: string; to: string };
   availableDays: RangeReportDayRow[];
+  skippedDates: string[];
   missingDates: string[];
   unfinalizedDates: string[];
   openOrders: number;
