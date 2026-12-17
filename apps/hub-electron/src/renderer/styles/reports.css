@@ -51,7 +51,7 @@
 }
 .reports-layout .range-report-result .report-metrics { grid-template-columns: 1.2fr repeat(4, 1fr) .6fr; }
 .reports-layout .modified-bill-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.report-metrics .report-metric {
+:is(.report-metrics, .projection-preview) .report-metric {
   align-content: center;
   min-width: 0;
   padding: 14px 16px;
@@ -222,3 +222,12 @@
 .report-payment-mix span { height: 5px; border-radius: 3px; background: var(--sunken); }
 .report-payment-mix i { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
 .report-payment-mix small { color: var(--muted); font-size: 11.5px; text-align: end; }
+
+.sales-projection { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--surface-radius); }
+.projection-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 0; margin: 0; min-width: 0; border: 0; }
+.projection-controls label { flex: 1 1 125px; min-width: 0; }
+.projection-controls :is(select, input) { width: 100%; }
+.projection-preview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: var(--surface-radius); background: var(--wash); }
+@media (max-width: 820px) {
+  .projection-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { defaultTallySaleLedgerName, tallyExportSettingsSchema } from "@gaurav-pos/shared";
-import { FileArchive, FileCode2, Save } from "lucide-react";
+import { FileArchive, FileCode2, Save, ChartNoAxesCombined } from "lucide-react";
 
 import { hubApi, type RangeReportDetail, type TallyExportSettings } from "../../hub-api.js";
+import { SalesProjection } from "./sales-projection.js";
 import { triggerDownload } from "../../lib/download.js";
 
 type RangeExportKind = "csv" | "tally";
@@ -29,6 +30,7 @@ type RangeReportExportsProps = {
 
 export function RangeReportExports({ report, rangeFrom, rangeTo, rangeRequest, rangeIsFetching }: RangeReportExportsProps) {
   const queryClient = useQueryClient();
+  const [projecting, setProjecting] = useState(false);
   const [exportBusy, setExportBusy] = useState<RangeExportKind | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [downloadName, setDownloadName] = useState("");
@@ -108,11 +110,22 @@ export function RangeReportExports({ report, rangeFrom, rangeTo, rangeRequest, r
     }
   };
 
+  if (projecting) {
+    return (
+      <SalesProjection
+        key={`${rangeRequest.from}-${rangeRequest.to}-${report.finalSalesPaise}`}
+        report={report}
+        blockedReason={exportBlockedReason}
+        onBack={() => setProjecting(false)}
+      />
+    );
+  }
+
   return (
     <>
       <div className="range-export-bar">
         <div className="range-export-copy">
-          <strong>Full report exports</strong>
+          <strong>Recorded sales</strong>
           <span>{rangeRequest.from} to {rangeRequest.to} · CSV archive or TallyPrime XML</span>
           {report.skippedDates.length ? <span>Skipped dates with no recorded POS activity · {report.skippedDates.join(", ")}</span> : null}
           {exportBlockedReason ? <em>{exportBlockedReason}</em> : null}
@@ -121,6 +134,10 @@ export function RangeReportExports({ report, rangeFrom, rangeTo, rangeRequest, r
           {downloadName ? <span role="status">Download requested for {downloadName}</span> : null}
         </div>
         <div className="range-export-actions" aria-label="Report export actions">
+          <button type="button" className="secondary-button" onClick={() => setProjecting(true)} disabled={csvExportDisabled || tallySettingsSaving}>
+            <ChartNoAxesCombined size={16} />
+            Project sales
+          </button>
           <button type="button" className="secondary-button" onClick={() => void downloadRangeExport("csv")} disabled={csvExportDisabled}>
             <FileArchive size={16} />
             {exportBusy === "csv" ? "Preparing CSV..." : "Download CSV"}

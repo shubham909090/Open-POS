@@ -147,6 +147,8 @@ export const hubApi = {
     apiFetch<RangeReportDetail>(`/reports/range?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&includeBills=${includeBills ? "true" : "false"}`),
   rangeReportCsv: (from: string, to: string) =>
     apiDownload(`/reports/range/export-csv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  rangeReportProjection: (from: string, to: string, basePaise: number, targetPaise: number) =>
+    apiDownload(`/reports/range/export-projection?${new URLSearchParams({ from, to, basePaise: String(basePaise), targetPaise: String(targetPaise) })}`),
   rangeReportTally: (from: string, to: string) =>
     apiDownload(`/reports/range/export-tally?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   modifiedBills: (payload: { from: string; to: string; exactSearch?: string; masterApproval: MasterApprovalPayload["masterApproval"] }) =>

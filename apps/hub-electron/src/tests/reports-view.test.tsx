@@ -10,6 +10,7 @@ const currentBusinessDaySummaryMock = vi.fn();
 const rangeReportMock = vi.fn();
 const rangeReportCsvMock = vi.fn();
 const rangeReportTallyMock = vi.fn();
+const projectionMock = vi.fn();
 const modifiedBillsMock = vi.fn();
 const tallyExportSettingsMock = vi.fn();
 const updateTallyExportSettingsMock = vi.fn();
@@ -128,6 +129,7 @@ describe("reports history payment edit", () => {
     rangeReportMock.mockReset();
     rangeReportCsvMock.mockReset();
     rangeReportTallyMock.mockReset();
+    projectionMock.mockReset();
     modifiedBillsMock.mockReset();
     tallyExportSettingsMock.mockReset();
     updateTallyExportSettingsMock.mockReset();
@@ -266,6 +268,37 @@ describe("reports history payment edit", () => {
     fireEvent.change(end, { target: { value: "2026-05-08" } });
     fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
     await waitFor(() => expect(rangeReportMock).toHaveBeenCalledWith("2026-05-01", "2026-05-08", false));
+  });
+
+  it("previews percentage and rupee adjustments separately from recorded exports", async () => {
+    const { ReportsView } = await importReportsView();
+    const food = foodGroupSummary();
+    rangeReportMock.mockResolvedValue(rangeSummary(false, {
+      missingDates: [], groupSummaries: [food, { ...food, saleGroupId: "beer", kind: "alcohol", name: "Beer" }]
+    }));
+    projectionMock.mockRejectedValue(new Error("Sales changed. Refresh the report."));
+    renderReportsView(ReportsView);
+    fireEvent.click(await screen.findByRole("tab", { name: "Date range" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Project sales" }));
+    const preview = within(screen.getByRole("region", { name: "Sales projection" }));
+    expect(preview.getByText("₹550.00")).toBeTruthy();
+    expect(preview.getByText("₹220.00")).toBeTruthy();
+    expect(preview.getByText("₹330.00")).toBeTruthy();
+    fireEvent.change(preview.getByLabelText("Sales change"), { target: { value: "decrease" } });
+    fireEvent.change(preview.getByLabelText("Adjust by"), { target: { value: "rupees" } });
+    const input = preview.getByLabelText("Change (₹)");
+    const submit = preview.getByRole<HTMLButtonElement>("button", { name: "Download projection CSV" });
+    fireEvent.change(input, { target: { value: "501" } });
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "75.15" } });
+    expect(preview.getByText("₹424.85")).toBeTruthy();
+    fireEvent.click(submit);
+    expect(await preview.findByRole("alert")).toHaveProperty("textContent", "Sales changed. Refresh the report.");
+    expect(projectionMock).toHaveBeenCalledWith("2026-05-01", "2026-05-03", 50000, 42485);
+    expect(rangeReportCsvMock).not.toHaveBeenCalled();
+    expect(rangeReportTallyMock).not.toHaveBeenCalled();
+    fireEvent.click(preview.getByRole("button", { name: "Recorded exports" }));
+    expect(screen.getByRole("button", { name: "Download Tally" })).toBeTruthy();
   });
 
   it("shows skipped dates and downloads CSV and Tally across a closed day", async () => {
@@ -566,6 +599,7 @@ async function importReportsView() {
       rangeReport: rangeReportMock,
       rangeReportCsv: rangeReportCsvMock,
       rangeReportTally: rangeReportTallyMock,
+      rangeReportProjection: projectionMock,
       modifiedBills: modifiedBillsMock,
       tallyExportSettings: tallyExportSettingsMock,
       updateTallyExportSettings: updateTallyExportSettingsMock,

@@ -8,6 +8,7 @@ import {
 
 import type { SqliteDatabase } from "../../db/database.js";
 import { DomainError } from "../errors.js";
+import { csv, money } from "./report-csv.js";
 import { parseJsonArray } from "./helpers.js";
 import { loadRangeReportRows, requireCompleteFinalizedRange } from "./report-range-rows.js";
 import type { DailyReportSnapshotRow, DaySummary } from "./types.js";
@@ -308,19 +309,6 @@ function itemSummaries(row: DailyReportSnapshotRow): DaySummary["itemSummaries"]
 
 function billSummaries(row: DailyReportSnapshotRow): DaySummary["billSummaries"] {
   return parseJsonArray<DaySummary["billSummaries"][number]>(row.bill_summaries_json);
-}
-
-function csv(rows: Array<Array<string | number>>): string {
-  return `${rows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
-}
-
-function csvCell(value: string | number): string {
-  const text = String(value);
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-function money(paise: number): string {
-  return (paise / 100).toFixed(2);
 }
 
 function amountXml(paise: number): string {
