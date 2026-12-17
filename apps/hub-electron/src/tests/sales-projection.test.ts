@@ -32,7 +32,7 @@ it("reconciles adjusted sales at every level without changing recorded tax or bi
     }
     const snapshots = () => database.db.prepare("SELECT * FROM daily_report_snapshots ORDER BY business_date").all();
     const before = snapshots();
-    for (const target of [24_003, 15_502, 0]) {
+    for (const target of [24_003, 15_502, 14_001, 0]) {
       const response = await download(target);
       expect(response.statusCode).toBe(200);
       const zip = new AdmZip(response.rawPayload);
@@ -40,13 +40,13 @@ it("reconciles adjusted sales at every level without changing recorded tax or bi
       for (const entry of zip.getEntries()) {
         const [header, ...rows] = zip.readAsText(entry).trimEnd().split("\n");
         expect(header).toMatch(/,scenario_sales_inr$/);
-        expect(header).not.toMatch(/recorded_sales_inr|adjusted_sales_inr|change_inr/);
-        const direction = target > 20_001 ? "increase" : "decrease";
-        expect(rows.every((row) => row.startsWith(`Sales scenario - ${direction},`))).toBe(true);
+        expect(header).not.toMatch(/report_type|recorded_sales_inr|adjusted_sales_inr|change_inr/);
+        expect(rows.some((row) => row.startsWith("Sales scenario"))).toBe(false);
         const sum = rows.reduce((n, row) => n + Math.round(Number(row.split(",").at(-1)) * 100), 0);
         expect(sum).toBe(target);
       }
       const categories = zip.readAsText("scenario-category-totals.csv");
+      expect(categories.trimStart().split("\n")[0]).toBe("category,recorded_tax_inr,scenario_sales_inr");
       expect(categories).toContain(`alcohol,2.00,${(Math.round(target * 0.4) / 100).toFixed(2)}\n`);
       expect(categories).toContain("beverage,1.00,0.00\n");
       expect(zip.readAsText("scenario-summary.csv")).toContain("2026-05-08,40,60");

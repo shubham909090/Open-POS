@@ -120,10 +120,8 @@ export async function exportSalesProjection(
   const zip = new AdmZip();
   function add(name: string, headers: string[], rows: ScenarioRow[]) {
     const data = csv([
-      ["report_type", ...headers, "scenario_sales_inr"],
-      ...rows.map(({ labels, projected }) => [
-        `Sales scenario - ${direction}`, ...labels.map(spreadsheetLabel), money(projected)
-      ])
+      [...headers, "scenario_sales_inr"],
+      ...rows.map(({ labels, projected }) => [...labels.map(spreadsheetLabel), money(projected)])
     ]);
     zip.addFile(`scenario-${name}.csv`, Buffer.from("\uFEFF" + data, "utf8"));
   }
