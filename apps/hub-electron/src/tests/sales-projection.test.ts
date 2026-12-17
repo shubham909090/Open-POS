@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { createTestServer } from "./api-server-helpers.js";
 import { insertDailySnapshot } from "./helpers.js";
 
-it("reconciles projected sales at every level while preserving the original finalized bills", async () => {
+it("reconciles adjusted sales at every level without changing recorded tax or bills", async () => {
   const { app, database } = createTestServer();
   const headers = { "x-device-token": "test-admin-token" };
   const download = (target: number, base = 20_001) => app.inject({
@@ -16,11 +16,11 @@ it("reconciles projected sales at every level while preserving the original fina
       insertDailySnapshot(database, {
         id: "day-" + day, businessDate: `2026-05-0${day}`, billCount: 1, grossSalesPaise: 10_000,
         finalSalesPaise: total, discountPaise: day === 7 ? 100 : 0, tipPaise: day === 9 ? 101 : 0,
-        groupSummaries: ["alcohol", "food", "beverage"].map((kind) => ({ saleGroupId: kind, kind })),
+        groupSummaries: ["alcohol", "food", "beverage"].map((kind, i) => ({ saleGroupId: kind, kind, taxPaise: [100, 350, 50][i] })),
         billSummaries: [
           { billId: "gift", isNc: true, finalTotalPaise: 300 },
           {
-            billId: "bill-" + day, billNumber: day, subtotalPaise: 10_000, finalTotalPaise: total,
+            billId: "bill-" + day, billNumber: day, subtotalPaise: 10_000, taxPaise: 500, finalTotalPaise: total,
             items: [
               { name: "Beer", saleGroupId: "alcohol", quantity: 1, lineTotalPaise: 2_000 },
               { name: "Dal, fry", saleGroupId: "food", quantity: 2, lineTotalPaise: 7_000 },
@@ -39,17 +39,22 @@ it("reconciles projected sales at every level while preserving the original fina
       expect(zip.getEntries()).toHaveLength(6);
       for (const entry of zip.getEntries()) {
         const [header, ...rows] = zip.readAsText(entry).trimEnd().split("\n");
-        expect(header).toContain("recorded_sales_inr,projected_sales_inr,change_inr");
-        expect(rows.every((row) => row.startsWith("Sales projection,"))).toBe(true);
+        expect(header).toContain("recorded_sales_inr,adjusted_sales_inr,change_inr");
+        expect(rows.every((row) => row.startsWith("Sales comparison,"))).toBe(true);
         const sum = (column: number) => rows.reduce((n, row) => n + Math.round(Number(row.split(",").at(column)) * 100), 0);
         expect([sum(-3), sum(-2), sum(-1)]).toEqual([20_001, target, target - 20_001]);
       }
-      const categories = zip.readAsText("projection-category-totals.csv");
-      expect(categories).toContain(`alcohol,40.00,${(Math.round(target * 0.4) / 100).toFixed(2)},`);
-      expect(categories).toContain("beverage,20.00,0.00,");
-      expect(zip.readAsText("projection-summary.csv")).toContain("2026-05-08,40,60");
-      expect(zip.readAsText("projection-bill-history.csv")).not.toContain("gift");
-      expect(zip.readAsText("projection-item-totals.csv")).toContain("beverage,'=Tea");
+      const categories = zip.readAsText("comparison-category-totals.csv");
+      expect(categories).toContain(`alcohol,2.00,40.00,${(Math.round(target * 0.4) / 100).toFixed(2)},`);
+      expect(categories).toContain("beverage,1.00,20.00,0.00,");
+      expect(zip.readAsText("comparison-summary.csv")).toContain("2026-05-08,40,60");
+      const history = zip.readAsText("comparison-bill-history.csv");
+      expect(history).not.toContain("gift");
+      expect(history).toContain("source_bill,recorded_tax_inr,recorded_sales_inr");
+      expect(history).toContain("2026-05-07,7,5.00,99.00,");
+      expect(history).toContain("2026-05-09,9,5.00,101.01,");
+      expect(zip.readAsText("comparison-bill-items.csv")).not.toContain("recorded_tax_inr");
+      expect(zip.readAsText("comparison-item-totals.csv")).toContain("beverage,'=Tea");
     }
     expect(snapshots()).toEqual(before);
     expect((await download(-1)).statusCode).toBe(400);

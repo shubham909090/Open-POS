@@ -136,7 +136,7 @@ export function RangeReportExports({ report, rangeFrom, rangeTo, rangeRequest, r
         <div className="range-export-actions" aria-label="Report export actions">
           <button type="button" className="secondary-button" onClick={() => setProjecting(true)} disabled={csvExportDisabled || tallySettingsSaving}>
             <ChartNoAxesCombined size={16} />
-            Project sales
+            Adjust sales
           </button>
           <button type="button" className="secondary-button" onClick={() => void downloadRangeExport("csv")} disabled={csvExportDisabled}>
             <FileArchive size={16} />

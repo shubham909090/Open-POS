@@ -36,7 +36,7 @@ export function registerReportRoutes({ app, input, auth }: HubRouteContext): voi
   });
   app.get("/reports/range/export-projection", { preHandler: captainOrAdmin }, async (request, reply) => {
     const parsed = projectionQuery.safeParse(request.query);
-    if (!parsed.success) throw new DomainError("Check the date range and projected sales amount.");
+    if (!parsed.success) throw new DomainError("Check the date range and adjusted sales amount.");
     const file = await exportSalesProjection(input.database.db, parsed.data);
     return reply
       .type(file.contentType)

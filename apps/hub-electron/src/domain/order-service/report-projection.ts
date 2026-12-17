@@ -42,7 +42,7 @@ export async function exportSalesProjection(
   const range = loadRangeReportRows(db, input);
   requireCompleteFinalizedRange(range);
   const base = range.rows.reduce((sum, row) => sum + row.final_sales_paise, 0);
-  if (base !== input.basePaise) throw new DomainError("Sales changed. Refresh the report and review the projection again.", 409);
+  if (base !== input.basePaise) throw new DomainError("Sales changed. Refresh the report and review the adjustment again.", 409);
   const target = input.targetPaise;
   if (base <= 0 || !Number.isSafeInteger(target) || target < 0 || target === base) {
     throw new DomainError("Choose a different sales total for a range with recorded sales.");
@@ -50,6 +50,7 @@ export async function exportSalesProjection(
   const split = projectionSplit(target);
   const days: Comparison[] = [];
   const categories = new Map<string, Comparison>();
+  const categoryTaxes = new Map<string, number | null>();
   const items = new Map<string, Comparison>();
   const bills: Comparison[] = [];
   const lines: Line[] = [];
@@ -60,6 +61,13 @@ export async function exportSalesProjection(
     days.push(day);
     const groups = parseJsonArray<DaySummary["groupSummaries"][number]>(row.group_summaries_json);
     const kinds = new Map(groups.map((group) => [group.saleGroupId, group.kind]));
+    // Older snapshots can lack tax. Keep it unknown instead of reporting a partial sum.
+    for (const group of groups) {
+      const previous = categoryTaxes.get(group.kind);
+      categoryTaxes.set(group.kind, previous === null || !Number.isSafeInteger(group.taxPaise)
+        ? null
+        : (previous ?? 0) + group.taxPaise);
+    }
     const history = parseJsonArray<DaySummary["billSummaries"][number]>(row.bill_summaries_json);
     const incomplete = () => new DomainError(`Incomplete bill or item detail for ${date}. Choose a range with complete reports.`);
     let sales = 0;
@@ -74,7 +82,8 @@ export async function exportSalesProjection(
       if ((amount > 0 && !gross) || gross !== (bill.subtotalPaise ?? bill.totalPaise)) throw incomplete();
       sales += amount;
       count++;
-      const billRow = comparison(date, bill.billNumber ?? bill.billId);
+      const billLabels = [date, bill.billNumber ?? bill.billId];
+      const billRow = comparison(...billLabels, Number.isSafeInteger(bill.taxPaise) ? money(bill.taxPaise) : "");
       bills.push(billRow);
       const shares = allocate(amount, weights);
       for (const [index, line] of details.entries()) {
@@ -86,7 +95,7 @@ export async function exportSalesProjection(
         const item = items.get(key) ?? comparison(kind, line.name, line.menuItemVariantId ?? "");
         items.set(key, item);
         lines.push({
-          labels: [...billRow.labels, ...item.labels, line.quantity],
+          labels: [...billLabels, ...item.labels, line.quantity],
           recorded: shares[index]!, projected: 0, kind, day, bill: billRow, item, category
         });
       }
@@ -111,25 +120,29 @@ export async function exportSalesProjection(
   const zip = new AdmZip();
   function add(name: string, headers: string[], rows: Comparison[]) {
     const data = csv([
-      ["report_type", ...headers, "recorded_sales_inr", "projected_sales_inr", "change_inr"],
+      ["report_type", ...headers, "recorded_sales_inr", "adjusted_sales_inr", "change_inr"],
       ...rows.map(({ labels, recorded, projected }) => [
-        "Sales projection", ...labels.map(spreadsheetLabel), money(recorded), money(projected), money(projected - recorded)
+        "Sales comparison", ...labels.map(spreadsheetLabel), money(recorded), money(projected), money(projected - recorded)
       ])
     ]);
-    zip.addFile(`projection-${name}.csv`, Buffer.from("\uFEFF" + data, "utf8"));
+    zip.addFile(`comparison-${name}.csv`, Buffer.from("\uFEFF" + data, "utf8"));
   }
   add("summary", ["from", "to", "skipped_dates", "alcohol_percent", "food_percent"], [
     { labels: [input.from, input.to, range.skippedDates.join(" | "), 40, 60], recorded: base, projected: target }
   ]);
   add("daily-totals", ["business_date"], days);
-  add("category-totals", ["category"], [...categories.values()]);
+  for (const [kind, row] of categories) {
+    const tax = categoryTaxes.get(kind);
+    row.labels.push(tax == null ? "" : money(tax));
+  }
+  add("category-totals", ["category", "recorded_tax_inr"], [...categories.values()]);
   const itemHeaders = ["category", "item", "variant_id"];
   const billHeaders = ["business_date", "source_bill"];
   add("item-totals", itemHeaders, [...items.values()]);
-  add("bill-history", billHeaders, bills);
+  add("bill-history", [...billHeaders, "recorded_tax_inr"], bills);
   add("bill-items", [...billHeaders, ...itemHeaders, "recorded_quantity"], lines);
   return {
-    fileName: `sales-projection-${input.from}-to-${input.to}-${target > base ? "increase" : "decrease"}.zip`,
+    fileName: `sales-comparison-${input.from}-to-${input.to}-${target > base ? "increase" : "decrease"}.zip`,
     contentType: "application/zip",
     body: await zip.toBufferPromise()
   };

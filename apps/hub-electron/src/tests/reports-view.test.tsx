@@ -279,15 +279,15 @@ describe("reports history payment edit", () => {
     projectionMock.mockRejectedValue(new Error("Sales changed. Refresh the report."));
     renderReportsView(ReportsView);
     fireEvent.click(await screen.findByRole("tab", { name: "Date range" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Project sales" }));
-    const preview = within(screen.getByRole("region", { name: "Sales projection" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Adjust sales" }));
+    const preview = within(screen.getByRole("region", { name: "Sales adjustment" }));
     expect(preview.getByText("₹550.00")).toBeTruthy();
     expect(preview.getByText("₹220.00")).toBeTruthy();
     expect(preview.getByText("₹330.00")).toBeTruthy();
     fireEvent.change(preview.getByLabelText("Sales change"), { target: { value: "decrease" } });
     fireEvent.change(preview.getByLabelText("Adjust by"), { target: { value: "rupees" } });
     const input = preview.getByLabelText("Change (₹)");
-    const submit = preview.getByRole<HTMLButtonElement>("button", { name: "Download projection CSV" });
+    const submit = preview.getByRole<HTMLButtonElement>("button", { name: "Download comparison CSV" });
     fireEvent.change(input, { target: { value: "501" } });
     expect(submit.disabled).toBe(true);
     fireEvent.change(input, { target: { value: "75.15" } });
@@ -297,7 +297,12 @@ describe("reports history payment edit", () => {
     expect(projectionMock).toHaveBeenCalledWith("2026-05-01", "2026-05-03", 50000, 42485);
     expect(rangeReportCsvMock).not.toHaveBeenCalled();
     expect(rangeReportTallyMock).not.toHaveBeenCalled();
-    fireEvent.click(preview.getByRole("button", { name: "Recorded exports" }));
+    rangeReportCsvMock.mockRejectedValueOnce(new Error("Recorded export unavailable."));
+    fireEvent.click(preview.getByRole("button", { name: "Download recorded CSV" }));
+    expect(await preview.findByText("Recorded export unavailable.")).toBeTruthy();
+    expect(rangeReportCsvMock).toHaveBeenCalledWith("2026-05-01", "2026-05-03");
+    expect(projectionMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(preview.getByRole("button", { name: "Back to reports" }));
     expect(screen.getByRole("button", { name: "Download Tally" })).toBeTruthy();
   });
 
