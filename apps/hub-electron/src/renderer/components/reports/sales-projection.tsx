@@ -16,8 +16,7 @@ export function SalesProjection({ report, blockedReason, onBack }: Props) {
   const [direction, setDirection] = useState<"increase" | "decrease">("increase");
   const [unit, setUnit] = useState<"percent" | "rupees">("percent");
   const [value, setValue] = useState("10");
-  const [downloading, setDownloading] = useState<"recorded" | "adjusted" | null>(null);
-  const busy = downloading !== null;
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [download, setDownload] = useState("");
   const { range, finalSalesPaise: base } = report;
@@ -31,21 +30,19 @@ export function SalesProjection({ report, blockedReason, onBack }: Props) {
     : missingKind ? `Choose a range with recorded ${missingKind} sales for the 40/60 split.`
     : null);
 
-  async function downloadReport(kind: "recorded" | "adjusted") {
-    if (blockedReason || busy || (kind === "adjusted" && (warning || target === null))) return;
-    setDownloading(kind);
+  async function downloadReport() {
+    if (busy || warning || target === null) return;
+    setBusy(true);
     setError("");
     setDownload("");
     try {
-      const file = kind === "recorded"
-        ? await hubApi.rangeReportCsv(range.from, range.to)
-        : await hubApi.rangeReportProjection(range.from, range.to, base, target!);
+      const file = await hubApi.rangeReportProjection(range.from, range.to, base, target);
       triggerDownload(file);
       setDownload(file.fileName);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not download the report.");
     } finally {
-      setDownloading(null);
+      setBusy(false);
     }
   }
 
@@ -54,7 +51,7 @@ export function SalesProjection({ report, blockedReason, onBack }: Props) {
       <div className="range-export-bar">
         <div className="range-export-copy">
           <strong>Sales adjustment · {range.from} to {range.to}</strong>
-          <span>Compare adjusted sales with the original bills. Tax and payments stay as recorded.</span>
+          <span>The CSV shows scenario sales only. Bill and category tax stays as recorded.</span>
           {report.skippedDates.length > 0 && <span>Skipped dates · {report.skippedDates.join(", ")}</span>}
         </div>
         <button type="button" className="secondary-inline" onClick={onBack} disabled={busy}>
@@ -81,33 +78,17 @@ export function SalesProjection({ report, blockedReason, onBack }: Props) {
           {unit === "percent" ? "Change (%)" : "Change (₹)"}
           <input inputMode="decimal" maxLength={16} value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={target === null} />
         </label>
+        <button type="button" onClick={() => void downloadReport()} disabled={Boolean(warning) || busy}>
+          <FileArchive size={16} /> {busy ? "Preparing CSV…" : "Download scenario CSV"}
+        </button>
       </fieldset>
       <div className="projection-preview" aria-live="polite">
-        <Metric label="Recorded sales" value={formatInr(base)} className="report-metric" />
-        <Metric label="Adjusted sales" value={target === null ? "—" : formatInr(target)} className="report-metric sales" />
+        <Metric label="Scenario sales" value={target === null ? "—" : formatInr(target)} className="report-metric sales" />
         <Metric label="Alcohol · 40%" value={split ? formatInr(split.alcohol) : "—"} className="report-metric" />
         <Metric label="Food · 60%" value={split ? formatInr(split.food) : "—"} className="report-metric" />
       </div>
       <div className="range-export-copy">
         <span>The 40/60 split applies to the whole range. Beverage and other items receive ₹0 in the adjusted totals.</span>
-      </div>
-      <div className="range-export-bar">
-        <div className="range-export-copy">
-          <strong>Recorded sales</strong>
-          <span>Original report columns, including tax in bill history and category totals.</span>
-        </div>
-        <button type="button" className="secondary-button" onClick={() => void downloadReport("recorded")} disabled={Boolean(blockedReason) || busy}>
-          <FileArchive size={16} /> {downloading === "recorded" ? "Preparing CSV…" : "Download recorded CSV"}
-        </button>
-      </div>
-      <div className="range-export-bar">
-        <div className="range-export-copy">
-          <strong>Sales comparison</strong>
-          <span>Recorded and adjusted amounts side by side, with the difference for each row.</span>
-        </div>
-        <button type="button" onClick={() => void downloadReport("adjusted")} disabled={Boolean(warning) || busy}>
-          <FileArchive size={16} /> {downloading === "adjusted" ? "Preparing comparison…" : "Download comparison CSV"}
-        </button>
       </div>
       {(warning || error || download) && <div className="range-export-copy">
         {warning && <em role="status">{warning}</em>}

@@ -9,15 +9,15 @@ import type { ReportExportFile } from "./report-exports.js";
 import { loadRangeReportRows, requireCompleteFinalizedRange } from "./report-range-rows.js";
 import type { DaySummary } from "./types.js";
 
-type Comparison = { labels: (string | number)[]; recorded: number; projected: number };
-type Line = Comparison & { kind: string; day: Comparison; bill: Comparison; item: Comparison; category: Comparison };
+type ScenarioRow = { labels: (string | number)[]; projected: number };
+type Line = ScenarioRow & { recorded: number; kind: string; day: ScenarioRow; bill: ScenarioRow; item: ScenarioRow; category: ScenarioRow };
 
 function spreadsheetLabel(value: string | number) {
   return typeof value === "string" && /^\s*[=+@-]/.test(value) ? `'${value}` : value;
 }
 
-function comparison(...labels: Comparison["labels"]): Comparison {
-  return { labels, recorded: 0, projected: 0 };
+function scenarioRow(...labels: ScenarioRow["labels"]): ScenarioRow {
+  return { labels, projected: 0 };
 }
 
 // Round cumulative shares once. The last positive weight always receives the exact remaining paise.
@@ -48,16 +48,16 @@ export async function exportSalesProjection(
     throw new DomainError("Choose a different sales total for a range with recorded sales.");
   }
   const split = projectionSplit(target);
-  const days: Comparison[] = [];
-  const categories = new Map<string, Comparison>();
+  const days: ScenarioRow[] = [];
+  const categories = new Map<string, ScenarioRow>();
   const categoryTaxes = new Map<string, number | null>();
-  const items = new Map<string, Comparison>();
-  const bills: Comparison[] = [];
+  const items = new Map<string, ScenarioRow>();
+  const bills: ScenarioRow[] = [];
   const lines: Line[] = [];
 
   for (const row of range.rows) {
     const date = row.business_date;
-    const day = comparison(date);
+    const day = scenarioRow(date);
     days.push(day);
     const groups = parseJsonArray<DaySummary["groupSummaries"][number]>(row.group_summaries_json);
     const kinds = new Map(groups.map((group) => [group.saleGroupId, group.kind]));
@@ -83,16 +83,16 @@ export async function exportSalesProjection(
       sales += amount;
       count++;
       const billLabels = [date, bill.billNumber ?? bill.billId];
-      const billRow = comparison(...billLabels, Number.isSafeInteger(bill.taxPaise) ? money(bill.taxPaise) : "");
+      const billRow = scenarioRow(...billLabels, Number.isSafeInteger(bill.taxPaise) ? money(bill.taxPaise) : "");
       bills.push(billRow);
       const shares = allocate(amount, weights);
       for (const [index, line] of details.entries()) {
         const kind = kinds.get(line.saleGroupId);
         if (!kind) throw incomplete();
-        const category = categories.get(kind) ?? comparison(kind);
+        const category = categories.get(kind) ?? scenarioRow(kind);
         categories.set(kind, category);
         const key = JSON.stringify([kind, line.menuItemId, line.menuItemVariantId, line.name]);
-        const item = items.get(key) ?? comparison(kind, line.name, line.menuItemVariantId ?? "");
+        const item = items.get(key) ?? scenarioRow(kind, line.name, line.menuItemVariantId ?? "");
         items.set(key, item);
         lines.push({
           labels: [...billLabels, ...item.labels, line.quantity],
@@ -109,26 +109,26 @@ export async function exportSalesProjection(
     const shares = allocate(split[kind], eligible.map((line) => line.recorded));
     eligible.forEach((line, index) => { line.projected = shares[index]!; });
   }
-  // Every comparison is a rollup of the same lines, including discounts and tips in the sales basis.
+  // Every scenario total uses the same lines, including discounts and tips in the sales basis.
   for (const line of lines) {
     for (const group of [line.day, line.category, line.bill, line.item]) {
-      group.recorded += line.recorded;
       group.projected += line.projected;
     }
   }
 
+  const direction = target > base ? "increase" : "decrease";
   const zip = new AdmZip();
-  function add(name: string, headers: string[], rows: Comparison[]) {
+  function add(name: string, headers: string[], rows: ScenarioRow[]) {
     const data = csv([
-      ["report_type", ...headers, "recorded_sales_inr", "adjusted_sales_inr", "change_inr"],
-      ...rows.map(({ labels, recorded, projected }) => [
-        "Sales comparison", ...labels.map(spreadsheetLabel), money(recorded), money(projected), money(projected - recorded)
+      ["report_type", ...headers, "scenario_sales_inr"],
+      ...rows.map(({ labels, projected }) => [
+        `Sales scenario - ${direction}`, ...labels.map(spreadsheetLabel), money(projected)
       ])
     ]);
-    zip.addFile(`comparison-${name}.csv`, Buffer.from("\uFEFF" + data, "utf8"));
+    zip.addFile(`scenario-${name}.csv`, Buffer.from("\uFEFF" + data, "utf8"));
   }
   add("summary", ["from", "to", "skipped_dates", "alcohol_percent", "food_percent"], [
-    { labels: [input.from, input.to, range.skippedDates.join(" | "), 40, 60], recorded: base, projected: target }
+    { labels: [input.from, input.to, range.skippedDates.join(" | "), 40, 60], projected: target }
   ]);
   add("daily-totals", ["business_date"], days);
   for (const [kind, row] of categories) {
@@ -142,7 +142,7 @@ export async function exportSalesProjection(
   add("bill-history", [...billHeaders, "recorded_tax_inr"], bills);
   add("bill-items", [...billHeaders, ...itemHeaders, "recorded_quantity"], lines);
   return {
-    fileName: `sales-comparison-${input.from}-to-${input.to}-${target > base ? "increase" : "decrease"}.zip`,
+    fileName: `sales-scenario-${input.from}-to-${input.to}-${direction}.zip`,
     contentType: "application/zip",
     body: await zip.toBufferPromise()
   };

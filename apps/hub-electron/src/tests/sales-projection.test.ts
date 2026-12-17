@@ -39,22 +39,24 @@ it("reconciles adjusted sales at every level without changing recorded tax or bi
       expect(zip.getEntries()).toHaveLength(6);
       for (const entry of zip.getEntries()) {
         const [header, ...rows] = zip.readAsText(entry).trimEnd().split("\n");
-        expect(header).toContain("recorded_sales_inr,adjusted_sales_inr,change_inr");
-        expect(rows.every((row) => row.startsWith("Sales comparison,"))).toBe(true);
-        const sum = (column: number) => rows.reduce((n, row) => n + Math.round(Number(row.split(",").at(column)) * 100), 0);
-        expect([sum(-3), sum(-2), sum(-1)]).toEqual([20_001, target, target - 20_001]);
+        expect(header).toMatch(/,scenario_sales_inr$/);
+        expect(header).not.toMatch(/recorded_sales_inr|adjusted_sales_inr|change_inr/);
+        const direction = target > 20_001 ? "increase" : "decrease";
+        expect(rows.every((row) => row.startsWith(`Sales scenario - ${direction},`))).toBe(true);
+        const sum = rows.reduce((n, row) => n + Math.round(Number(row.split(",").at(-1)) * 100), 0);
+        expect(sum).toBe(target);
       }
-      const categories = zip.readAsText("comparison-category-totals.csv");
-      expect(categories).toContain(`alcohol,2.00,40.00,${(Math.round(target * 0.4) / 100).toFixed(2)},`);
-      expect(categories).toContain("beverage,1.00,20.00,0.00,");
-      expect(zip.readAsText("comparison-summary.csv")).toContain("2026-05-08,40,60");
-      const history = zip.readAsText("comparison-bill-history.csv");
+      const categories = zip.readAsText("scenario-category-totals.csv");
+      expect(categories).toContain(`alcohol,2.00,${(Math.round(target * 0.4) / 100).toFixed(2)}\n`);
+      expect(categories).toContain("beverage,1.00,0.00\n");
+      expect(zip.readAsText("scenario-summary.csv")).toContain("2026-05-08,40,60");
+      const history = zip.readAsText("scenario-bill-history.csv");
       expect(history).not.toContain("gift");
-      expect(history).toContain("source_bill,recorded_tax_inr,recorded_sales_inr");
-      expect(history).toContain("2026-05-07,7,5.00,99.00,");
-      expect(history).toContain("2026-05-09,9,5.00,101.01,");
-      expect(zip.readAsText("comparison-bill-items.csv")).not.toContain("recorded_tax_inr");
-      expect(zip.readAsText("comparison-item-totals.csv")).toContain("beverage,'=Tea");
+      expect(history).toContain("source_bill,recorded_tax_inr,scenario_sales_inr");
+      expect(history).toContain("2026-05-07,7,5.00,");
+      expect(history).toContain("2026-05-09,9,5.00,");
+      expect(zip.readAsText("scenario-bill-items.csv")).not.toContain("recorded_tax_inr");
+      expect(zip.readAsText("scenario-item-totals.csv")).toContain("beverage,'=Tea");
     }
     expect(snapshots()).toEqual(before);
     expect((await download(-1)).statusCode).toBe(400);
