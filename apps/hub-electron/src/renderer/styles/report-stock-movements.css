@@ -1,4 +1,4 @@
 .stock-movement-table { min-width: 720px; }
 .stock-movement-table td:nth-child(3) { color: var(--ink-2); font-weight: 550; }
-.stock-movement-table td[data-shortage="true"] { color: var(--danger); font-weight: 650; }
+.stock-movement-table td[data-shortage="true"] { color: var(--danger-ink); font-weight: 650; }
 .stock-movement-table :is(th, td):last-child { text-align: right; }

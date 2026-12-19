@@ -1,5 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
 import { fileURLToPath } from "node:url";
+import { resolveTheme } from "@gaurav-pos/shared";
 import { chooseUpdateFile, restoreRendererFocus, type UpdateFileDialogKind } from "./electron-dialogs.js";
 import { startHub } from "./runtime.js";
 import { runPrintSelfTest, runSqliteSelfTest } from "./self-test.js";
@@ -41,12 +42,19 @@ async function createWindow() {
   const hub = await getHub();
 
   const preloadPath = fileURLToPath(new URL("../preload.cjs", import.meta.url));
+  // The saved mode drives native parts (title bar, scrollbars); "system" keeps following Windows.
+  const followAppearance = () => {
+    const appearance = hub.getAppearanceSettings();
+    nativeTheme.themeSource = appearance.mode;
+    return resolveTheme(appearance, nativeTheme.shouldUseDarkColors ? "dark" : "light").tokens.paper;
+  };
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
     minWidth: 1180,
     minHeight: 760,
     title: "Gaurav POS Hub",
+    backgroundColor: followAppearance(),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -62,6 +70,7 @@ async function createWindow() {
       .catch((error) => console.warn("Unable to refresh restaurant desktop branding", error));
   };
   const unsubscribeBranding = hub.subscribeRestaurantBranding(refreshBranding);
+  const unsubscribeAppearance = hub.subscribeAppearance(() => window.setBackgroundColor(followAppearance()));
   window.on("page-title-updated", (event) => event.preventDefault());
   refreshBranding();
 
@@ -69,6 +78,7 @@ async function createWindow() {
   hub.confirmWindowReady();
   mainWindow.on("closed", () => {
     unsubscribeBranding();
+    unsubscribeAppearance();
     mainWindow = null;
   });
 }

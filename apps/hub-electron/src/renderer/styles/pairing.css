@@ -7,7 +7,7 @@
 .device-counts > span { gap: 6px; }
 .device-counts strong { color: var(--ink); font-size: 24px; line-height: 1.2; font-weight: 680; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .device-counts .device-live { padding-left: 16px; border-left: 1px solid var(--line); }
-.device-live strong { color: var(--teal); }
+.device-live strong { color: var(--teal-ink); }
 .device-filters input { width: min(100%, 220px); }
 .device-filters .ui-segmented { flex-wrap: wrap; }
 .device-rows .device-row { grid-template-columns: minmax(0, 1fr) minmax(172px, auto) auto; padding: 9px 8px; }
@@ -29,18 +29,18 @@
 .role-card strong { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 650; line-height: 18px; }
 .role-card strong > svg:last-child:not(:only-child) { margin-left: auto; }
 .role-card small { color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 17px; }
-.role-card.active, .role-card.active:hover:not(:disabled) { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); box-shadow: inset 0 0 0 .5px var(--teal); }
+.role-card.active, .role-card.active:hover:not(:disabled) { border-color: var(--teal); background: var(--teal-soft); color: var(--teal-ink); box-shadow: inset 0 0 0 .5px var(--teal); }
 .pairing-form { display: grid; align-items: end; gap: 8px; }
 .pairing-create-form { grid-template-columns: minmax(0, 320px) auto; justify-content: start; }
 .pairing-create-form label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; }
 .pairing-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 20px; padding: 16px; border: 1px solid var(--teal-line); border-radius: var(--surface-radius); background: var(--panel); }
-.pairing-card img { width: min(100%, 200px); aspect-ratio: 1; padding: 6px; border: 1px solid var(--line); border-radius: var(--control-radius); background: #fff; }
+.pairing-card img { width: min(100%, 200px); aspect-ratio: 1; padding: 6px; border: 1px solid var(--line); border-radius: var(--control-radius); background: #ffffff; }
 .pairing-qr-panel { display: grid; justify-items: center; gap: 8px; min-width: 0; text-align: center; }
 .pairing-code { display: grid; gap: 2px; max-width: 100%; }
 .pairing-code strong { font-size: 18px; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pairing-code span, .pairing-address span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .pairing-address { display: grid; gap: 3px; }
-.pairing-address strong { font-weight: 650; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--teal); overflow-wrap: anywhere; user-select: text; }
+.pairing-address strong { font-weight: 650; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--teal-ink); overflow-wrap: anywhere; user-select: text; }
 .pairing-steps { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; line-height: 19px; list-style: decimal; }
 .pairing-steps strong { color: var(--ink); }
 .pairing-side { display: grid; align-content: start; gap: 12px; min-width: 0; }

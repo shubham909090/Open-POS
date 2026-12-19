@@ -1,15 +1,15 @@
 .pm-dialog.dialog-surface { width:min(1170px,calc(100vw - 24px)); gap:10px; }
-.pm-dialog [role=alert],.pm-dialog [role=status] { padding:10px; border-radius:8px; background:var(--warning-soft); color:var(--warning); font-size:13px; }
-.pm-dialog [role=status] { background:var(--teal-soft); color:var(--teal); }
+.pm-dialog [role=alert],.pm-dialog [role=status] { padding:10px; border-radius:8px; background:var(--warning-soft); color:var(--warning-ink); font-size:13px; }
+.pm-dialog [role=status] { background:var(--teal-soft); color:var(--teal-ink); }
 .pm-bar,.pm-bar span { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; color:var(--muted); font-size:12px; }
 .pm-bar b { color:var(--ink); }
 .pm-body { display:grid; grid-template-columns:minmax(0,1fr) 285px; align-items:start; gap:16px; text-align:left; color:var(--ink); font-size:13px; }
 .pm-body p,.pm-body h3,.pm-body dl,.pm-body dd { margin:0; }
 .pm-body small,.pm-body p,.pm-body dt { color:var(--muted); font-size:12px; font-weight:450; line-height:1.5; }
 .pm-body strong,.pm-body small { display:block; overflow-wrap:anywhere; }
-.pm-body [data-tone=good],.pm-body { --signal:var(--teal); --tint:var(--teal-soft); }
-.pm-body [data-tone=warn] { --signal:var(--warning); --tint:var(--warning-soft); }
-.pm-body [data-tone=bad] { --signal:var(--danger); --tint:var(--danger-soft); }
+.pm-body [data-tone=good],.pm-body { --signal:var(--teal-ink); --tint:var(--teal-soft); }
+.pm-body [data-tone=warn] { --signal:var(--warning-ink); --tint:var(--warning-soft); }
+.pm-body [data-tone=bad] { --signal:var(--danger-ink); --tint:var(--danger-soft); }
 .pm-body [data-tone=idle] { --signal:var(--muted); --tint:var(--paper); }
 .pm-board { display:grid; grid-template-columns:minmax(245px,42%) 5% 1fr; align-items:center; min-height:300px; isolation:isolate; padding:20px; border:1px solid var(--line); border-radius:14px; background:radial-gradient(var(--line) 1px,transparent 1.2px) 0 0 / 16px 16px,var(--wash); }
 .pm-input { display:grid; grid-template-columns:minmax(0,1fr) 14% minmax(102px,38%); align-items:center; }
@@ -17,13 +17,13 @@
 .pm-devices { padding:12px 10px; min-width:0; }
 .pm-devices > div { margin-top:8px; max-height:176px; overflow:auto; }
 .pm-devices > div > button { display:flex; flex-wrap:wrap; width:100%; text-align:left; min-height:31px; color:var(--ink); background:transparent; align-items:center; gap:4px; padding:6px 0; border:0; border-radius:0; border-top:1px solid var(--line); font-size:12px; font-weight:500; }
-.pm-devices > div > button:hover { color:var(--teal); background:var(--teal-soft); }
+.pm-devices > div > button:hover { color:var(--teal-ink); background:var(--teal-soft); }
 .pm-devices button small { flex-basis:100%; }
 .pm-devices span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pm-dot { display:block; flex:none; width:7px; height:7px; border-radius:50%; background:var(--signal); }
 .pm-devices .pm-dot[data-tone=idle] { background:var(--line-strong); }
 .pm-hub { display:grid; justify-items:center; gap:3px; padding:18px 5px; background:var(--chrome); color:var(--chrome-text); box-shadow:0 0 0 5px var(--teal-soft),var(--shadow-md); }
-.pm-hub svg { color:var(--teal-line); margin-bottom:4px; }
+.pm-hub svg { color:var(--chrome-focus); margin-bottom:4px; }
 .pm-hub small { color:var(--chrome-muted); font-size:11px; }
 .pm-wire { position:relative; height:2px; background:color-mix(in srgb,var(--signal) 45%,var(--line)); }
 .pm-wire:after { content:""; position:absolute; top:-3px; right:2px; width:6px; height:6px; border:solid var(--signal); border-width:2px 2px 0 0; transform:rotate(45deg); }
@@ -57,7 +57,7 @@
 .pm-inspector dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; font-size:12px; }
 .pm-inspector dd { text-align:right; font-weight:600; }
 .pm-inspector select { width:100%; }
-.pm-change { flex-wrap:wrap; color:var(--teal); font-weight:600; }
+.pm-change { flex-wrap:wrap; color:var(--teal-ink); font-weight:600; }
 @media(max-width:1040px) {
   .pm-body { grid-template-columns:minmax(0,1fr); }
   .pm-inspector { grid-template-columns:1fr 1fr; align-items:center; }

@@ -38,7 +38,7 @@
   padding-inline: 14px;
 }
 .report-tabs button:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
-.report-tabs button[aria-selected="true"] { color: var(--teal); background: var(--teal-soft); }
+.report-tabs button[aria-selected="true"] { color: var(--teal-ink); background: var(--teal-soft); }
 .report-tabs button:focus-visible { outline-offset: -2px; }
 
 /* A single totals strip with the sales figure first. */
@@ -62,7 +62,7 @@
 .report-metric .ui-metric-label { font-weight: 550; font-size: 12px; }
 .report-metric .ui-metric-value { font-size: clamp(17px, 1.55vw, 24px); font-weight: 650; letter-spacing: -.025em; }
 .report-metric.sales { background: var(--teal-soft); border-radius: var(--surface-radius); }
-.report-metric.sales :is(.ui-metric-value, .ui-metric-label) { color: var(--teal); }
+.report-metric.sales :is(.ui-metric-value, .ui-metric-label) { color: var(--teal-ink); }
 .reports-layout .panel .report-detail-grid {
   display: grid;
   gap: 18px;
@@ -111,10 +111,10 @@
 .data-table .report-table-detail { padding: 14px; background: var(--wash); }
 .closed-report-table { min-width: 620px; }
 .closed-report-table td:first-child, .range-daily-table td:first-child { white-space: nowrap; }
-.report-table-wrap > .load-more-button { width: 100%; box-shadow: none; border-radius: 0; border: 0; border-top: 1px solid var(--line); color: var(--teal); }
+.report-table-wrap > .load-more-button { width: 100%; box-shadow: none; border-radius: 0; border: 0; border-top: 1px solid var(--line); color: var(--teal-ink); }
 .report-load-state { display: grid; min-height: 120px; place-content: center; font-size: 13px; color: var(--muted); }
-.report-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-radius: var(--control-radius); background: var(--danger-soft); padding: 10px 14px; color: var(--danger); }
-.report-error button { border: 1px solid var(--danger-line); background: var(--panel); color: var(--danger); }
+.report-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-radius: var(--control-radius); background: var(--danger-soft); padding: 10px 14px; color: var(--danger-ink); }
+.report-error button { border: 1px solid var(--danger-line); background: var(--panel); color: var(--danger-ink); }
 .report-error button:hover:not(:disabled) { background: var(--danger-soft); }
 
 /* Finalized day and export controls. */
@@ -141,7 +141,7 @@
   border-radius: var(--control-radius);
   padding: 14px 16px;
 }
-.range-warning { background: var(--warning-soft); color: var(--warning); font-size: 13px; }
+.range-warning { background: var(--warning-soft); color: var(--warning-ink); font-size: 13px; }
 .range-bill-placeholder, .modified-bill-unlock { grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: var(--wash); }
 .range-bill-placeholder > :is(strong, span) { grid-column: 1; }
 .range-bill-placeholder > button { grid-column: 2; grid-row: 1 / span 2; }
@@ -150,7 +150,7 @@
 .range-export-copy { display: grid; flex: 1 1 280px; gap: 4px; }
 .range-export-copy strong { font-size: 14px; font-weight: 650; }
 .range-export-copy span, .range-export-copy em { font-size: 12px; color: var(--muted); }
-.range-export-copy em { font-style: normal; color: var(--warning); }
+.range-export-copy em { font-style: normal; color: var(--warning-ink); }
 .range-export-actions, .tally-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tally-settings-details { border: 1px solid var(--line); border-radius: var(--control-radius); }
 .tally-settings-details summary { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 10px 12px; }
@@ -173,7 +173,7 @@
 .audit-diff-table th, .audit-diff-table td { position: static; padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .audit-diff-table th { font-weight: 500; color: var(--muted); }
 .audit-diff-table thead th { font-size: 12px; }
-.audit-diff-table td.changed-value { font-weight: 650; color: var(--teal); background: var(--teal-soft); }
+.audit-diff-table td.changed-value { font-weight: 650; color: var(--teal-ink); background: var(--teal-soft); }
 .audit-full-receipt { border: 0; }
 .audit-identifiers { display: flex; flex-wrap: wrap; gap: 6px 24px; color: var(--muted); font-size: 12px; }
 .audit-identifiers code { user-select: all; font-size: 12px; }
@@ -187,7 +187,7 @@
 .backup-confirmation-target { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--wash); }
 .backup-list .backup-row-actions, .pending-restore-banner .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .backup-list .backup-row .backup-confirmation-panel { grid-column: 1 / -1; }
-.pending-restore-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: var(--warning-soft); color: var(--warning); border-radius: var(--surface-radius); padding: 14px; }
+.pending-restore-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: var(--warning-soft); color: var(--warning-ink); border-radius: var(--surface-radius); padding: 14px; }
 .pending-restore-banner > div:first-child { display: grid; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
 
 @media (max-width: 1180px) {
@@ -211,8 +211,8 @@
 .item-summary-tools .history-search { margin-left: 0; flex: 1 1 200px; max-width: 320px; }
 .item-summary-tools small { color: var(--muted); font-size: 12px; }
 .item-summary-tools select { min-width: 0; max-width: 100%; }
-.range-export-copy span[role="status"] { color: var(--teal); overflow-wrap: anywhere; }
-.tally-settings-details .ledger-dirty { color: var(--warning); font-weight: 600; }
+.range-export-copy span[role="status"] { color: var(--teal-ink); overflow-wrap: anywhere; }
+.tally-settings-details .ledger-dirty { color: var(--warning-ink); font-weight: 600; }
 .tally-settings-body .tally-settings-grid { min-width: 0; padding: 0; margin: 0; border: 0; }
 .tally-settings-grid :is(input, label) { min-width: 0; width: 100%; }
 .tally-settings-actions > span { margin-right: auto; }

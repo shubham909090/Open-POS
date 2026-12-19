@@ -19,7 +19,7 @@ kbd { font-family: inherit; }
 
 @layer base {
   label { display: grid; min-width: 0; gap: 4px; color: var(--ink-2); font-size: 12.5px; font-weight: 600; line-height: 17px; }
-  input, select, textarea { min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--panel); color: var(--ink); padding: 0 10px; font-size: 13px; font-weight: 500; outline: none; transition: border-color var(--motion-fast), box-shadow var(--motion-fast); box-shadow: 0 1px 1px rgb(16 46 51 / 3%); }
+  input, select, textarea { min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--panel); color: var(--ink); padding: 0 10px; font-size: 13px; font-weight: 500; outline: none; transition: border-color var(--motion-fast), box-shadow var(--motion-fast); box-shadow: 0 1px 1px color-mix(in srgb, var(--shadow-base) 3%, transparent); }
   input, select { height: var(--control-height); }
   textarea { min-height: 80px; padding-block: 7px; line-height: 19px; }
   input::placeholder, textarea::placeholder { color: var(--faint); font-weight: 400; }
@@ -31,8 +31,8 @@ kbd { font-family: inherit; }
   input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; accent-color: var(--teal); box-shadow: none; }
   input[type="range"] { width: 100%; min-height: 28px; padding: 0; border: 0; box-shadow: none; accent-color: var(--teal); }
   /* Default controls use petrol. Reserve state colors for explicit outcomes. */
-  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-height); padding: 0 12px; border: 1px solid transparent; border-radius: var(--control-radius); background: var(--chrome); color: var(--chrome-text); font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast); }
-  button:where(:hover:not(:disabled)) { background: var(--chrome-raised); }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-height); padding: 0 12px; border: 1px solid transparent; border-radius: var(--control-radius); background: var(--primary); color: var(--on-fill); font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast); }
+  button:where(:hover:not(:disabled)) { background: var(--primary-hover); }
   button:disabled { opacity: .55; cursor: not-allowed; }
   button:not(:disabled):active { translate: 0 .5px; }
   details { min-width: 0; }

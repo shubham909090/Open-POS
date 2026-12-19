@@ -28,6 +28,7 @@ import {
   setAuthToken,
 } from "./hub-api.js";
 import { useHubStore } from "./store.js";
+import { useAppearance } from "./hooks/use-appearance.js";
 import { connectHubRealtime, getRealtimeInvalidationKeys } from "./realtime.js";
 import {
   useManagerApproval,
@@ -87,6 +88,7 @@ function sessionRejected(error: Error | null) {
 }
 
 function HubShell() {
+  useAppearance();
   const [pin, setPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);

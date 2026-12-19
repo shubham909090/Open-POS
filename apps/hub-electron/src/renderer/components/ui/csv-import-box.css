@@ -19,6 +19,6 @@
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
-.csv-import-box .csv-import-errors strong { color: var(--warning); }
+.csv-import-box .csv-import-errors strong { color: var(--warning-ink); }
 .csv-import-box .csv-error-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .csv-import-box .csv-error-pages span { margin-right: auto; color: var(--muted); font-size: 12px; }

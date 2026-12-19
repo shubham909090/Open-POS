@@ -1,5 +1,5 @@
 .sale-group-list .sale-group-editor { align-items: start; padding-block: 14px; }
-.sale-group-editor .record-row-main small { color: var(--teal); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sale-group-editor .record-row-main small { color: var(--teal-ink); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .sale-group-editor select, .sale-group-editor input { width: 100%; min-width: 0; }
 .sale-group-editor .sale-group-taxes, .sale-group-editor .sale-group-save { display: grid; gap: 6px; min-width: 0; }
 .sale-group-editor .sale-group-taxes > button { justify-self: start; }

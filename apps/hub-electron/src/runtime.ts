@@ -139,6 +139,10 @@ export async function startHub(options: { requestRestart?: () => void; requestEx
     subscribeRestaurantBranding: (listener: () => void) => eventBus.subscribe((event) => {
       if (typeof event === "object" && event !== null && "type" in event && event.type === "restaurant_branding.updated") listener();
     }),
+    getAppearanceSettings: () => orderService.getAppearanceSettings(),
+    subscribeAppearance: (listener: () => void) => eventBus.subscribe((event) => {
+      if (typeof event === "object" && event !== null && "type" in event && event.type === "appearance.updated") listener();
+    }),
     url: `http://${config.host === "0.0.0.0" ? "127.0.0.1" : config.host}:${config.port}`,
     stop
   };

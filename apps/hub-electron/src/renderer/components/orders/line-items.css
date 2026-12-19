@@ -1,5 +1,5 @@
 .line-row .line-change { font-size: 11.5px; color: var(--accent-dark); font-weight: 650; }
-.line-row.removed .line-change { color: var(--danger); }
+.line-row.removed .line-change { color: var(--danger-ink); }
 .line-list .line-row .line-note-field { min-width: 0; }
 .line-list .line-row .line-note-field > summary { max-width: 100%; gap: 5px; white-space: nowrap; }
 .line-note-field summary > svg { flex-shrink: 0; }

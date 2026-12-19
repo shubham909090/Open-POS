@@ -4,7 +4,7 @@
 .alcohol-error { align-items: center; justify-content: space-between; }
 .alcohol-board .alcohol-tabs { width: fit-content; background: var(--panel); border-radius: var(--surface-radius); padding: 4px; box-shadow: var(--shadow); }
 .alcohol-tabs button.ui-segmented-item { min-height: 36px; font-size: 13px; padding-inline: 20px; }
-.alcohol-tabs button.ui-segmented-item.active { color: var(--teal); background: var(--teal-soft); box-shadow: none; }
+.alcohol-tabs button.ui-segmented-item.active { color: var(--teal-ink); background: var(--teal-soft); box-shadow: none; }
 .alcohol-board .panel-title { align-items: center; flex-wrap: wrap; }
 .alcohol-board .panel-title h2 { font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
 .alcohol-catalog-tools, .stock-tools, .stock-filters { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
@@ -43,7 +43,7 @@
   background: var(--wash);
 }
 .alcohol-form-groups fieldset { display: flex; flex-wrap: wrap; align-content: start; align-items: end; gap: 10px; }
-.alcohol-form-groups legend, .alcohol-variants-fieldset legend { padding: 0 5px; margin-left: -4px; color: var(--teal); font-size: 13px; font-weight: 600; }
+.alcohol-form-groups legend, .alcohol-variants-fieldset legend { padding: 0 5px; margin-left: -4px; color: var(--teal-ink); font-size: 13px; font-weight: 600; }
 .alcohol-form-groups label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; }
 .alcohol-form-groups label > input { width: 88px; text-align: right; font-variant-numeric: tabular-nums; }
 .unit-input { display: inline-flex; align-items: center; height: var(--control-height); border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--panel); width: fit-content; }
@@ -67,9 +67,9 @@
 /* Stock balances and adjustment forms */
 .stock-filters { justify-content: flex-start; }
 .stock-filters > span { margin-left: auto; color: var(--muted); font-size: 12px; }
-.stock-tools .stock-reset-button { color: var(--danger); border-color: var(--danger-line); }
-.stock-tools .stock-reset-button:hover:not(:disabled) { color: var(--danger); background: var(--danger-soft); }
-.stock-shortage-filter[aria-pressed="true"] { color: var(--teal); border-color: var(--teal-line); background: var(--teal-soft); }
+.stock-tools .stock-reset-button { color: var(--danger-ink); border-color: var(--danger-line); }
+.stock-tools .stock-reset-button:hover:not(:disabled) { color: var(--danger-ink); background: var(--danger-soft); }
+.stock-shortage-filter[aria-pressed="true"] { color: var(--teal-ink); border-color: var(--teal-line); background: var(--teal-soft); }
 .storage-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 18px 8px; }
 .storage-card.low-stock { border-color: var(--danger-line); }
 .storage-card .stock-on-hand { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
@@ -77,11 +77,11 @@
 .stock-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.2fr); gap: 0; background: var(--wash); border-radius: var(--control-radius); }
 .stock-metrics span { display: grid; gap: 2px; padding: 9px 12px; align-content: start; font-size: 12px; font-weight: 500; color: var(--muted); }
 .stock-metrics b { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.stock-metrics .stock-projection { background: var(--teal-soft); color: var(--teal); border-radius: var(--control-radius); }
+.stock-metrics .stock-projection { background: var(--teal-soft); color: var(--teal-ink); border-radius: var(--control-radius); }
 .stock-metrics .stock-projection b { color: inherit; }
-.stock-metrics b[data-negative="true"], .low-stock .stock-projection { color: var(--danger); }
+.stock-metrics b[data-negative="true"], .low-stock .stock-projection { color: var(--danger-ink); }
 .low-stock .stock-projection { background: var(--danger-soft); }
-.stock-adjustment > summary { width: fit-content; justify-content: start; gap: 10px; color: var(--teal); }
+.stock-adjustment > summary { width: fit-content; justify-content: start; gap: 10px; color: var(--teal-ink); }
 .stock-adjustment > summary::after { border-color: currentColor; }
 .stock-adjustment > p { margin: 8px 0; }
 .stock-adjust-form { align-items: end; border-top: 1px solid var(--line); padding: 12px 0 4px; grid-template-columns: minmax(140px, 190px) repeat(3, minmax(0, 130px)) auto; justify-content: start; }

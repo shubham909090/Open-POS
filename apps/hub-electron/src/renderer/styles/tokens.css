@@ -1,4 +1,5 @@
-/* Mirror the shared mobile palette in packages/shared/src/design-tokens.ts.
+/* Light Petrol values from packages/shared/src/theme.ts, used until the saved theme is applied.
+ * lib/appearance.ts writes the chosen theme over these on <html> at startup.
  * Petrol and teal mark navigation. Saffron sends to the kitchen, indigo
  * marks a printed bill and green confirms a payment or a successful action.
  */
@@ -13,6 +14,7 @@
   --faint: #617479;
   --paper: #eef3f4;
   --panel: #ffffff;
+  --raised: #ffffff;
   --wash: #f6f9f9;
   --sunken: #e1e9ea;
   --line: #dce5e6;
@@ -46,6 +48,10 @@
   --blue-soft: #edf1ff;
   --blue-line: #c4cdf9;
   --sidebar: var(--chrome);
+  --primary: #102e33;
+  --on-fill: #ffffff;
+  --scrim: rgba(9, 31, 35, 0.56);
+  --shadow-base: #102e33;
 
   --shadow: 0 1px 2px rgb(16 46 51 / 6%), 0 0 0 1px rgb(16 46 51 / 7%);
   --shadow-md: 0 8px 22px -8px rgb(16 46 51 / 18%), 0 2px 4px rgb(16 46 51 / 6%), 0 0 0 1px rgb(16 46 51 / 8%);
@@ -70,4 +76,34 @@
   color: var(--ink);
   background: var(--paper);
   font-variant-numeric: tabular-nums;
+}
+
+/* Roles derived from the theme. Light keeps the original look. In dark, the state colours are
+ * fills behind white text, so text in those colours is lifted towards --ink to stay readable. */
+:root {
+  --teal-ink: var(--teal);
+  --success-ink: var(--success);
+  --danger-ink: var(--danger);
+  --warning-ink: var(--warning);
+  --blue-ink: var(--blue);
+  --primary-hover: var(--chrome-raised);
+  --accent-hover: var(--accent-dark);
+  /* Selected item and focus colours inside the always-dark chrome (sidebar, order header). */
+  --chrome-selected: var(--teal-soft);
+  --chrome-selected-ink: var(--chrome);
+  --chrome-selected-accent: var(--teal);
+  --chrome-focus: var(--teal-line);
+}
+:root[data-appearance="dark"] {
+  --teal-ink: color-mix(in srgb, var(--teal) 60%, var(--ink));
+  --success-ink: color-mix(in srgb, var(--success) 60%, var(--ink));
+  --danger-ink: color-mix(in srgb, var(--danger) 60%, var(--ink));
+  --warning-ink: color-mix(in srgb, var(--warning) 60%, var(--ink));
+  --blue-ink: color-mix(in srgb, var(--blue) 60%, var(--ink));
+  --primary-hover: color-mix(in srgb, var(--primary) 85%, black);
+  --accent-hover: color-mix(in srgb, var(--accent) 85%, black);
+  --chrome-selected: var(--teal);
+  --chrome-selected-ink: var(--on-fill);
+  --chrome-selected-accent: var(--on-fill);
+  --chrome-focus: var(--focus-ring);
 }

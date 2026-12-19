@@ -3,20 +3,20 @@
 .location-edit-form .row-edit-fields label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink-2); min-width: 0; }
 .location-edit-form .row-edit-actions { align-items: center; }
 .location-edit-form .row-edit-actions button { gap: 6px; }
-.location-edit-change, .location-edit-error { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; flex: 1 1 145px; min-width: 0; overflow-wrap: anywhere; color: var(--teal); font-size: 13px; }
+.location-edit-change, .location-edit-error { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; flex: 1 1 145px; min-width: 0; overflow-wrap: anywhere; color: var(--teal-ink); font-size: 13px; }
 .location-edit-change b { min-width: 0; font-weight: 620; }
-.location-edit-error { color: var(--danger); }
+.location-edit-error { color: var(--danger-ink); }
 .location-edit-change:empty { flex-basis: 0; }
 
 .icon-framing-guide { display: grid; grid-template-columns: minmax(0, 1fr) 46px; align-items: center; gap: 12px; min-height: 46px; }
 .icon-framing-guide strong { font-size: 13px; font-weight: 620; }
 .icon-framing-guide p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
 .icon-framing-guide .branding-icon-preview { width: 46px; height: 46px; box-shadow: var(--shadow); }
-.icon-framing-error { margin: 0 0 16px; padding: 14px; color: var(--danger); background: var(--danger-soft); border-radius: var(--control-radius); font-size: 13px; }
+.icon-framing-error { margin: 0 0 16px; padding: 14px; color: var(--danger-ink); background: var(--danger-soft); border-radius: var(--control-radius); font-size: 13px; }
 .icon-framing-zoom { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 42px; align-items: center; gap: 10px; }
 .icon-framing-zoom button.secondary-button { width: var(--control-height); padding: 0; }
-.icon-framing-zoom output { text-align: right; color: var(--teal); font-size: 13px; font-weight: 650; }
+.icon-framing-zoom output { text-align: right; color: var(--teal-ink); font-size: 13px; font-weight: 650; }
 .logo-crop-stage [tabindex]:focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -4px; }
 .thermal-logo-preview[aria-busy="true"] { opacity: .35; min-height: 14px; background: var(--sunken); border-radius: 3px; }
-.thermal-logo-failure { display: grid; justify-items: center; gap: 2px; color: var(--warning); font: 13px/1.3 "Segoe UI", system-ui, sans-serif; text-align: center; }
+.thermal-logo-failure { display: grid; justify-items: center; gap: 2px; color: var(--warning-ink); font: 13px/1.3 "Segoe UI", system-ui, sans-serif; text-align: center; }
 .thermal-logo-failure .quiet-button { min-height: 26px; font-size: 12px; }

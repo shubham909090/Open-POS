@@ -2,6 +2,6 @@
 .alcohol-number-field .unit-input { max-width: 100%; overflow: hidden; }
 .alcohol-number-field .unit-input input { min-width: 0; }
 .alcohol-number-field .unit-input i { display: grid; align-items: center; align-self: stretch; background: var(--wash); font-weight: 600; }
-.alcohol-number-field .unit-input:focus-within i { color: var(--teal); background: var(--teal-soft); }
+.alcohol-number-field .unit-input:focus-within i { color: var(--teal-ink); background: var(--teal-soft); }
 .alcohol-number-field .unit-input:has([aria-invalid="true"]) { border-color: var(--danger); }
 .alcohol-number-field .field-error { max-width: 18ch; font-size: 11px; line-height: 1.35; }

@@ -14,6 +14,7 @@ import "./administration.css";
 import { SaleGroupRow } from "./sale-group-row.js";
 import { SettingsWorkspace } from "../setup/settings-workspace.js";
 import { advancedSections } from "../setup/settings-sections.js";
+import { AppearancePanel } from "../setup/appearance-panel.js";
 
 export { AppUpdatePanel } from "./app-update-panel.js";
 
@@ -306,6 +307,8 @@ export function AdvancedView({
               </div>
             </section>
           ) : null}
+
+          {section === "appearance" ? <AppearancePanel setNotice={setNotice} /> : null}
 
           {section === "support" ? (
             <section className="panel">

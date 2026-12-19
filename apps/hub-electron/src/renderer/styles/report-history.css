@@ -40,15 +40,15 @@
 }
 
 .bill-status.paid {
-  @apply bg-success-soft text-success;
+  @apply bg-success-soft text-success-ink;
 }
 
 .bill-status.pending {
-  @apply bg-blue-soft text-blue;
+  @apply bg-blue-soft text-blue-ink;
 }
 
 .bill-status.cancelled, .bill-status.void {
-  @apply bg-danger-soft text-danger;
+  @apply bg-danger-soft text-danger-ink;
 }
 
 .bill-history-table .strong-cell small.modified-pill {
@@ -56,11 +56,11 @@
 }
 
 .bill-history-table .strong-cell small.discount-pill {
-  color: var(--success);
+  color: var(--success-ink);
 }
 
 .bill-history-table .strong-cell small.nc-pill {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .history-item-lines {
@@ -83,7 +83,7 @@
 .history-payment-line > span { white-space: nowrap; }
 .history-settlement-note { color: var(--muted); font-size: 12px; }
 .history-settlement-time { color: var(--muted); font-size: 11px; line-height: 16px; white-space: normal; }
-.history-balance-due { color: var(--warning); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.history-balance-due { color: var(--warning-ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .bill-history-table .wrap-cell { min-width: 160px; }
 .bill-history-table .strong-cell small.history-customer-name { display: block; margin: 4px 0 0; padding: 0; border: 0; border-radius: 0; white-space: normal; font-weight: 400; background: transparent; }
 .bill-history-table th:last-child, .bill-history-table td:last-child { position: sticky; right: 0; z-index: 2; background: var(--panel); border-left: 1px solid var(--line); }
@@ -135,7 +135,7 @@
 .history-edit-summary strong,
 .history-money-status { font-variant-numeric: tabular-nums; }
 
-.history-edit-summary .final strong { color: var(--teal); font-size: 22px; letter-spacing: -.02em; }
+.history-edit-summary .final strong { color: var(--teal-ink); font-size: 22px; letter-spacing: -.02em; }
 
 .history-edit-workbench {
   display: grid; gap: 20px; grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr);
@@ -163,13 +163,13 @@
 }
 
 .history-money-status.good {
-  @apply border-success bg-success-soft text-success;
+  @apply border-success bg-success-soft text-success-ink;
 }
 
 .history-money-status.bad {
   border-color: var(--danger-line);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .history-edit-items,
@@ -179,7 +179,7 @@
 
 .history-edit-row,
 .history-edit-search-row {
-  @apply grid min-w-0 items-center gap-3 rounded-md border border-line bg-white p-2;
+  @apply grid min-w-0 items-center gap-3 rounded-md border border-line bg-panel p-2;
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
@@ -243,17 +243,17 @@
 .history-edit-footer .history-master-pin { width: 124px; margin-right: auto; }
 .history-master-pin input { width: 100%; text-align: center; letter-spacing: .2em; }
 
-.history-items-details > summary { justify-content: flex-start; gap: 8px; font-size: 13px; font-weight: 550; color: var(--teal); }
+.history-items-details > summary { justify-content: flex-start; gap: 8px; font-size: 13px; font-weight: 550; color: var(--teal-ink); }
 @media (max-width: 760px) { .history-edit-workbench { grid-template-columns: minmax(0, 1fr); } .history-edit-items-panel, .history-edit-money { grid-column: 1; grid-row: auto; } .history-edit-money { padding-left: 0; border-left: 0; } }
 
 fieldset.history-edit-modal { min-inline-size: 0; margin: 0; padding: 0; border: 0; scroll-padding-bottom: 132px; }
 .history-edit-summary small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .history-edit-row.removed > div:first-child strong { color: var(--muted); text-decoration: line-through; }
-.history-edit-row.removed > div:first-child span { color: var(--danger); }
+.history-edit-row.removed > div:first-child span { color: var(--danger-ink); }
 .history-edit-row span { font-variant-numeric: tabular-nums; }
 .history-edit-search > small, .history-edit-footer > small { color: var(--muted); font-size: 12px; }
 .history-edit-footer > :is(.warning-text, small) { flex-basis: 100%; margin: 0; }
-.history-edit-footer > .field-error { color: var(--danger); }
+.history-edit-footer > .field-error { color: var(--danger-ink); }
 .history-edit-dialog .history-edit-items-panel, .history-edit-dialog .history-edit-money { min-width: 0; }
 @media (max-width: 460px) {
   .history-edit-money .adjust-grid { grid-template-columns: minmax(0, 1fr); }

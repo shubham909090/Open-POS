@@ -5,9 +5,9 @@
 .payment-qr-lock { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .payment-qr-content { display: grid; grid-template-columns: minmax(184px, 252px) minmax(0, 1fr); align-items: start; gap: 24px; }
 .payment-qr-paper { display: grid; justify-items: center; min-width: 0; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--panel); text-align: center; box-shadow: var(--shadow); }
-.payment-qr-paper.pending { border-color: var(--warning-line); color: var(--warning); }
-.payment-qr-paper img { width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; }
-.payment-qr-paper > svg { margin: 26px auto; color: var(--teal); }
+.payment-qr-paper.pending { border-color: var(--warning-line); color: var(--warning-ink); }
+.payment-qr-paper img { width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; background: #ffffff; }
+.payment-qr-paper > svg { margin: 26px auto; color: var(--teal-ink); }
 .payment-qr-paper strong { margin-top: 6px; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
 .payment-qr-paper small, .payment-qr-options small, .payment-qr-sizes p { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .payment-qr-options { display: grid; min-width: 0; max-width: 580px; gap: 12px; }
@@ -15,11 +15,11 @@
 .payment-qr-actions:empty { display: none; }
 .payment-qr-actions > button, .payment-qr-download { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .payment-qr-download { min-height: var(--control-height); padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); text-decoration: none; font-size: 13px; font-weight: 600; color: var(--ink); }
-.payment-qr-remove { margin-left: auto; background: transparent; color: var(--danger); }
+.payment-qr-remove { margin-left: auto; background: transparent; color: var(--danger-ink); }
 .payment-qr-remove:hover:not(:disabled) { background: var(--danger-soft); }
 .payment-qr-sizes { display: grid; gap: 8px; padding: 14px; background: var(--wash); border-radius: var(--control-radius); }
 .payment-qr-sizes h4 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; }
-.payment-qr-sizes h4 svg { color: var(--teal); }
+.payment-qr-sizes h4 svg { color: var(--teal-ink); }
 .payment-qr-sizes dl > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 4px; font-size: 13px; }
 .payment-qr-sizes dt { overflow-wrap: anywhere; }
 .payment-qr-sizes dd { font-weight: 650; white-space: nowrap; }
@@ -37,7 +37,7 @@
   @apply grid gap-3;
 }
 .printer-choice-button {
-  @apply grid w-full min-w-0 items-center gap-3 rounded-lg border border-line bg-white p-3 text-left shadow-sm transition hover:border-ink hover:bg-wash disabled:cursor-not-allowed disabled:opacity-55;
+  @apply grid w-full min-w-0 items-center gap-3 rounded-lg border border-line bg-panel p-3 text-left shadow-sm transition hover:border-ink hover:bg-wash disabled:cursor-not-allowed disabled:opacity-55;
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 .printer-choice-button.active {
@@ -48,10 +48,10 @@
   @apply grid h-11 w-11 shrink-0 place-items-center rounded-md border border-line bg-panel text-muted;
 }
 .printer-choice-button.active .printer-choice-icon {
-  @apply border-line-strong bg-white text-ink;
+  @apply border-line-strong bg-panel text-ink;
 }
 .printer-choice-button.active b {
-  @apply border-line-strong bg-white text-ink;
+  @apply border-line-strong bg-panel text-ink;
 }
 .printer-choice-copy {
   @apply grid min-w-0 gap-1;

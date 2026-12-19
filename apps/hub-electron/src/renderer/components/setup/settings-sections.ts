@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   LifeBuoy,
   ListTree,
+  Palette,
   Printer,
   QrCode,
   ReceiptText,
@@ -119,6 +120,14 @@ export const advancedSections = [
     group: "Administration",
     keywords: "sale tax gst cgst sgst category food alcohol beverage",
     icon: ListTree,
+  },
+  {
+    id: "appearance",
+    title: "Appearance",
+    description: "Light, dark or device mode and the colour theme for Hub and staff phones.",
+    group: "Administration",
+    keywords: "appearance theme dark light night mode device system colour color palette",
+    icon: Palette,
   },
   {
     id: "support",

@@ -4,7 +4,7 @@
 .delivery-connections p:not(.field-error, .channel-saved) { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .channel-overview {
   display: flex; align-items: center; gap: 12px; border-radius: var(--surface-radius);
-  padding: 14px 16px; background: var(--teal-soft); color: var(--teal); margin-bottom: 6px;
+  padding: 14px 16px; background: var(--teal-soft); color: var(--teal-ink); margin-bottom: 6px;
 }
 .channel-overview strong { color: var(--ink); font-weight: 670; }
 .channel-overview .ui-button { margin-left: auto; }
@@ -13,7 +13,7 @@
 .channel-identity { padding-left: 12px; border-left: 4px solid #e67215; }
 .channel-config[data-channel=zomato] .channel-identity { border-color: #d8384c; }
 .channel-receipt strong { font-size: 13px; color: var(--ink-2); font-weight: 610; }
-.channel-receipt strong[data-enabled=true], .channel-config .channel-saved { color: var(--success); }
+.channel-receipt strong[data-enabled=true], .channel-config .channel-saved { color: var(--success-ink); }
 .channel-config .channel-saved { font-size: 12px; margin-top: 10px; display: flex; gap: 6px; align-items: center; }
 .channel-config form { display: grid; gap: 10px; padding: 16px; background: var(--wash); border-radius: var(--surface-radius); margin-top: 14px; }
 .channel-toggle, .channel-config footer { display: flex; align-items: center; gap: 8px; }
@@ -25,7 +25,7 @@
 .channel-checks { display: grid; gap: 10px; }
 .channel-checks p { display: flex; align-items: center; gap: 8px; }
 .channel-checks p strong { margin-left: auto; color: var(--ink-2); font-weight: 620; }
-.channel-link summary { font-size: 13px; font-weight: 650; color: var(--teal); cursor: pointer; padding-block: 8px; }
+.channel-link summary { font-size: 13px; font-weight: 650; color: var(--teal-ink); cursor: pointer; padding-block: 8px; }
 .channel-link summary::after { display: none; }
 .channel-link details[open] summary svg { transform: rotate(180deg); }
 .channel-link ol { display: grid; gap: 8px; margin: 4px 0 12px; padding-left: 20px; list-style: decimal; color: var(--ink-2); font-size: 13px; line-height: 1.55; }

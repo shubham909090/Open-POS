@@ -11,20 +11,20 @@
 .kitchen-filter button { flex-grow: 1; min-height: 34px; gap: 7px; padding: 0 10px; background: transparent; color: var(--ink-2); }
 .kitchen-filter button b { min-width: 20px; border-radius: 6px; padding: 3px 5px; background: var(--sunken); font-size: 12px; font-weight: 700; }
 .kitchen-filter .stage-queued b { background: var(--accent-soft); color: var(--accent-dark); }
-.kitchen-filter .stage-preparing b { background: var(--blue-soft); color: var(--blue); }
-.kitchen-filter .stage-ready b { background: var(--success-soft); color: var(--success); }
-.kitchen-filter .stage-changes b { background: var(--danger-soft); color: var(--danger); }
+.kitchen-filter .stage-preparing b { background: var(--blue-soft); color: var(--blue-ink); }
+.kitchen-filter .stage-ready b { background: var(--success-soft); color: var(--success-ink); }
+.kitchen-filter .stage-changes b { background: var(--danger-soft); color: var(--danger-ink); }
 .kitchen-filter button:hover:not(:disabled) { background: var(--sunken); color: var(--ink); }
-.kitchen-filter button[aria-pressed=true], .kitchen-filter button[aria-pressed=true]:hover { background: var(--teal); color: white; }
-.kitchen-filter button[aria-pressed=true] b { background: rgb(255 255 255 / 18%); color: white; }
+.kitchen-filter button[aria-pressed=true], .kitchen-filter button[aria-pressed=true]:hover { background: var(--teal); color: var(--on-fill); }
+.kitchen-filter button[aria-pressed=true] b { background: color-mix(in srgb, var(--on-fill) 18%, transparent); color: var(--on-fill); }
 .kitchen-queue-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 13px; }
 .kitchen-queue-summary h2 { margin: 0; color: var(--ink); font-size: 17px; font-weight: 700; }
 .kitchen-queue-summary .secondary-button { margin-left: auto; }
 .kitchen-layout .empty-state { padding: 48px 18px; border: 1px dashed var(--line-strong); border-radius: var(--surface-radius); background: var(--wash); }
-.kitchen-layout .empty-state svg { margin-bottom: 8px; color: var(--teal); }
+.kitchen-layout .empty-state svg { margin-bottom: 8px; color: var(--teal-ink); }
 .kot-load-state { display: grid; min-height: 160px; place-content: center; gap: 12px; color: var(--muted); text-align: center; }
-.kitchen-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-size: 13px; }
-.kitchen-error button { min-height: 34px; border: 1px solid var(--danger-line); background: var(--panel); color: var(--danger); font-size: 13px; }
+.kitchen-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger-ink); font-size: 13px; }
+.kitchen-error button { min-height: 34px; border: 1px solid var(--danger-line); background: var(--panel); color: var(--danger-ink); font-size: 13px; }
 
 /* Keep every ticket's controls in the same position and emphasize the next action. */
 .kot-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 292px), 1fr)); align-items: start; }
@@ -34,10 +34,10 @@
   border-radius: var(--surface-radius); background: var(--panel); box-shadow: var(--shadow);
 }
 .kot-card.status-queued { --tint: var(--accent-soft); --stage: var(--accent-dark); }
-.kot-card.status-preparing { --tint: var(--blue-soft); --stage: var(--blue); }
-.kot-card.status-ready { --tint: var(--success-soft); --stage: var(--success); }
-.kot-card.acknowledge-only { --tint: var(--warning-soft); --stage: var(--warning); }
-.kot-card.cancellation { --tint: var(--danger-soft); --stage: var(--danger); box-shadow: 0 0 0 1px var(--danger-line); }
+.kot-card.status-preparing { --tint: var(--blue-soft); --stage: var(--blue-ink); }
+.kot-card.status-ready { --tint: var(--success-soft); --stage: var(--success-ink); }
+.kot-card.acknowledge-only { --tint: var(--warning-soft); --stage: var(--warning-ink); }
+.kot-card.cancellation { --tint: var(--danger-soft); --stage: var(--danger-ink); box-shadow: 0 0 0 1px var(--danger-line); }
 .kot-card header {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px;
   padding: 12px 14px 10px; border-top: 4px solid var(--stage); border-bottom: 1px solid var(--line); background: var(--tint);
@@ -54,22 +54,22 @@
 .kot-card li { padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 16px; font-weight: 650; line-height: 22px; overflow-wrap: anywhere; }
 .kot-card li:last-child { border-bottom: 0; }
 .kot-card .kot-change-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; }
-.kot-item-change { display: inline-flex; align-items: center; min-height: 25px; padding: 0 8px; border-radius: 6px; background: var(--chrome); color: #fff; font-size: 14px; font-weight: 750; white-space: nowrap; }
+.kot-item-change { display: inline-flex; align-items: center; min-height: 25px; padding: 0 8px; border-radius: 6px; background: var(--primary); color: var(--on-fill); font-size: 14px; font-weight: 750; white-space: nowrap; }
 .kot-change-row.removal .kot-item-change { background: var(--danger); }
-.kot-change-row.removal > div > span { color: var(--danger); text-decoration: line-through; }
-.kot-change-row.addition .kot-item-change { background: var(--success-soft); color: var(--success); }
-.kot-card .kot-note { display: block; padding: 6px 9px; border: 0; border-radius: 7px; background: var(--warning-soft); color: var(--warning); font-size: 14px; font-weight: 650; line-height: 19px; }
+.kot-change-row.removal > div > span { color: var(--danger-ink); text-decoration: line-through; }
+.kot-change-row.addition .kot-item-change { background: var(--success-soft); color: var(--success-ink); }
+.kot-card .kot-note { display: block; padding: 6px 9px; border: 0; border-radius: 7px; background: var(--warning-soft); color: var(--warning-ink); font-size: 14px; font-weight: 650; line-height: 19px; }
 .kot-card li.kot-note { margin: 6px 0 2px; }
 .kot-card small.kot-note { width: fit-content; margin-top: 4px; }
 
 .kot-card footer { display: flex; gap: 7px; padding: 10px 12px 12px; background: var(--wash); border-top: 1px solid var(--line); }
 .kot-status-button { flex: 1; min-height: 40px; padding-inline: 6px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink-2); font-size: 13px; font-weight: 650; }
-.kot-status-button:hover:not(:disabled) { background: var(--teal-soft); border-color: var(--teal-line); color: var(--teal); }
+.kot-status-button:hover:not(:disabled) { background: var(--teal-soft); border-color: var(--teal-line); color: var(--teal-ink); }
 .kot-status-button[aria-pressed="true"] { opacity: 1; border-color: transparent; background: transparent; color: var(--muted); }
-.kot-status-button.kot-next-action { flex: 1.45; border-color: transparent; background: var(--success); color: #fff; font-weight: 700; }
-.kot-status-button.served.kot-next-action { background: var(--chrome); }
+.kot-status-button.kot-next-action { flex: 1.45; border-color: transparent; background: var(--success); color: var(--on-fill); font-weight: 700; }
+.kot-status-button.served.kot-next-action { background: var(--primary); }
 .kot-status-button.preparing.kot-next-action { background: var(--accent); }
-.kot-status-button.kot-next-action:hover:not(:disabled) { background: var(--chrome); border-color: transparent; color: #fff; }
+.kot-status-button.kot-next-action:hover:not(:disabled) { background: var(--primary); border-color: transparent; color: var(--on-fill); }
 .kot-acknowledge-button { flex: 1; min-height: 40px; border: 1px solid var(--stage); background: var(--panel); color: var(--stage); }
 .kot-acknowledge-button:hover:not(:disabled) { background: var(--tint); }
 @media (pointer: coarse) { .kot-status-button, .kot-acknowledge-button { min-height: 48px; } }
