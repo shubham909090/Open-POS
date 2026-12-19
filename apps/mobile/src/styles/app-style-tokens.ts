@@ -6,13 +6,6 @@ import { getAndroidStatusBarTopInset } from "../lib/safe-area";
 /** Paper stays white in every theme: receipts, QR codes and logos are printed or scanned. */
 const PAPER_WHITE = "#ffffff";
 
-/** Blends two "#rrggbb" colours; `amount` 0 keeps `from`, 1 gives `to`. */
-function mix(from: string, to: string, amount: number): string {
-  const channel = (hex: string, index: number) => parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16);
-  const parts = [0, 1, 2].map((index) => Math.round(channel(from, index) * (1 - amount) + channel(to, index) * amount));
-  return `#${parts.map((part) => part.toString(16).padStart(2, "0")).join("")}`;
-}
-
 /**
  * Mobile palette, mapped from the shared theme tokens.
  * Legacy key names (green*, amber*, blueBill*) are kept so screens stay readable,
@@ -25,9 +18,6 @@ function mix(from: string, to: string, amount: number): string {
  */
 export function createPalette({ themeId, appearance, tokens: t }: ResolvedTheme) {
   const dark = appearance === "dark";
-  // The shared tokens give dark mode a light teal (focusRing) and saffron (accentDark) ink;
-  // the other state colours are lifted toward white until they read at 5:1 or better.
-  const lifted = (fill: string) => (dark ? mix(fill, "#ffffff", 0.4) : fill);
   return {
     appearance,
     ink: t.ink,
@@ -52,7 +42,7 @@ export function createPalette({ themeId, appearance, tokens: t }: ResolvedTheme)
     teal: t.teal,
     tealSoft: t.tealSoft,
     tealLine: t.tealLine,
-    tealInk: dark ? t.focusRing : t.teal,
+    tealInk: t.tealInk,
     green: t.accent,
     greenSoft: t.accentSoft,
     greenBold: t.accentDark,
@@ -63,19 +53,19 @@ export function createPalette({ themeId, appearance, tokens: t }: ResolvedTheme)
     success: t.success,
     successSoft: t.successSoft,
     successLine: t.successLine,
-    successInk: lifted(t.success),
+    successInk: t.successInk,
     amber: t.warning,
     amberSoft: t.warningSoft,
-    amberBold: lifted(t.warning),
+    amberBold: t.warningInk,
     amberLine: t.warningLine,
     red: t.danger,
     redSoft: t.dangerSoft,
     redLine: t.dangerLine,
-    redInk: lifted(t.danger),
+    redInk: t.dangerInk,
     blueBill: t.blue,
     blueBillSoft: t.blueSoft,
     blueBillLine: t.blueLine,
-    blueBillInk: lifted(t.blue),
+    blueBillInk: t.blueInk,
     /** Menus, popovers and inputs that sit above a panel. */
     surfaceElevated: t.raised,
     /** Text and icons on any filled colour. */
@@ -83,10 +73,10 @@ export function createPalette({ themeId, appearance, tokens: t }: ResolvedTheme)
     /** Secondary text on a filled colour or the dark header. */
     inverseMuted: dark ? withAlpha(t.onFill, 0.85) : t.chromeMuted,
     /** Connection status on the dark header bar. */
-    headerOnline: dark ? t.focusRing : t.tealLine,
-    headerWarning: dark ? lifted(t.warning) : t.warningLine,
+    headerOnline: dark ? t.tealInk : t.tealLine,
+    headerWarning: dark ? t.warningInk : t.warningLine,
     scrim: t.scrim,
-    ripple: withAlpha(dark ? t.focusRing : t.teal, 0.14),
+    ripple: withAlpha(dark ? t.tealInk : t.teal, 0.14),
     shadow: withAlpha(t.shadowBase, 0.08),
     shadowMedium: withAlpha(t.shadowBase, 0.16),
     shadowStrong: withAlpha(t.shadowBase, 0.3),

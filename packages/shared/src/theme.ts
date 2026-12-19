@@ -48,13 +48,23 @@ export type ThemeTokens = Record<keyof typeof colors, string> & {
   scrim: string;
   /** Base colour for shadows; apply your own opacity. */
   shadowBase: string;
+  /**
+   * Text and icons in a state colour, on panels and on the matching *Soft tint. Equal to the fill
+   * in light mode; a lighter shade in dark mode, where the mid-tone fills are too dim to read.
+   * Saffron text uses `accentDark`.
+   */
+  tealInk: string;
+  successInk: string;
+  dangerInk: string;
+  warningInk: string;
+  blueInk: string;
 };
 
 type NeutralTokens = Pick<
   ThemeTokens,
   | "ink" | "ink2" | "muted" | "faint" | "paper" | "panel" | "wash" | "sunken" | "raised" | "line" | "lineStrong"
   | "chrome" | "chromeRaised" | "chromeLine" | "chromeText" | "chromeMuted" | "sidebar"
-  | "teal" | "tealSoft" | "tealLine" | "focusRing" | "primary" | "scrim" | "shadowBase"
+  | "teal" | "tealSoft" | "tealLine" | "tealInk" | "focusRing" | "primary" | "scrim" | "shadowBase"
 >;
 type StateTokens = Omit<ThemeTokens, keyof NeutralTokens>;
 
@@ -76,7 +86,11 @@ const lightStates: StateTokens = {
   blue: colors.blue,
   blueSoft: colors.blueSoft,
   blueLine: colors.blueLine,
-  onFill: "#ffffff"
+  onFill: "#ffffff",
+  successInk: colors.success,
+  dangerInk: colors.danger,
+  warningInk: colors.warning,
+  blueInk: colors.blue
 };
 
 // Mid-tone fills hold white text; the *Dark keys are the strong ink used on *Soft tints,
@@ -99,7 +113,11 @@ const darkStates: StateTokens = {
   blue: "#5368d6",
   blueSoft: "#191f40",
   blueLine: "#34408a",
-  onFill: "#ffffff"
+  onFill: "#ffffff",
+  successInk: "#5fcb8f",
+  dangerInk: "#f2817d",
+  warningInk: "#e5ad4f",
+  blueInk: "#a2aff6"
 };
 
 const petrolLight: NeutralTokens = {
@@ -123,6 +141,7 @@ const petrolLight: NeutralTokens = {
   teal: colors.teal,
   tealSoft: colors.tealSoft,
   tealLine: colors.tealLine,
+  tealInk: colors.teal,
   focusRing: colors.focusRing,
   primary: colors.chrome,
   scrim: "rgba(9, 31, 35, 0.56)",
@@ -150,6 +169,7 @@ const petrolDark: NeutralTokens = {
   teal: "#1a8076",
   tealSoft: "#0b2522",
   tealLine: "#1f5a53",
+  tealInk: "#46c2b2",
   focusRing: "#46c2b2",
   primary: "#1a8076",
   scrim: "rgba(0, 0, 0, 0.62)",
@@ -177,6 +197,7 @@ const graphiteLight: NeutralTokens = {
   teal: "#3f3f46",
   tealSoft: "#ececef",
   tealLine: "#d4d4d8",
+  tealInk: "#3f3f46",
   focusRing: "#3f3f46",
   primary: "#18181b",
   scrim: "rgba(9, 9, 11, 0.56)",
@@ -204,6 +225,7 @@ const graphiteDark: NeutralTokens = {
   teal: "#6b6b75",
   tealSoft: "#1f1f22",
   tealLine: "#3f3f46",
+  tealInk: "#d4d4d8",
   focusRing: "#d4d4d8",
   primary: "#5a5a63",
   scrim: "rgba(0, 0, 0, 0.62)",
@@ -231,6 +253,7 @@ const oceanLight: NeutralTokens = {
   teal: "#0b6a9e",
   tealSoft: "#e0f0fa",
   tealLine: "#a6d1ea",
+  tealInk: "#0b6a9e",
   focusRing: "#0b6a9e",
   primary: "#0c2a3f",
   scrim: "rgba(7, 26, 40, 0.56)",
@@ -258,6 +281,7 @@ const oceanDark: NeutralTokens = {
   teal: "#1a76ad",
   tealSoft: "#0b2131",
   tealLine: "#1d4d6e",
+  tealInk: "#4fb0e6",
   focusRing: "#4fb0e6",
   primary: "#1a76ad",
   scrim: "rgba(0, 0, 0, 0.62)",
@@ -285,6 +309,7 @@ const plumLight: NeutralTokens = {
   teal: "#8a3a8f",
   tealSoft: "#f6e6f6",
   tealLine: "#ddb6df",
+  tealInk: "#8a3a8f",
   focusRing: "#8a3a8f",
   primary: "#2b1534",
   scrim: "rgba(30, 12, 36, 0.56)",
@@ -312,6 +337,7 @@ const plumDark: NeutralTokens = {
   teal: "#a04aa5",
   tealSoft: "#28142b",
   tealLine: "#5c2e60",
+  tealInk: "#d88adc",
   focusRing: "#d88adc",
   primary: "#a04aa5",
   scrim: "rgba(0, 0, 0, 0.62)",

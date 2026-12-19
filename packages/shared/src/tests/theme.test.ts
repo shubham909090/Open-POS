@@ -23,6 +23,8 @@ const pairs: Array<[keyof ThemeTokens, keyof ThemeTokens, number]> = [
   ["chromeText", "chrome", 7], ["chromeMuted", "chrome", 4.5], ["chromeText", "sidebar", 7],
   ...(["primary", "teal", "accent", "success", "danger", "warning", "blue"] as const).map((fill): [keyof ThemeTokens, keyof ThemeTokens, number] => ["onFill", fill, 3]),
   ...(["teal", "accent", "success", "danger", "warning", "blue"] as const).map((ink): [keyof ThemeTokens, keyof ThemeTokens, number] => [ink, "panel", 3]),
+  ...(["tealInk", "successInk", "dangerInk", "warningInk", "blueInk", "accentDark"] as const).map((ink): [keyof ThemeTokens, keyof ThemeTokens, number] => [ink, "panel", 4.5]),
+  ["tealInk", "tealSoft", 4.5], ["successInk", "successSoft", 4.5], ["dangerInk", "dangerSoft", 4.5], ["warningInk", "warningSoft", 4.5], ["blueInk", "blueSoft", 4.5],
   ["accentDark", "accentSoft", 4.5], ["success", "successSoft", 3], ["danger", "dangerSoft", 3], ["warning", "warningSoft", 3], ["blue", "blueSoft", 3], ["teal", "tealSoft", 3]
 ];
 
