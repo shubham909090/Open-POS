@@ -9,6 +9,8 @@ import {
 } from "@gaurav-pos/shared";
 
 const STORAGE_KEY = "hub-appearance";
+/** Resolved colours of the last paint; index.html applies them before any script or stylesheet loads. */
+export const PAINT_STORAGE_KEY = "hub-appearance-paint";
 export const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
 /** focusRing → --focus-ring, ink2 → --ink-2: the names styles/tokens.css uses. */
@@ -41,10 +43,16 @@ export function systemAppearance(): ThemeAppearance {
 /** Paints the page in the chosen theme. "Device" mode reads the screen's current light/dark setting. */
 export function applyAppearance(settings: AppearanceSettings, root: HTMLElement = document.documentElement): void {
   const { appearance, themeId, tokens } = resolveTheme(settings, systemAppearance());
-  for (const [name, value] of Object.entries(themeCssVariables(tokens, appearance))) root.style.setProperty(name, value);
+  const variables = themeCssVariables(tokens, appearance);
+  for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
   root.style.colorScheme = appearance;
   root.dataset.appearance = appearance;
   root.dataset.theme = themeId;
+  try {
+    window.localStorage.setItem(PAINT_STORAGE_KEY, JSON.stringify({ appearance, variables }));
+  } catch {
+    // Without storage the next start paints the default first, then this theme.
+  }
 }
 
 /** The last appearance this screen showed, so the first paint already uses it. */

@@ -96,7 +96,7 @@ const lightStates: StateTokens = {
 // Mid-tone fills hold white text; the *Dark keys are the strong ink used on *Soft tints,
 // so in dark mode they turn light.
 const darkStates: StateTokens = {
-  accent: "#c9531b",
+  accent: "#c24f19",
   accentDark: "#ffb48c",
   accentBright: "#ff8a52",
   accentSoft: "#3b1f11",
