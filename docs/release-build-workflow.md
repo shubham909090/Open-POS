@@ -111,7 +111,7 @@ That command:
 Optional flags:
 
 ```bash
-pnpm release:mobile:local -- --version 0.1.22 --version-code 22
+pnpm release:mobile:local -- --version 0.1.23 --version-code 23
 pnpm release:mobile:local -- --skip-typecheck
 ```
 
@@ -183,7 +183,7 @@ Gaurav POS Hub Setup 0.1.37.exe.blockmap
 latest.yml
 hub-update-metadata.json
 Gaurav POS Hub-0.1.37.gpos-update.zip
-Gaurav-POS-Mobile-0.1.22.apk
+Gaurav-POS-Mobile-0.1.23.apk
 mobile-update-metadata.json
 SHA256SUMS
 ```
@@ -423,7 +423,7 @@ pnpm dlx eas-cli@18.11.0 build \
   --profile preview \
   --local \
   --non-interactive \
-  --output "release-local/Gaurav-POS-Mobile-0.1.22.apk"
+  --output "release-local/Gaurav-POS-Mobile-0.1.23.apk"
 ```
 
 Prefer the local release helper above: it also validates identity and creates required mobile metadata. The APK and metadata are then picked up by `pnpm release:github` and attached to the same Hub GitHub release.
@@ -434,14 +434,14 @@ For a brand-new Hub machine:
 
 ```text
 Gaurav POS Hub Setup 0.1.37.exe
-Gaurav-POS-Mobile-0.1.22.apk
+Gaurav-POS-Mobile-0.1.23.apk
 ```
 
 For a Hub update:
 
 ```text
 Use Hub -> Advanced -> App Updates -> Update app
-Gaurav-POS-Mobile-0.1.22.apk, only if the mobile app changed
+Gaurav-POS-Mobile-0.1.23.apk, only if the mobile app changed
 ```
 
 ## Restaurant Install Flow
