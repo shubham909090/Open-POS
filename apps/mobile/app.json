@@ -4,7 +4,7 @@
     "slug": "gaurav-pos-mobile",
     "version": "0.1.21",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
       "**/*"
     ],
