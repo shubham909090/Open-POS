@@ -1,5 +1,6 @@
 import { registerPrinterMap } from "./printer-map-routes.js";
 import {
+  appearanceSettingsSchema,
   RESTAURANT_LOGO_MAX_DATA_URL_LENGTH,
   updateRestaurantBrandingSchema,
   removeRestaurantLogoSchema,
@@ -54,6 +55,19 @@ export function registerSettingsRoutes({ app, input, auth }: HubRouteContext): v
     const result = await input.orderService.removeRestaurantLogo(parsed.data, auth.getSession(request).name);
     input.eventBus.publish({ type: "restaurant_branding.updated" });
     return result;
+  });
+
+  // One restaurant-wide theme. Every paired role reads it; captains and admins change it.
+  app.get("/settings/appearance", { preHandler: auth.anyRole }, async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return { appearance: input.orderService.getAppearanceSettings() };
+  });
+  app.put("/settings/appearance", { preHandler: captainOrAdmin }, async (request) => {
+    const parsed = appearanceSettingsSchema.safeParse(request.body);
+    if (!parsed.success) throw new DomainError("Choose a theme and light, dark or device mode", 400);
+    const appearance = input.orderService.updateAppearanceSettings(parsed.data, auth.getSession(request).name);
+    input.eventBus.publish({ type: "appearance.updated", result: { appearance } });
+    return { appearance };
   });
 
   app.get("/settings/payment-qr", { preHandler: auth.anyRole }, async (_request, reply) => {

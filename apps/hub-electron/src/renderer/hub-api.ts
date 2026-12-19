@@ -1,7 +1,7 @@
 import type { MapChange } from "../api/printer-map-routes.js";
 import type { PrinterMap } from "../printing/printer-map.js";
 import type { DeliveryChannel, DeliveryInbox, DeliveryOrder, DeliveryProvider, DeliverySettings, DeliveryTransition, ManualDelivery } from "@gaurav-pos/shared";
-import type { HistoryEditBillInput, RemoveRestaurantLogoInput, ResetAlcoholStockInput, RestaurantBranding, UpdateBillPrintersInput, UpdateRestaurantBrandingInput } from "@gaurav-pos/shared";
+import type { AppearanceSettings, HistoryEditBillInput, RemoveRestaurantLogoInput, ResetAlcoholStockInput, RestaurantBranding, UpdateBillPrintersInput, UpdateRestaurantBrandingInput } from "@gaurav-pos/shared";
 import type { FailedJobRetry } from "../domain/order-service/print-settings-actions.js";
 import type { PrinterNetwork } from "../printing/network-printers.js";
 import type { resetAlcoholStock } from "../domain/order-service/alcohol-actions.js";
@@ -125,6 +125,9 @@ export const hubApi = {
     apiFetch<DeliverySettings>(`/settings/delivery/issues/${encodeURIComponent(id)}/acknowledge`, { method: "POST" }),
   setDeliveryChannel: (provider: DeliveryProvider, channel: DeliveryChannel) =>
     apiFetch<DeliverySettings>(`/settings/delivery/${provider}`, { method: "PUT", body: JSON.stringify(channel) }),
+  appearance: () => apiFetch<{ appearance: AppearanceSettings }>("/settings/appearance"),
+  updateAppearance: (appearance: AppearanceSettings) =>
+    apiFetch<{ appearance: AppearanceSettings }>("/settings/appearance", { method: "PUT", body: JSON.stringify(appearance) }),
   restaurantBranding: () => apiFetch<{ branding: RestaurantBranding }>("/settings/restaurant-branding"),
   updateRestaurantBranding: (payload: UpdateRestaurantBrandingInput) =>
     apiFetch<{ branding: RestaurantBranding }>("/settings/restaurant-branding", { method: "PUT", body: JSON.stringify(payload) }),

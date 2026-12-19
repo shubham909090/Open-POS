@@ -6,6 +6,7 @@ export function getRealtimeInvalidationKeys(event: RealtimeEvent): QueryKey[] {
   if (type === "delivery.changed") return [["delivery-orders"], ["delivery-attention"], ["delivery-settings"]];
   if (type === "payment_qr.updated") return [["payment-qr"]];
   if (type === "restaurant_branding.updated") return [["restaurant-branding"]];
+  if (type === "appearance.updated") return [["appearance"]];
   if (type === "order.submitted" || type === "order.cancelled" || type === "order_items.cancelled" || type === "order_state.updated") {
     return [["bootstrap"], ["tableOrder"], ["kds"], ["currentBusinessDaySummary"], ["alcohol"]];
   }

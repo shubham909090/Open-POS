@@ -15,3 +15,4 @@ export * from "./logo-printing.js";
 export * from "./restaurant-branding.js";
 export * from "./payment-summary.js";
 export * from "./delivery.js";
+export * from "./theme.js";

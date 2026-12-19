@@ -1,5 +1,5 @@
 import type {
-  DeliveryInbox, DeliveryOrder, DeliveryTransition, HistoryEditBillInput, PaymentQr, PrintProcessSummary,
+  AppearanceSettings, DeliveryInbox, DeliveryOrder, DeliveryTransition, HistoryEditBillInput, PaymentQr, PrintProcessSummary,
   RestaurantBranding, SubmitOrderInput, UpdateRestaurantBrandingInput,
 } from "@gaurav-pos/shared";
 import { MOBILE_DELIVERY_ACTION_TIMEOUT_MS, withHubTimeout } from "./connection-health";
@@ -91,6 +91,14 @@ export class HubClient {
       method: "DELETE",
       body: JSON.stringify({ ...approval, ...(expectedUpdatedAt === undefined ? {} : { expectedUpdatedAt }) })
     });
+  }
+
+  async appearance(signal?: AbortSignal): Promise<{ appearance: AppearanceSettings }> {
+    return this.request("/settings/appearance", { signal, cache: "no-store" });
+  }
+
+  async updateAppearance(appearance: AppearanceSettings): Promise<{ appearance: AppearanceSettings }> {
+    return this.request("/settings/appearance", { method: "PUT", body: JSON.stringify(appearance) });
   }
 
   async restaurantBranding(signal?: AbortSignal): Promise<{ branding: RestaurantBranding }> {

@@ -47,6 +47,7 @@ import {
   type UpdateAlcoholItemInput,
   type UpdateFloorInput,
   type UpdateKdsSettingsInput,
+  type AppearanceSettings,
   type UpdateKotStatusInput,
   type UpdateMenuItemInput,
   type UpdateOrderStateInput,
@@ -250,6 +251,7 @@ import {
 import {
   ensureHubConnectionSettings as ensureHubConnectionSettingsModel,
   getHubConnectionRuntimeSettings as getHubConnectionRuntimeSettingsModel,
+  getAppearanceSettings as getAppearanceSettingsModel,
   getHubConnectionSettings as getHubConnectionSettingsModel,
   getPrintLayout as getPrintLayoutModel,
   getPrintLayouts as getPrintLayoutsModel,
@@ -261,6 +263,7 @@ import {
   isMasterPinConfigured as isMasterPinConfiguredModel,
   setManagerPin as setManagerPinModel,
   setMasterPin as setMasterPinModel,
+  updateAppearanceSettings as updateAppearanceSettingsModel,
   updateCloudBackupEnabled as updateCloudBackupEnabledModel,
   updateHubConnectionSettings as updateHubConnectionSettingsModel,
   updateKdsEnabled as updateKdsEnabledModel,
@@ -439,6 +442,14 @@ export class OrderService {
 
   updateCloudBackupEnabled(input: UpdateCloudBackupInput): { enabled: boolean } {
     return updateCloudBackupEnabledModel(this.settingsActionContext(), input);
+  }
+
+  getAppearanceSettings(): AppearanceSettings {
+    return getAppearanceSettingsModel(this.settingsActionContext());
+  }
+
+  updateAppearanceSettings(input: AppearanceSettings, updatedBy: string): AppearanceSettings {
+    return updateAppearanceSettingsModel(this.settingsActionContext(), input, updatedBy);
   }
 
   isKdsEnabled(): boolean {

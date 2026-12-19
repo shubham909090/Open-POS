@@ -11,7 +11,7 @@ import type {
   UpdateCloudBackupInput,
   UpdateKdsSettingsInput
 } from "@gaurav-pos/shared";
-import { tallyExportSettingsSchema } from "@gaurav-pos/shared";
+import { parseAppearanceSettings, tallyExportSettingsSchema, type AppearanceSettings } from "@gaurav-pos/shared";
 
 import { DomainError } from "../errors.js";
 import { hashApprovalPin, verifyApprovalPin } from "./approvals.js";
@@ -139,6 +139,25 @@ export function updateKdsEnabled(ctx: SettingsActionContext, input: UpdateKdsSet
   ctx.writeSetting("kds_enabled", input.enabled ? "1" : "0");
   ctx.appendEvent("kds.settings_updated", "hub_setting", "kds", { enabled: input.enabled });
   return { enabled: input.enabled };
+}
+
+const APPEARANCE_SETTING_KEY = "appearance_json";
+
+export function getAppearanceSettings(ctx: SettingsActionContext): AppearanceSettings {
+  const stored = ctx.readSetting(APPEARANCE_SETTING_KEY);
+  if (!stored) return parseAppearanceSettings(null);
+  try {
+    return parseAppearanceSettings(JSON.parse(stored));
+  } catch {
+    return parseAppearanceSettings(null);
+  }
+}
+
+export function updateAppearanceSettings(ctx: SettingsActionContext, input: AppearanceSettings, updatedBy: string): AppearanceSettings {
+  const settings = parseAppearanceSettings(input);
+  ctx.writeSetting(APPEARANCE_SETTING_KEY, JSON.stringify(settings));
+  ctx.appendEvent("appearance.updated", "hub_setting", "appearance", { ...settings, updatedBy });
+  return settings;
 }
 
 export function getTallyExportSettings(ctx: SettingsActionContext): TallyExportSettingsInput {
