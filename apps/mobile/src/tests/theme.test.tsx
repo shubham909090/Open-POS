@@ -54,7 +54,7 @@ it("keeps light Petrol identical to the old look and gives every theme a full pa
     for (const appearance of ["light", "dark"] as ThemeAppearance[]) {
       const palette = createPalette(resolveTheme({ mode: appearance, themeId }, null));
       for (const [key, value] of Object.entries(palette)) {
-        if (key === "appearance") continue;
+        if (key === "appearance" || key === "themeKey") continue;
         expect(value, `${themeId} ${appearance} ${key}`).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, [\d.]+\))$/i);
       }
       expect(Object.keys(palette)).toEqual(expect.arrayContaining(Object.keys(legacyPalette)));

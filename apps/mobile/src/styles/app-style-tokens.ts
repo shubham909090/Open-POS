@@ -19,6 +19,8 @@ const PAPER_WHITE = "#ffffff";
 export function createPalette({ themeId, appearance, tokens: t }: ResolvedTheme) {
   const dark = appearance === "dark";
   return {
+    /** Changes whenever the theme or light/dark changes; see Pressable. */
+    themeKey: `${themeId}:${appearance}`,
     appearance,
     ink: t.ink,
     inkSoft: t.ink2,

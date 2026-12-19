@@ -7,6 +7,9 @@ export function Pressable({ style, disabled, accessibilityState, android_ripple,
   const palette = usePalette();
   return (
     <NativePressable
+      // Android keeps a ripple button's old background when only its colour changes, so a theme
+      // switch redraws each button. Buttons hold no state worth keeping.
+      key={palette.themeKey}
       {...props}
       disabled={disabled}
       accessibilityRole={props.accessibilityRole ?? "button"}
