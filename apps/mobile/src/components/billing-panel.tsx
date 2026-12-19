@@ -7,7 +7,7 @@ import { Pressable } from "./pressable";
 import type { HubOrder } from "../lib/hub-client";
 import { amountInputToPaise, formatRupees, isValidAmountInput, paiseToRupeeInput } from "../lib/mobile-format";
 import type { PaymentMethod } from "../lib/mobile-types";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
 import { Button } from "./ui-primitives";
 import { UncontrolledInput } from "./app-shell";
 
@@ -54,6 +54,9 @@ function CaptainBillingPanel({
     }>;
   }) => void;
 }) {
+  const inputColors = useInputColors();
+  const styles = useAppStyles();
+  const palette = usePalette();
   const { width, fontScale } = useWindowDimensions();
   const bill = currentOrder?.bill ?? null;
   const payments = currentOrder?.payments ?? [];
@@ -167,7 +170,7 @@ function CaptainBillingPanel({
             />
             <View style={styles.billPreview}>
               <View style={styles.billPreviewTitle}>
-                <ReceiptText size={18} color={palette.teal} />
+                <ReceiptText size={18} color={palette.tealInk} />
                 <Text style={styles.sectionTitle}>Sent items</Text>
               </View>
               {currentOrder.items
@@ -244,11 +247,12 @@ function CaptainBillingPanel({
                           style={[styles.quickPayButton, selected && styles.quickPaySelected]}
                           onPress={() => fillFullPayment(method)}
                         >
-                          <Icon size={17} color={selected ? palette.white : palette.teal} />
+                          <Icon size={17} color={selected ? palette.inverseText : palette.tealInk} />
                           <Text style={[styles.quickPayText, selected && styles.quickPayTextSelected]}>{label}</Text>
                         </Pressable>
                         <TextInput
                           accessibilityLabel={`${method.toUpperCase()} amount`}
+                          {...inputColors}
                           style={styles.tenderInput}
                           value={paymentInputs[method]}
                           onChangeText={(value) =>
@@ -301,6 +305,7 @@ function CaptainBillingPanel({
                     </View>
                     <TextInput
                       accessibilityLabel="Discount"
+                      {...inputColors}
                       value={discountValue}
                       onChangeText={setDiscountValue}
                       style={[styles.input, (!isValidAmountInput(discountValue) || discountTooLarge) && styles.invalidAmount]}
@@ -315,6 +320,7 @@ function CaptainBillingPanel({
                     </View>
                     <TextInput
                       accessibilityLabel="Tip"
+                      {...inputColors}
                       value={tipValue}
                       onChangeText={setTipValue}
                       style={[styles.input, !isValidAmountInput(tipValue) && styles.invalidAmount]}
@@ -406,7 +412,7 @@ function CaptainBillingPanel({
             disabled={sending}
             onPress={() => onGenerateBill(customerName)}
           >
-            <Printer size={18} color={palette.white} />
+            <Printer size={18} color={palette.inverseText} />
             <Text style={styles.primaryButtonText}>{sending ? "Printing…" : "Print bill"}</Text>
           </Pressable>
         </View>

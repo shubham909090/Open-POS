@@ -4,10 +4,10 @@ import { FileText, History, LogOut } from "lucide-react-native";
 import { FormModal } from "../components/form-modal";
 import { Button, Field, Section } from "../components/ui-primitives";
 import { EventPrinterPanel } from "./event-printer-panel";
-import { palette } from "../styles/app-style-tokens";
+import { usePalette } from "../styles/theme";
 import { formatEventAmount } from "./event-format";
 import { buildTestReceipt, receiptPreviewText } from "./event-receipt";
-import { ev } from "./event-styles";
+import { useEventStyles } from "./event-styles";
 import { formatBillCode, normalizePhoneCode, type EventBill, type EventSettings } from "./event-types";
 
 export function EventSetupScreen({
@@ -41,6 +41,8 @@ export function EventSetupScreen({
   onDirtyChange?: (dirty: boolean) => void;
   printing?: boolean;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const [eventName, setEventName] = useState(settings.eventName);
   const [headerLine, setHeaderLine] = useState(settings.headerLine);
   const [footerLine, setFooterLine] = useState(settings.footerLine);
@@ -88,10 +90,10 @@ export function EventSetupScreen({
         <Field editable={!saving} label="Phone code" value={phoneCode} onChangeText={(value) => setPhoneCode(normalizePhoneCode(value))} autoCapitalize="characters" maxLength={2} placeholder="A" />
         <Text style={ev.small}>Use a different code on each phone. Next bill {formatBillCode(normalizePhoneCode(phoneCode) || "A", nextNumber)}</Text>
         <View style={ev.row}>
-          {savedNote && !dirty ? <Text style={[ev.small, ev.flex, { color: palette.success }]}>{savedNote}</Text> : <View style={ev.flex} />}
+          {savedNote && !dirty ? <Text style={[ev.small, ev.flex, { color: palette.successInk }]}>{savedNote}</Text> : <View style={ev.flex} />}
           <Button label="Save details" busy={saving} onPress={() => void saveDetails()} disabled={!dirty} style={{ paddingHorizontal: 20 }} />
         </View>
-        {error ? <Text style={[ev.small, { color: palette.red }]} accessibilityLiveRegion="polite">{error}</Text> : null}
+        {error ? <Text style={[ev.small, { color: palette.redInk }]} accessibilityLiveRegion="polite">{error}</Text> : null}
         <Text style={ev.sectionLabel}>Bill preview · {settings.paperWidth} mm</Text>
         <ScrollView horizontal contentContainerStyle={ev.receiptWrap}>
           <View style={ev.receipt}>
@@ -139,6 +141,8 @@ function DeleteAllModal({ visible, count, totalPaise, onCancel, onConfirm }: {
   onCancel: () => void;
   onConfirm: () => Promise<void>;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

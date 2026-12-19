@@ -14,7 +14,7 @@ import {
   stepTransferQuantity,
   type TableOrder,
 } from "../lib/table-flow";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
 import { EmptyState } from "./app-shell";
 import { Button } from "./ui-primitives";
 
@@ -37,6 +37,9 @@ function TicketTransferSection({
   onShiftTable: (tableId: string) => void;
   onShiftItem: (orderItemId: string, quantity: number, toTableId: string) => void;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
+  const inputColors = useInputColors();
   const [mode, setMode] = useState<"full" | "items">("full");
   const [targetId, setTargetId] = useState("");
   const [itemShiftQty, setItemShiftQty] = useState<Record<string, string>>({});
@@ -137,10 +140,11 @@ function TicketTransferSection({
                     disabled={quantity <= 1 || sending}
                     onPress={() => step(-1)}
                   >
-                    <Minus size={18} color={palette.teal} />
+                    <Minus size={18} color={palette.tealInk} />
                   </Pressable>
                   <TextInput
                     accessibilityLabel={`Transfer quantity of ${item.name_snapshot}`}
+                    {...inputColors}
                     style={styles.shiftQtyInput}
                     value={itemShiftQty[item.id] === "" ? "" : String(quantity)}
                     onChangeText={(value) =>
@@ -156,7 +160,7 @@ function TicketTransferSection({
                     disabled={quantity >= item.quantity || sending}
                     onPress={() => step(1)}
                   >
-                    <Plus size={18} color={palette.teal} />
+                    <Plus size={18} color={palette.tealInk} />
                   </Pressable>
                 </View>
                 <Button
@@ -187,11 +191,11 @@ function TicketTransferSection({
                 <Search size={18} color={palette.muted} />
                 <TextInput
                   accessibilityLabel="Search table or floor"
+                  {...inputColors}
                   style={styles.menuSearchInput}
                   value={targetSearch}
                   onChangeText={setTargetSearch}
                   placeholder="Search table or floor"
-                  placeholderTextColor={palette.muted}
                   autoCorrect={false}
                   returnKeyType="search"
                 />

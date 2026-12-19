@@ -11,7 +11,7 @@ import type { TableOrder } from "../lib/table-flow";
 import { findMenuVariant, formatRupees } from "../lib/mobile-format";
 import type { ConnectionState, MobileOrderStateItem, OrderStateSaveMode, PaymentMethod, PrintMode } from "../lib/mobile-types";
 import { useTicketStateEditor } from "../hooks/use-ticket-state-editor";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
 import { EmptyState } from "./app-shell";
 import { CaptainBillingPanel } from "./billing-panel";
 import { MenuItemRow } from "./menu-screen";
@@ -87,6 +87,9 @@ function TicketScreen({
   }) => void;
   onSubmit: (printMode: PrintMode) => void;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
+  const inputColors = useInputColors();
   const keyboardVisible = useKeyboardVisible();
   const [editingGuests, setEditingGuests] = useState(false);
   const [openDraftNotes, setOpenDraftNotes] = useState<Set<number>>(new Set());
@@ -151,7 +154,7 @@ function TicketScreen({
         {!keyboardVisible || editingGuests ? (
           <View style={styles.cardHeader}>
             <View style={styles.ticketGuestLabel}>
-              <Users size={18} color={palette.teal} />
+              <Users size={18} color={palette.tealInk} />
               <Text style={styles.sectionTitle}>Guests</Text>
             </View>
             <View style={styles.qtyControls}>
@@ -161,10 +164,11 @@ function TicketScreen({
                 style={styles.qtyButton}
                 onPress={() => onPaxChange(String(Math.max(1, Number(pax || 1) - 1)))}
               >
-                <Minus size={18} color={palette.teal} />
+                <Minus size={18} color={palette.tealInk} />
               </Pressable>
               <TextInput
                 accessibilityLabel="Guests"
+                {...inputColors}
                 style={styles.checkGuestInput}
                 value={pax}
                 editable={!sending}
@@ -184,7 +188,7 @@ function TicketScreen({
                 style={styles.qtyButton}
                 onPress={() => onPaxChange(String(Math.min(99, Number(pax || 1) + 1)))}
               >
-                <Plus size={18} color={palette.teal} />
+                <Plus size={18} color={palette.tealInk} />
               </Pressable>
             </View>
           </View>
@@ -297,7 +301,7 @@ function TicketScreen({
           >
             {selectedTableId && sentItems.length > 0 && canShift ? (
               <Button
-                icon={<ArrowRight size={18} color={palette.teal} />}
+                icon={<ArrowRight size={18} color={palette.tealInk} />}
                 label="Move table or items"
                 tone="secondary"
                 onPress={() => setTransferOpen(true)}
@@ -324,11 +328,11 @@ function TicketScreen({
               <View style={styles.stateEditor}>
                 <TextInput
                   accessibilityLabel="Search to add item"
+                  {...inputColors}
                   style={styles.input}
                   value={stateSearch}
                   onChangeText={setStateSearch}
                   placeholder="Search to add item"
-                  placeholderTextColor={palette.muted}
                   autoCorrect={false}
                   returnKeyType="search"
                 />
@@ -472,6 +476,9 @@ function TicketLine({
   onChangeNote: (value: string) => void;
   onChangeQty: (delta: number) => void;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
+  const inputColors = useInputColors();
   const showNote = Boolean(note?.trim() || editingNote);
   return (
     <View style={styles.ticketLine}>
@@ -485,7 +492,7 @@ function TicketLine({
       <View style={styles.ticketControls}>
         {!showNote ? (
           <Pressable accessibilityLabel={`Add note to ${name}`} style={styles.itemNoteButton} onPress={onShowNote}>
-            <StickyNote size={19} color={palette.teal} />
+            <StickyNote size={19} color={palette.tealInk} />
           </Pressable>
         ) : null}
         <View style={styles.qtyControls}>
@@ -495,23 +502,23 @@ function TicketLine({
             style={[styles.qtyButton, !quantity && styles.buttonDisabled]}
             onPress={() => onChangeQty(-1)}
           >
-            <Minus size={18} color={palette.teal} />
+            <Minus size={18} color={palette.tealInk} />
           </Pressable>
           <Text style={styles.qtyValue}>{quantity}</Text>
           <Pressable accessibilityLabel={`Increase ${name} quantity`} style={styles.qtyButton} onPress={() => onChangeQty(1)}>
-            <Plus size={18} color={palette.teal} />
+            <Plus size={18} color={palette.tealInk} />
           </Pressable>
         </View>
       </View>
       {showNote ? (
         <TextInput
           accessibilityLabel={`Note for ${name}`}
+          {...inputColors}
           style={[styles.input, styles.itemNoteInput]}
           value={note ?? ""}
           onChangeText={onChangeNote}
           maxLength={500}
           placeholder="Kitchen note"
-          placeholderTextColor={palette.muted}
           returnKeyType="done"
           autoFocus={editingNote && !note}
         />

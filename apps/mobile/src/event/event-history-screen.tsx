@@ -3,11 +3,11 @@ import { Alert, FlatList, Text, View } from "react-native";
 import { ChevronDown, ChevronUp, Printer, ReceiptText } from "lucide-react-native";
 import { Pressable } from "../components/pressable";
 import { Button } from "../components/ui-primitives";
-import { palette } from "../styles/app-style-tokens";
+import { usePalette } from "../styles/theme";
 import { summariseItemSales } from "./event-export";
 import { eventDayKey, eventDayLabel, formatEventAmount, formatEventTime } from "./event-format";
 import { EventSearch } from "./event-search";
-import { ev } from "./event-styles";
+import { useEventStyles } from "./event-styles";
 import { lineTotalPaise, type EventBill } from "./event-types";
 
 type Row =
@@ -31,6 +31,8 @@ export function EventHistoryScreen({
   onDelete: (bill: EventBill) => Promise<boolean>;
   onExport: () => void;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const [search, setSearch] = useState("");
   const [unprintedOnly, setUnprintedOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export function EventHistoryScreen({
         </View>
         {bills.length > 0 ? (
           <View style={ev.row}>
-            <Printer size={16} color={palette.teal} />
+            <Printer size={16} color={palette.tealInk} />
             <Text style={[ev.small, ev.flex]}>{printCount} receipt{printCount === 1 ? "" : "s"} sent for {bills.length - unprinted} of {bills.length} bills</Text>
           </View>
         ) : null}
@@ -140,7 +142,7 @@ export function EventHistoryScreen({
       ) : null}
       {bills.length === 0 ? (
         <View style={ev.card}>
-          <ReceiptText size={23} color={palette.teal} />
+          <ReceiptText size={23} color={palette.tealInk} />
           <Text style={ev.cardTitle}>No bills yet</Text>
           <Text style={ev.muted}>Bills you save show up here. They stay on this phone until you delete them.</Text>
         </View>
@@ -206,6 +208,8 @@ function BillRow({
   onReprint: () => void;
   onDelete: () => void;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const { bill } = row;
   const count = bill.items.reduce((sum, item) => sum + item.quantity, 0);
   const Chevron = open ? ChevronUp : ChevronDown;
@@ -236,7 +240,7 @@ function BillRow({
           </View>
           <Text style={ev.small} numberOfLines={1}>{bill.customerName || "Walk-in"} · {count} item{count === 1 ? "" : "s"}</Text>
           <View style={ev.rowWrap}>
-            <Printer size={13} color={bill.printCount ? palette.teal : palette.amber} />
+            <Printer size={13} color={bill.printCount ? palette.tealInk : palette.amberBold} />
             <Text style={[ev.badgeText, !bill.printCount && ev.noPrinterText]}>
               {busy ? "Printing…" : bill.printCount ? `Printed${bill.printCount > 1 ? ` ×${bill.printCount}` : ""}` : "Unprinted"}
             </Text>

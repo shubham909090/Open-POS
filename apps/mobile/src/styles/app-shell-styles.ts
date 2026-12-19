@@ -1,6 +1,6 @@
-import { palette, tabularFigures } from "./app-style-tokens";
+import { tabularFigures, type Palette } from "./app-style-tokens";
 
-export const appShellStyles = {
+export const appShellStyles = (palette: Palette) => ({
   safe: { flex: 1, backgroundColor: palette.chrome },
   keyboardShell: { flex: 1, backgroundColor: palette.wash },
   bottomInset: { backgroundColor: palette.paper },
@@ -68,11 +68,11 @@ export const appShellStyles = {
   inputLabel: { color: palette.inkSoft, fontSize: 13, lineHeight: 18, fontWeight: "600" },
   input: {
     minHeight: 48, borderWidth: 1, borderColor: palette.lineStrong, borderRadius: 10, paddingHorizontal: 12,
-    color: palette.ink, backgroundColor: palette.white, fontWeight: "400", fontSize: 16
+    color: palette.ink, backgroundColor: palette.surfaceElevated, fontWeight: "400", fontSize: 16
   },
   multilineInput: { minHeight: 76, paddingTop: 11, paddingBottom: 11 },
   primaryButton: {
-    minHeight: 48, borderRadius: 10, backgroundColor: palette.chrome,
+    minHeight: 48, borderRadius: 10, backgroundColor: palette.primary,
     alignItems: "center", justifyContent: "center", paddingHorizontal: 14, paddingVertical: 6
   },
   // Android can clip tight "600" labels (see ui-primitives buttonLabel).
@@ -89,4 +89,4 @@ export const appShellStyles = {
   panel: { borderWidth: 1, borderColor: palette.line, borderRadius: 14, backgroundColor: palette.paper, padding: 14, gap: 14 },
   menuPanel: { flex: 1, borderWidth: 0, backgroundColor: "transparent", padding: 0 },
   virtualMenuPanel: { padding: 0, overflow: "hidden" },
-} as const;
+} as const);

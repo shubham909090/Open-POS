@@ -4,7 +4,7 @@ import { Modal, StyleSheet, Text, View } from "react-native";
 import { Flashlight, FlashlightOff, X } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReducedMotion } from "../hooks/use-reduced-motion";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, usePalette } from "../styles/app-styles";
 import { Pressable } from "./pressable";
 import { Button } from "./ui-primitives";
 
@@ -14,6 +14,8 @@ export function PairingScannerModal({ visible, onClose, onScannedPayload }: {
   onScannedPayload: (data: string) => void;
 }) {
   const reducedMotion = useReducedMotion();
+  const styles = useAppStyles();
+  const palette = usePalette();
   if (!visible) return null;
   return (
     <Modal visible={visible} animationType={reducedMotion ? "none" : "slide"} onRequestClose={onClose}>
@@ -35,6 +37,8 @@ export function PairingScannerModal({ visible, onClose, onScannedPayload }: {
 
 // Mount only while the camera is visible so every session starts with the light off.
 function Scanner({ onClose, onScannedPayload }: { onClose: () => void; onScannedPayload: (data: string) => void }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   const [light, setLight] = useState(false);
   const [failed, setFailed] = useState(false);
   const LightIcon = light ? FlashlightOff : Flashlight;
@@ -59,7 +63,7 @@ function Scanner({ onClose, onScannedPayload }: { onClose: () => void; onScanned
           <>
             <View style={[styles.scannerFrame, { maxHeight: "55%" }]} />
             <Text style={styles.scannerHint}>Fit the full QR code inside the frame.</Text>
-            <Button tone="secondary" label={light ? "Light off" : "Light on"} onPress={() => setLight(!light)} icon={<LightIcon color={palette.teal} size={18} />} />
+            <Button tone="secondary" label={light ? "Light off" : "Light on"} onPress={() => setLight(!light)} icon={<LightIcon color={palette.tealInk} size={18} />} />
           </>
         )}
       </View>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Image, Text, View } from "react-native";
 import type { RestaurantBranding } from "@gaurav-pos/shared";
 
-import { settingsStyles as s } from "../styles/settings-styles";
+import { useSettingsStyles } from "../styles/settings-styles";
 
 export const DEFAULT_BRAND_NAME = "Restaurant";
 // Give wide wordmarks room without pushing the header actions off screen.
@@ -18,6 +18,7 @@ export function brandInitials(name: string): string {
 
 /** Keep logos uncropped. The restaurant name supplies a mark when its image is absent or unreadable. */
 export function BrandMark({ branding, size = 36, previewUri, previewName }: { branding: RestaurantBranding | null; size?: number; previewUri?: string | null; previewName?: string }) {
+  const s = useSettingsStyles();
   // A preview belongs to the current draft. Never put the saved image back after a removal.
   const icon = previewUri === undefined ? branding?.iconImageDataUrl : null;
   const logo = previewUri === undefined ? branding?.logoImageDataUrl : previewUri;

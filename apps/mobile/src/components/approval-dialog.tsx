@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ScrollView, Text, type TextInput, View } from "react-native";
-import { styles } from "../styles/app-styles";
+import { useAppStyles } from "../styles/app-styles";
 import { FormModal } from "./form-modal";
 import { Button, Field } from "./ui-primitives";
 
@@ -23,6 +23,7 @@ export function ApprovalDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const styles = useAppStyles();
   const reasonRef = useRef<TextInput>(null);
   const shortReason = (reasonRequired || reason.trim().length > 0) && reason.trim().length < 3;
   const disabled = pin.trim().length < 4 || shortReason;

@@ -1,7 +1,6 @@
-import { StyleSheet } from "react-native";
-import { palette } from "./app-style-tokens";
+import { createThemedStyles } from "./theme";
 
-export const paymentQrStyles = StyleSheet.create({
+export const usePaymentQrStyles = createThemedStyles((palette) => ({
   shell: { flex: 1, backgroundColor: palette.chrome },
   body: { flex: 1, backgroundColor: palette.wash },
   header: { paddingHorizontal: 16, paddingVertical: 8, gap: 10, flexDirection: "row", alignItems: "center", backgroundColor: palette.chrome },
@@ -10,35 +9,37 @@ export const paymentQrStyles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32, alignItems: "center", flexGrow: 1 },
   column: { width: "100%", maxWidth: 460, gap: 14 },
   subtitle: { color: palette.muted, fontSize: 14, lineHeight: 21, textAlign: "center" },
-  qrCard: { alignItems: "center", gap: 18, paddingVertical: 20, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.white },
-  image: { backgroundColor: palette.white },
-  payee: { color: palette.ink, fontSize: 22, fontWeight: "800", textAlign: "center" },
-  upiId: { color: palette.muted, fontSize: 15, lineHeight: 21, textAlign: "center" },
+  // The QR card is white paper in every theme: customers scan it, and scanners need the white margin.
+  qrCard: { alignItems: "center", gap: 18, paddingVertical: 20, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.paperWhite },
+  image: { backgroundColor: palette.paperWhite },
+  payee: { color: palette.paperInk, fontSize: 22, fontWeight: "800", textAlign: "center" },
+  upiId: { color: palette.paperMuted, fontSize: 15, lineHeight: 21, textAlign: "center" },
   recipient: { gap: 4, alignSelf: "stretch", alignItems: "center" },
-  scanLabel: { color: palette.teal, fontSize: 16, lineHeight: 22, fontWeight: "700", textAlign: "center" },
+  scanLabel: { color: palette.paperAccent, fontSize: 16, lineHeight: 22, fontWeight: "700", textAlign: "center" },
   note: { color: palette.muted, fontSize: 12, lineHeight: 18, textAlign: "center", paddingHorizontal: 8 },
-  action: { minHeight: 50, borderRadius: 10, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.white, paddingHorizontal: 16, paddingVertical: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
+  action: { minHeight: 50, borderRadius: 10, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.surfaceElevated, paddingHorizontal: 16, paddingVertical: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
   actionText: { color: palette.ink, fontSize: 14, fontWeight: "700", flexShrink: 1, textAlign: "center" },
   primary: { borderColor: palette.teal, backgroundColor: palette.teal },
-  primaryText: { color: palette.white },
+  primaryText: { color: palette.inverseText },
   danger: { borderColor: palette.redLine, backgroundColor: palette.redSoft },
-  dangerText: { color: palette.red },
+  dangerText: { color: palette.redInk },
   disabled: { opacity: 0.45 },
   toolbar: { flexDirection: "row", gap: 10 },
   toolbarStack: { flexDirection: "column" },
   toolbarAction: { flex: 1 },
   management: { gap: 12, paddingTop: 6, borderTopWidth: 1, borderTopColor: palette.lineSoft },
   textButton: { flexDirection: "row", gap: 8, minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, alignItems: "center", justifyContent: "center" },
-  textButtonText: { fontSize: 14, color: palette.teal, fontWeight: "700" },
-  empty: { paddingVertical: 48, paddingHorizontal: 24, alignItems: "center", gap: 16, backgroundColor: palette.white, borderRadius: 12, borderWidth: 1, borderColor: palette.lineSoft },
+  textButtonText: { fontSize: 14, color: palette.tealInk, fontWeight: "700" },
+  empty: { paddingVertical: 48, paddingHorizontal: 24, alignItems: "center", gap: 16, backgroundColor: palette.paper, borderRadius: 12, borderWidth: 1, borderColor: palette.lineSoft },
   emptyIcon: { width: 64, height: 64, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: palette.tealSoft },
   emptyTitle: { fontSize: 20, fontWeight: "600", color: palette.ink, textAlign: "center" },
   alert: { padding: 14, borderRadius: 10, gap: 6, backgroundColor: palette.redSoft, borderWidth: 1, borderColor: palette.redLine },
-  errorText: { fontSize: 13, lineHeight: 20, fontWeight: "600", color: palette.red },
+  errorText: { fontSize: 13, lineHeight: 20, fontWeight: "600", color: palette.redInk },
   success: { backgroundColor: palette.successSoft, borderColor: palette.success },
-  successText: { color: palette.success, fontSize: 13, lineHeight: 20, fontWeight: "600" },
+  successText: { color: palette.successInk, fontSize: 13, lineHeight: 20, fontWeight: "600" },
   form: { padding: 18, gap: 16, backgroundColor: palette.paper, borderWidth: 1, borderColor: palette.line, borderRadius: 14 },
   formTitle: { fontSize: 22, lineHeight: 28, fontWeight: "600", color: palette.ink },
   formCopy: { color: palette.muted, fontSize: 14, lineHeight: 21 },
-  selectedImage: { width: 144, height: 144, alignSelf: "center", backgroundColor: palette.white, borderRadius: 6 },
-});
+  // QR images keep a white quiet zone in every theme so they scan.
+  selectedImage: { width: 144, height: 144, alignSelf: "center", backgroundColor: palette.paperWhite, borderRadius: 6 },
+}));

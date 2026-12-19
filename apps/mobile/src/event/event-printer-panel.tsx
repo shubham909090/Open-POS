@@ -5,9 +5,9 @@ import { Bluetooth, Check, Printer, Ruler } from "lucide-react-native";
 import { getPairedBluetoothDevices, isBluetoothPrintingSupported } from "../../modules/bluetooth-printer";
 import { Pressable } from "../components/pressable";
 import { Button, Section } from "../components/ui-primitives";
-import { palette } from "../styles/app-style-tokens";
+import { usePalette } from "../styles/theme";
 import { rankPrinters } from "./event-printers";
-import { ev } from "./event-styles";
+import { useEventStyles } from "./event-styles";
 import { EVENT_PAPER_OPTIONS, type EventSettings } from "./event-types";
 
 export function EventPrinterPanel({ settings, testing, onSave, onTestPrint, onSizeTest }: {
@@ -17,6 +17,8 @@ export function EventPrinterPanel({ settings, testing, onSave, onTestPrint, onSi
   onTestPrint: () => void;
   onSizeTest: () => void;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const [devices, setDevices] = useState<ReturnType<typeof rankPrinters> | null>(null);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -88,7 +90,7 @@ export function EventPrinterPanel({ settings, testing, onSave, onTestPrint, onSi
           <Button label={devices ? "Refresh list" : "Find printers"} tone={printerAddress ? "secondary" : "primary"} onPress={() => void findPrinters()} busy={scanning} disabled={!supported || saving || testing} style={ev.half} />
           <Button label="Test print" tone={printerAddress ? "primary" : "secondary"} onPress={onTestPrint} busy={testing} disabled={!canTest} style={ev.half} />
         </View>
-        {error ? <Text style={[ev.small, { color: palette.red }]} accessibilityLiveRegion="polite">{error}</Text> : null}
+        {error ? <Text style={[ev.small, { color: palette.redInk }]} accessibilityLiveRegion="polite">{error}</Text> : null}
         {devices ? (
           <>
             <View style={ev.rowWrap} accessibilityLiveRegion="polite">
@@ -110,13 +112,13 @@ export function EventPrinterPanel({ settings, testing, onSave, onTestPrint, onSi
                       onPress={() => void save({ printerAddress: device.address, printerName: device.name || device.address })}
                       style={[ev.listRow, index === 0 && ev.listRowFirst, selected && ev.listRowActive]}
                     >
-                      <Icon color={device.likely ? palette.teal : palette.muted} size={18} />
+                      <Icon color={device.likely ? palette.tealInk : palette.muted} size={18} />
                       <View style={ev.flex}>
                         <Text style={ev.itemName}>{device.name || "Unnamed device"}</Text>
                         <Text style={ev.small}>{device.address}</Text>
                         {!device.likely ? <Text style={ev.small}>Other Bluetooth device</Text> : null}
                       </View>
-                      {selected ? <Check color={palette.teal} size={20} /> : null}
+                      {selected ? <Check color={palette.tealInk} size={20} /> : null}
                     </Pressable>
                   );
                 })}
@@ -125,7 +127,7 @@ export function EventPrinterPanel({ settings, testing, onSave, onTestPrint, onSi
           </>
         ) : null}
         {supported ? (
-          <Button label="Bluetooth settings" icon={<Bluetooth size={18} color={palette.teal} />} tone="quiet" onPress={openBluetoothSettings} disabled={scanning || saving || testing} />
+          <Button label="Bluetooth settings" icon={<Bluetooth size={18} color={palette.tealInk} />} tone="quiet" onPress={openBluetoothSettings} disabled={scanning || saving || testing} />
         ) : null}
       </Section>
 

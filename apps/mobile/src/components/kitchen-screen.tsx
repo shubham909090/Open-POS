@@ -3,7 +3,7 @@ import { ActivityIndicator, ScrollView, Text, useWindowDimensions, View } from "
 import { Clock3, Check, CookingPot } from "lucide-react-native";
 import { Pressable } from "./pressable";
 import type { HubBootstrap, KdsTicket } from "../lib/hub-client";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, usePalette } from "../styles/app-styles";
 import { EmptyState } from "./app-shell";
 import {
   kitchenItemPresentation,
@@ -29,6 +29,8 @@ function KitchenScreen({
   onSelectUnit: (unitId: string) => void;
   onStatusChange: (kotId: string, status: "preparing" | "ready" | "served") => void;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -151,7 +153,7 @@ function KitchenScreen({
                 disabled={sending}
                 onPress={() => onStatusChange(ticket.id, isReady ? "served" : "ready")}
               >
-                <Check size={19} color={palette.white} />
+                <Check size={19} color={palette.inverseText} />
                 <Text style={styles.primaryButtonText}>{isReady ? "Served" : "Ready"}</Text>
               </Pressable>
             </>
@@ -174,7 +176,7 @@ function KitchenScreen({
             </View>
           ) : null}
         </View>
-        {loading ? <ActivityIndicator color={palette.teal} accessibilityLabel="Refreshing kitchen tickets" /> : null}
+        {loading ? <ActivityIndicator color={palette.tealInk} accessibilityLabel="Refreshing kitchen tickets" /> : null}
       </View> : null}
 
       {units.length > 1 ? (

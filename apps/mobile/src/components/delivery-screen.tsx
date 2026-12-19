@@ -9,8 +9,9 @@ import {
 import { useDeliveryInbox } from "../hooks/use-delivery-inbox";
 import type { HubClient } from "../lib/hub-client";
 import { formatRupees } from "../lib/mobile-format";
-import { palette, styles } from "../styles/app-styles";
-import { deliveryStyles as s } from "../styles/delivery-styles";
+import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
+import type { Palette } from "../styles/app-style-tokens";
+import { useDeliveryStyles } from "../styles/delivery-styles";
 import { FormModal } from "./form-modal";
 import { Pressable } from "./pressable";
 import { Button } from "./ui-primitives";
@@ -18,15 +19,16 @@ import { Button } from "./ui-primitives";
 type ProviderFilter = DeliveryProvider | "all";
 const providers = ["all", ...deliveryProviders] as const;
 const isHistory = ({ stage }: DeliveryOrder) => stage === "picked_up" || stage === "completed" || stage === "cancelled";
-const channelColor = { all: palette.teal, swiggy: palette.greenBold, zomato: palette.red };
-const stageColor: Record<DeliveryStage, [string, string]> = {
+const channelColor = (palette: Palette) => ({ all: palette.tealInk, swiggy: palette.greenBold, zomato: palette.redInk });
+/** [tint, ink] per stage; the ink also marks the timeline dot. */
+const stageColor = (palette: Palette): Record<DeliveryStage, [string, string]> => ({
   new: [palette.greenSoft, palette.greenBold],
-  preparing: [palette.blueBillSoft, palette.blueBill],
-  ready: [palette.successSoft, palette.success],
-  picked_up: [palette.tealSoft, palette.teal],
+  preparing: [palette.blueBillSoft, palette.blueBillInk],
+  ready: [palette.successSoft, palette.successInk],
+  picked_up: [palette.tealSoft, palette.tealInk],
   completed: [palette.wash, palette.muted],
-  cancelled: [palette.redSoft, palette.red],
-};
+  cancelled: [palette.redSoft, palette.redInk],
+});
 
 function countLabel(label: string, total: number) {
   return `${label}, ${total} order${total === 1 ? "" : "s"}`;
@@ -42,16 +44,21 @@ function shortTime(value: string) {
 }
 
 function OrderStatus({ order }: { order: DeliveryOrder }) {
-  const [backgroundColor, color] = stageColor[order.stage];
+  const palette = usePalette();
+  const s = useDeliveryStyles();
+  const [backgroundColor, color] = stageColor(palette)[order.stage];
   return (
     <View style={s.row}>
-      <Text style={[s.provider, { color: channelColor[order.provider] }]}>{deliveryProviderNames[order.provider]}</Text>
+      <Text style={[s.provider, { color: channelColor(palette)[order.provider] }]}>{deliveryProviderNames[order.provider]}</Text>
       <Text style={[s.pill, { backgroundColor, color }]}>{deliveryStageNames[order.stage]}</Text>
     </View>
   );
 }
 
 function OrderRow({ order, onOpen }: { order: DeliveryOrder; onOpen: () => void }) {
+  const styles = useAppStyles();
+  const s = useDeliveryStyles();
+  const palette = usePalette();
   const pickup = !isHistory(order) && order.pickupAt;
   const timeLabel = pickup ? "Pickup" : isHistory(order) ? "Updated" : "Placed";
   const timestamp = pickup || (isHistory(order) ? order.updatedAt : order.placedAt);
@@ -80,7 +87,11 @@ function OrderRow({ order, onOpen }: { order: DeliveryOrder; onOpen: () => void 
 }
 
 export function DeliveryScreen({ client, revision }: { client: HubClient; revision: number }) {
+  const styles = useAppStyles();
+  const s = useDeliveryStyles();
+  const palette = usePalette();
   const state = useDeliveryInbox(client, revision);
+  const inputColors = useInputColors();
   const { inbox, refreshing, loadError, refresh } = state;
   const [history, setHistory] = useState(false);
   const [channel, setChannel] = useState<ProviderFilter>("all");
@@ -114,7 +125,7 @@ export function DeliveryScreen({ client, revision }: { client: HubClient; revisi
           <Text style={s.centeredCopy} accessibilityRole="alert">{loadError}</Text>
           <Button label="Try again" busy={refreshing} onPress={() => void refresh()} />
         </>
-      ) : <ActivityIndicator color={palette.teal} accessibilityLabel="Loading delivery orders" />}
+      ) : <ActivityIndicator color={palette.tealInk} accessibilityLabel="Loading delivery orders" />}
     </View>
   );
 
@@ -125,7 +136,7 @@ export function DeliveryScreen({ client, revision }: { client: HubClient; revisi
           <View style={[s.row, s.searchBox]}>
             <Search size={17} color={palette.muted} />
             <TextInput autoFocus style={s.input} accessibilityLabel="Find delivery orders" autoCorrect={false}
-              placeholder="Order, name or dish" placeholderTextColor={palette.muted} value={query} onChangeText={setQuery} />
+              placeholder="Order, name or dish" {...inputColors} value={query} onChangeText={setQuery} />
             <Pressable accessibilityLabel="Close search" style={s.icon} onPress={() => { setSearching(false); setQuery(""); }}>
               <X size={20} color={palette.ink} />
             </Pressable>
@@ -150,7 +161,7 @@ export function DeliveryScreen({ client, revision }: { client: HubClient; revisi
           </>
         )}
         <Pressable accessibilityLabel="Refresh deliveries" style={s.icon} disabled={refreshing || !!state.saving} onPress={() => void refresh()}>
-          {refreshing ? <ActivityIndicator size="small" color={palette.teal} /> : <RefreshCw size={18} color={palette.inkSoft} />}
+          {refreshing ? <ActivityIndicator size="small" color={palette.tealInk} /> : <RefreshCw size={18} color={palette.inkSoft} />}
         </Pressable>
       </View>
       <View style={s.providers}>
@@ -161,7 +172,7 @@ export function DeliveryScreen({ client, revision }: { client: HubClient; revisi
           return (
             <Pressable key={provider} style={[s.filter, provider === "all" && s.all, active && s.chosen]}
               accessibilityLabel={countLabel(label, total)} accessibilityState={{ selected: active }} onPress={() => setChannel(provider)}>
-              <Text style={[s.filterLabel, { color: active ? palette.white : channelColor[provider] }]}>{label}</Text>
+              <Text style={[s.filterLabel, { color: active ? palette.inverseText : channelColor(palette)[provider] }]}>{label}</Text>
               <Text style={[s.count, active && s.chosenCount]}>{total}</Text>
             </Pressable>
           );
@@ -183,7 +194,7 @@ export function DeliveryScreen({ client, revision }: { client: HubClient; revisi
         renderItem={({ item }) => <OrderRow order={item} onOpen={() => { state.clearActionError(); setOrderId(item.id); }} />}
         ListEmptyComponent={
           <View style={s.empty}>
-            <View style={s.emptyIcon}><ShoppingBag size={25} color={palette.teal} /></View>
+            <View style={s.emptyIcon}><ShoppingBag size={25} color={palette.tealInk} /></View>
             <Text style={styles.title}>{term ? "No matches" : history ? "No past orders" : "No active orders"}</Text>
             <Text style={s.centeredCopy}>{term ? "Try another order number, name or dish."
               : history ? "Picked up, completed and cancelled orders appear here."
@@ -201,6 +212,9 @@ export function DeliveryScreen({ client, revision }: { client: HubClient; revisi
 function OrderSheet({ order, state, onClose }: {
   order: DeliveryOrder; state: ReturnType<typeof useDeliveryInbox>; onClose: () => void;
 }) {
+  const styles = useAppStyles();
+  const s = useDeliveryStyles();
+  const palette = usePalette();
   const { saving, loadError, actionError, change } = state;
   const [confirm, setConfirm] = useState<DeliveryAction | null>(null);
   const manual = order.source === "manual";
@@ -258,7 +272,7 @@ function OrderSheet({ order, state, onClose }: {
                 <Text style={s.itemTitle}>Order timeline</Text>
                 {order.changes.map((event, index) => (
                   <View key={index} style={s.row}>
-                    <View style={[s.milestone, { backgroundColor: stageColor[event.stage][1] }]} />
+                    <View style={[s.milestone, { backgroundColor: stageColor(palette)[event.stage][1] }]} />
                     <Text style={[s.summary, styles.flexText]}>{deliveryStageNames[event.stage]}</Text>
                     <Text style={s.meta}>{shortTime(event.at)}</Text>
                   </View>

@@ -6,7 +6,7 @@ import type { SaleGroupKind } from "@gaurav-pos/shared";
 import type { HubBootstrap } from "../lib/hub-client";
 import { formatMobileMenuActionLabel } from "../lib/menu-actions";
 import { amountInputToPaise, formatRupees, isValidAmountInput } from "../lib/mobile-format";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
 import { EmptyState } from "./app-shell";
 import { Button, Field } from "./ui-primitives";
 import { FormModal } from "./form-modal";
@@ -48,6 +48,9 @@ function MenuScreen({
   onAddItem: (menuItemId: string, variantId?: string) => void;
   onAddOpenItem: (input: { openName: string; openPricePaise: number; saleGroupId: string; productionUnitId?: string | null }) => boolean;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
+  const inputColors = useInputColors();
   const { width, fontScale } = useWindowDimensions();
   const availableWidth = Math.min(width, 960) / Math.max(fontScale, 1);
   const columns = availableWidth >= 930 ? 3 : availableWidth >= 630 ? 2 : 1;
@@ -104,7 +107,7 @@ function MenuScreen({
             autoCorrect={false}
             returnKeyType="search"
             placeholder="Search dishes"
-            placeholderTextColor={palette.muted}
+            {...inputColors}
           />
           {searchValue ? (
             <Pressable accessibilityLabel="Clear dish search" style={styles.searchClear} onPress={() => onSearchChange("")}>
@@ -124,7 +127,7 @@ function MenuScreen({
             setOpenItemVisible(true);
           }}
         >
-          <Plus size={18} color={palette.white} />
+          <Plus size={18} color={palette.inverseText} />
           {availableWidth >= 340 ? <Text style={styles.openItemLabel}>Open item</Text> : null}
         </Pressable>
       </View>
@@ -336,6 +339,7 @@ function MenuListSection({
   draftSelectionLabelsByMenuItemId: Record<string, string>;
   onAddItem: (menuItemId: string, variantId?: string) => void;
 }) {
+  const styles = useAppStyles();
   if (!items.length) return null;
   return (
     <View style={styles.menuSection}>
@@ -368,6 +372,8 @@ function MenuItemRow({
   draftSelectionLabel?: string;
   onAddItem: (menuItemId: string, variantId?: string) => void;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   const variants = menuItem.variants?.filter((variant) => Boolean(variant.active)) ?? [];
   const activeVariants =
     variants.length || menuItem.sale_group_kind === "alcohol"
@@ -404,7 +410,7 @@ function MenuItemRow({
         <View style={styles.menuRowPrice}>
           <Text style={styles.menuRowPriceText}>₹{formatRupees(singleVariant.price_paise)}</Text>
           <View style={styles.menuRowPlus} importantForAccessibility="no">
-            <Plus size={18} color={palette.teal} />
+            <Plus size={18} color={palette.tealInk} />
           </View>
         </View>
       </Pressable>

@@ -1,8 +1,8 @@
 import { TextInput, View } from "react-native";
 import { Search, X } from "lucide-react-native";
 import { Pressable } from "../components/pressable";
-import { palette } from "../styles/app-style-tokens";
-import { ev } from "./event-styles";
+import { useInputColors, usePalette } from "../styles/theme";
+import { useEventStyles } from "./event-styles";
 
 export function EventSearch({ label, value, placeholder, onChange }: {
   label: string;
@@ -10,15 +10,18 @@ export function EventSearch({ label, value, placeholder, onChange }: {
   placeholder: string;
   onChange: (value: string) => void;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
+  const inputColors = useInputColors();
   return (
     <View style={ev.search}>
-      <Search size={18} color={palette.teal} />
+      <Search size={18} color={palette.tealInk} />
       <TextInput
         accessibilityLabel={label}
+        {...inputColors}
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={palette.muted}
         autoCapitalize="none"
         autoCorrect={false}
         style={ev.searchInput}

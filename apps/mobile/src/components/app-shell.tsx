@@ -4,7 +4,7 @@ import { Pressable } from "./pressable";
 
 import { formatRupees, isValidAmountInput, normaliseHubUrl } from "../lib/mobile-format";
 import type { ConnectionState, ViewMode } from "../lib/mobile-types";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
 import { useReducedMotion } from "../hooks/use-reduced-motion";
 import {
   ArrowRight, ChevronDown, ChevronUp, History, Monitor, QrCode, ReceiptText, ScanLine,
@@ -31,6 +31,8 @@ function AppHeader({
   onBackPress?: () => void;
   setupVisible?: boolean;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   return (
     <View style={styles.header}>
       <BrandMark branding={branding} size={36} />
@@ -44,7 +46,7 @@ function AppHeader({
       <View style={styles.headerActions}>
         {onPaymentQrPress ? (
           <Pressable accessibilityLabel="Show payment QR" style={[styles.headerButton, styles.paymentHeaderButton]} onPress={onPaymentQrPress}>
-            <QrCode size={23} color={palette.teal} strokeWidth={2} />
+            <QrCode size={23} color={palette.tealInk} strokeWidth={2} />
           </Pressable>
         ) : null}
         {setupVisible ? onBackPress ? (
@@ -62,7 +64,9 @@ function AppHeader({
 }
 
 function ConnectionStatus({ connection }: { connection: ConnectionState }) {
-  const color = connection === "online" ? palette.tealLine : connection === "offline" ? palette.amberLine : palette.chromeMuted;
+  const styles = useAppStyles();
+  const palette = usePalette();
+  const color = connection === "online" ? palette.headerOnline : connection === "offline" ? palette.headerWarning : palette.chromeMuted;
   const Icon = connection === "offline" ? WifiOff : Wifi;
   return (
     <View style={styles.statusPill}>
@@ -100,6 +104,8 @@ function OnboardingScreen({
   onScan: () => void;
   onPair: () => void;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   const [manualOpen, setManualOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const busy = Boolean(pairingAction);
@@ -121,7 +127,7 @@ function OnboardingScreen({
       {isReady ? (
         <View style={styles.connectionSummary}>
           <View style={styles.cardHeader}>
-            <View style={styles.connectionIcon}><Smartphone color={palette.teal} size={22} /></View>
+            <View style={styles.connectionIcon}><Smartphone color={palette.tealInk} size={22} /></View>
             <View style={styles.flexText}>
               <Text style={styles.sectionTitle}>{deviceName || "This phone"}</Text>
               <Text style={styles.muted}>{roleLabel(deviceRole)}</Text>
@@ -233,6 +239,8 @@ function roleLabel(role: string): string {
 }
 
 function ConnectionBanner({ message, savingDraft, onDismiss }: { message: string; savingDraft: boolean; onDismiss?: () => void }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   if (!message && !savingDraft) return null;
   return (
     <View style={styles.banner}>
@@ -289,6 +297,8 @@ function CollapsibleSection({
   onToggle: () => void;
   children: ReactNode;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   return (
     <View style={styles.collapsibleWrap}>
       <Pressable accessibilityState={{ expanded }} style={[styles.collapsibleHeader, expanded && styles.collapsibleHeaderExpanded]} onPress={onToggle}>
@@ -296,7 +306,7 @@ function CollapsibleSection({
           <Text style={styles.collapsibleTitle}>{title}</Text>
         </View>
         {subtitle ? <Text style={styles.muted}>{subtitle}</Text> : null}
-        <View importantForAccessibility="no">{expanded ? <ChevronUp size={19} color={palette.teal} /> : <ChevronDown size={19} color={palette.muted} />}</View>
+        <View importantForAccessibility="no">{expanded ? <ChevronUp size={19} color={palette.tealInk} /> : <ChevronDown size={19} color={palette.muted} />}</View>
       </Pressable>
       {expanded ? <View style={styles.collapsibleBody}>{children}</View> : null}
     </View>
@@ -304,6 +314,7 @@ function CollapsibleSection({
 }
 
 function SummaryBox({ label, value }: { label: string; value: string }) {
+  const styles = useAppStyles();
   return (
     <View style={styles.summaryBox}>
       <Text style={styles.inputLabel}>{label}</Text>
@@ -313,11 +324,14 @@ function SummaryBox({ label, value }: { label: string; value: string }) {
 }
 
 function LabeledMoneyInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const styles = useAppStyles();
+  const inputColors = useInputColors();
   return (
     <View style={styles.moneyInputWrap}>
       <Text style={styles.inputLabel}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
+        {...inputColors}
         style={[styles.input, !isValidAmountInput(value) && styles.invalidAmount]}
         value={value}
         onChangeText={onChange}
@@ -329,6 +343,8 @@ function LabeledMoneyInput({ label, value, onChange }: { label: string; value: s
 }
 
 function DraftBar({ count, total, onReview }: { count: number; total: number; onReview: () => void }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   const reducedMotion = useReducedMotion();
   const slideAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -378,10 +394,12 @@ function UncontrolledInput({
   placeholder?: string;
   multiline?: boolean;
 }) {
+  const styles = useAppStyles();
   return <Field key={inputKey} label={label} defaultValue={defaultValue} onChangeText={onChangeText} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} keyboardType={keyboardType} returnKeyType={returnKeyType} placeholder={placeholder} multiline={multiline} textAlignVertical={multiline ? "top" : "center"} style={multiline ? styles.multilineInput : undefined} />;
 }
 
 function EmptyState({ title, text, compact = false }: { title: string; text: string; compact?: boolean }) {
+  const styles = useAppStyles();
   return (
     <View style={[styles.empty, compact && styles.emptyCompact]}>
       <Text accessibilityRole="header" style={[styles.emptyTitle, !compact && styles.emptyCentered]}>{title}</Text>

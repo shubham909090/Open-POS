@@ -28,7 +28,6 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("../components/pressable", () => ({ Pressable: ({ children, onPress, disabled, accessibilityLabel, accessibilityRole, accessibilityState }: any) => createElement("button", { onClick: onPress, disabled, "aria-label": accessibilityLabel, role: accessibilityRole, "aria-selected": accessibilityState?.selected }, children) }));
 vi.mock("../components/form-modal", () => ({ FormModal: ({ visible, children }: any) => visible ? children : null }));
-vi.mock("../styles/app-styles", () => ({ styles: {}, palette: {} }));
 vi.mock("../components/brand-mark", () => ({ BrandMark: () => null, DEFAULT_BRAND_NAME: "Restaurant", brandDisplayName: (branding: any) => branding?.restaurantName || "Restaurant" }));
 vi.mock("../../modules/restaurant-shortcut", () => ({ isRestaurantShortcutSupported: () => true, isRestaurantIconCropSupported: () => true, cropRestaurantIcon: vi.fn(), requestRestaurantShortcut: vi.fn(), updateRestaurantShortcut: vi.fn() }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));

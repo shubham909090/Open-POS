@@ -6,14 +6,14 @@ import * as Sharing from "expo-sharing";
 import { History, LogOut, Printer, ReceiptText, Settings2, Utensils, X } from "lucide-react-native";
 import { Pressable } from "../components/pressable";
 import { BottomTabs, Button } from "../components/ui-primitives";
-import { palette } from "../styles/app-style-tokens";
+import { usePalette } from "../styles/theme";
 import { eventBillsToCsv } from "./event-export";
 import { eventDayKey } from "./event-format";
 import { EventBillBar, EventBillScreen } from "./event-bill-screen";
 import { EventHistoryScreen } from "./event-history-screen";
 import { EventMenuScreen } from "./event-menu-screen";
 import { EventSetupScreen } from "./event-setup-screen";
-import { ev } from "./event-styles";
+import { useEventStyles } from "./event-styles";
 import type { EventBill, EventCartLine } from "./event-types";
 import { NoPrinterError, useEventMode } from "./use-event-mode";
 
@@ -24,6 +24,8 @@ type Notice = { tone: "success" | "error" | "info"; text: string; action?: Notic
 const TAB_TITLES: Record<EventTab, string> = { bill: "New bill", menu: "Menu", history: "History", setup: "Setup" };
 
 export function EventModeApp({ onExit }: { onExit: () => void }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const state = useEventMode();
   const [tab, setTab] = useState<EventTab>("bill");
   const [cart, setCart] = useState<EventCartLine[]>([]);
@@ -196,7 +198,7 @@ export function EventModeApp({ onExit }: { onExit: () => void }) {
   if (!state.ready) {
     body = (
       <View style={[ev.screen, ev.loading]} accessibilityLiveRegion="polite" accessibilityState={{ busy: true }}>
-        <ActivityIndicator color={palette.teal} size="large" />
+        <ActivityIndicator color={palette.tealInk} size="large" />
         <Text style={ev.muted}>Opening event mode…</Text>
       </View>
     );
@@ -289,7 +291,7 @@ export function EventModeApp({ onExit }: { onExit: () => void }) {
               onPress={() => changeTab("setup")}
               style={[ev.printerChip, !printerChosen && ev.noPrinter]}
             >
-              <Printer size={18} color={printerChosen ? palette.teal : palette.amber} />
+              <Printer size={18} color={printerChosen ? palette.tealInk : palette.amberBold} />
               <Text style={[ev.printerChipText, !printerChosen && ev.noPrinterText]} numberOfLines={1}>{printerLabel}</Text>
             </Pressable>
             <Pressable accessibilityLabel="Exit event mode" onPress={exit} style={ev.headerButton}>
@@ -318,6 +320,8 @@ export function EventModeApp({ onExit }: { onExit: () => void }) {
 }
 
 function NoticeBanner({ notice, onDismiss, onAction }: { notice: Notice; onDismiss: () => void; onAction: (action: NoticeAction) => void }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const action = notice.action;
   return (
     <View style={[ev.notice, notice.tone === "success" ? ev.noticeSuccess : notice.tone === "error" ? ev.noticeError : ev.noticeInfo]} accessibilityLiveRegion="polite">

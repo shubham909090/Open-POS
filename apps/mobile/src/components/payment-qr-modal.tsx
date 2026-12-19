@@ -16,8 +16,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { usePaymentQr } from "../hooks/use-payment-qr";
 import type { HubClient } from "../lib/hub-client";
-import { palette } from "../styles/app-style-tokens";
-import { paymentQrStyles as s } from "../styles/payment-qr-styles";
+import { usePalette } from "../styles/theme";
+import { usePaymentQrStyles } from "../styles/payment-qr-styles";
 import { Download, ImagePlus, QrCode, Settings2, Share2, X } from "lucide-react-native";
 import { useReducedMotion } from "../hooks/use-reduced-motion";
 
@@ -34,6 +34,8 @@ export function PaymentQrModal({
   deviceName: string;
   onClose: () => void;
 }) {
+  const s = usePaymentQrStyles();
+  const palette = usePalette();
   const { width, fontScale } = useWindowDimensions();
   const stackActions = width / fontScale < 320;
   const reducedMotion = useReducedMotion();
@@ -160,7 +162,7 @@ export function PaymentQrModal({
                   ) : null}
                   {loading ? (
                     <View style={s.empty}>
-                      <ActivityIndicator size="large" color={palette.teal} />
+                      <ActivityIndicator size="large" color={palette.tealInk} />
                       <Text style={s.subtitle} accessibilityLiveRegion="polite">Loading payment QR…</Text>
                     </View>
                   ) : qrFailed ? (
@@ -219,7 +221,7 @@ export function PaymentQrModal({
                       <Text style={s.subtitle}>{canManage ? "Upload your UPI QR below." : "Ask your captain to add a QR."}</Text>
                     </View>
                   ) : null}
-                  {busy ? <ActivityIndicator accessibilityLabel="Preparing payment QR" color={palette.teal} /> : null}
+                  {busy ? <ActivityIndicator accessibilityLabel="Preparing payment QR" color={palette.tealInk} /> : null}
                   {canManage && !loading ? (
                     <View style={s.management}>
                       {qr ? (
@@ -229,7 +231,7 @@ export function PaymentQrModal({
                           style={s.textButton}
                           onPress={() => setManageOpen((value) => !value)}
                         >
-                          <Settings2 size={17} color={palette.teal} />
+                          <Settings2 size={17} color={palette.tealInk} />
                           <Text style={s.textButtonText}>{manageOpen ? "Close settings" : "Manage QR"}</Text>
                         </Pressable>
                       ) : null}
@@ -244,7 +246,7 @@ export function PaymentQrModal({
                               void pickImage();
                             }}
                           >
-                            <ImagePlus size={18} color={qr ? palette.ink : palette.white} />
+                            <ImagePlus size={18} color={qr ? palette.ink : palette.inverseText} />
                             <Text style={[s.actionText, !qr && s.primaryText]}>{qr ? "Replace QR image" : "Upload QR image"}</Text>
                           </Pressable>
                           {qr ? (

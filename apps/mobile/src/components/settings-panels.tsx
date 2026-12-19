@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
-import type { RestaurantBranding } from "@gaurav-pos/shared";
+import { THEME_IDS, THEME_MODE_LABELS, THEME_MODES, THEMES, type AppearanceSettings, type RestaurantBranding } from "@gaurav-pos/shared";
 
 import type { useMobileUpdate } from "../hooks/use-mobile-update";
 import type { RestaurantBrandingDraft } from "../hooks/use-restaurant-branding";
-import { palette, styles } from "../styles/app-styles";
-import { settingsStyles as s } from "../styles/settings-styles";
+import { useAppStyles, usePalette } from "../styles/app-styles";
+import { useSettingsStyles } from "../styles/settings-styles";
 import { BrandMark, DEFAULT_BRAND_NAME, brandDisplayName } from "./brand-mark";
 import { cropRestaurantIcon, isRestaurantIconCropSupported, isRestaurantShortcutSupported, requestRestaurantShortcut } from "../../modules/restaurant-shortcut";
 import { Pressable } from "./pressable";
 import { Button, Field, Section } from "./ui-primitives";
-import { Download, ImagePlus, Smartphone, Store } from "lucide-react-native";
+import { Check, Download, ImagePlus, Smartphone, Store, SunMoon } from "lucide-react-native";
 
 export function BrandingSettings({
   branding,
@@ -29,6 +29,9 @@ export function BrandingSettings({
   onPickLogo: () => Promise<string | null>;
   onSave: (draft: RestaurantBrandingDraft, pin: string) => Promise<boolean>;
 }) {
+  const styles = useAppStyles();
+  const s = useSettingsStyles();
+  const palette = usePalette();
   const savedName = branding?.restaurantName ?? "";
   const savedLogo = branding?.logoImageDataUrl ?? null;
   const savedCropKey = JSON.stringify(branding?.iconCrop ?? null);
@@ -94,7 +97,7 @@ export function BrandingSettings({
             const picked = await onPickLogo();
             if (picked) { setLogo(picked); setIconCrop(null); setIconPreview(null); setCropError(""); }
           }}>
-            {!previewLogo ? <ImagePlus size={17} color={palette.teal} /> : null}
+            {!previewLogo ? <ImagePlus size={17} color={palette.tealInk} /> : null}
             <Text style={s.smallButtonText}>{previewLogo ? "Replace" : "Upload"}</Text>
           </Pressable>
           {previewLogo ? (
@@ -167,6 +170,8 @@ export function BrandingSettings({
 }
 
 export function RestaurantShortcutSettings({ branding }: { branding: RestaurantBranding | null }) {
+  const styles = useAppStyles();
+  const s = useSettingsStyles();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -201,9 +206,99 @@ export function RestaurantShortcutSettings({ branding }: { branding: RestaurantB
   );
 }
 
+/**
+ * One restaurant-wide theme. Captains and admins change it from any phone (saved on Hub);
+ * waiters and kitchen phones show the current choice.
+ */
+export function AppearanceSettingsPanel({ settings, canChange, online, saving, error, onChange }: {
+  settings: AppearanceSettings;
+  canChange: boolean;
+  online: boolean;
+  saving: boolean;
+  error: string;
+  onChange: (next: AppearanceSettings) => void;
+}) {
+  const styles = useAppStyles();
+  const s = useSettingsStyles();
+  const palette = usePalette();
+  const locked = !canChange || !online;
+  const choose = (next: AppearanceSettings) => {
+    if (!locked && (next.mode !== settings.mode || next.themeId !== settings.themeId)) onChange(next);
+  };
+  return (
+    <Section title="Appearance" icon={SunMoon}>
+      <Text style={styles.smallMuted}>Applies to Hub and every paired phone. Device follows each phone’s own light or dark setting.</Text>
+      <View style={s.appearanceGroup}>
+        <Text style={styles.inputLabel}>Mode</Text>
+        <View style={styles.segmentedRow} accessibilityRole="radiogroup" accessibilityLabel="Light or dark mode">
+          {THEME_MODES.map((mode) => {
+            const selected = settings.mode === mode;
+            return (
+              <Pressable
+                key={mode}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                disabled={locked}
+                style={[styles.segmentButton, selected && styles.segmentButtonActive]}
+                onPress={() => choose({ ...settings, mode })}
+              >
+                <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>{THEME_MODE_LABELS[mode]}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <View style={s.appearanceGroup}>
+        <Text style={styles.inputLabel}>Theme</Text>
+        <View style={s.themeGrid} accessibilityRole="radiogroup" accessibilityLabel="Colour theme">
+          {THEME_IDS.map((themeId) => {
+            const theme = THEMES[themeId];
+            const selected = settings.themeId === themeId;
+            return (
+              <Pressable
+                key={themeId}
+                accessibilityRole="radio"
+                accessibilityLabel={`${theme.label} theme`}
+                accessibilityState={{ selected }}
+                disabled={locked}
+                style={[s.themeCard, selected && s.themeCardSelected]}
+                onPress={() => choose({ ...settings, themeId })}
+              >
+                <View style={s.themeSwatch} importantForAccessibility="no-hide-descendants">
+                  {([theme.light, theme.dark] as const).map((tokens, index) => (
+                    <View key={index} style={[s.themeSwatchHalf, { backgroundColor: tokens.paper }]}>
+                      <View style={[s.themeSwatchBar, { backgroundColor: tokens.chrome }]} />
+                      <View style={[s.themeSwatchDot, { backgroundColor: tokens.teal }]} />
+                      <View style={[s.themeSwatchDot, { backgroundColor: tokens.accent }]} />
+                    </View>
+                  ))}
+                </View>
+                <View style={s.themeNameRow}>
+                  <Text style={[s.themeName, selected && s.themeNameSelected]} numberOfLines={1}>{theme.label}</Text>
+                  {selected ? <Check size={18} color={palette.tealInk} strokeWidth={2.4} /> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      {saving ? <Text style={styles.smallMuted} accessibilityLiveRegion="polite">Saving…</Text> : null}
+      {error ? <Text style={styles.dangerText} accessibilityLiveRegion="polite">{error}</Text> : null}
+      {!canChange ? (
+        <Text style={styles.smallMuted}>Set by a captain or manager on any device.</Text>
+      ) : !online ? (
+        <Text style={styles.smallMuted}>Connect to the hub to change the theme.</Text>
+      ) : null}
+    </Section>
+  );
+}
+
 type MobileUpdateState = ReturnType<typeof useMobileUpdate>;
 
 export function MobileUpdatePanel({ update }: { update: MobileUpdateState }) {
+  const styles = useAppStyles();
+  const s = useSettingsStyles();
+  const palette = usePalette();
   const { status, supported, currentVersion, availableVersion, progress, error } = update;
   const working = status === "checking" || status === "downloading" || status === "verifying" || status === "installing" || status === "opening_settings";
   const percent = Math.round(progress * 100);
@@ -227,7 +322,7 @@ export function MobileUpdatePanel({ update }: { update: MobileUpdateState }) {
   return (
     <Section title="App update" icon={Download} trailing={<Text style={s.version}>Version {currentVersion || "unknown"}</Text>}>
       {headline ? <View style={s.updateStatusRow}>
-        {working ? <ActivityIndicator size="small" color={palette.teal} /> : null}
+        {working ? <ActivityIndicator size="small" color={palette.tealInk} /> : null}
         <Text style={[s.updateHeadline, (status === "installed" || status === "up_to_date") && s.successText, status === "error" && styles.dangerText]} accessibilityLiveRegion="polite">{headline}</Text>
       </View> : null}
       {status === "downloading" ? (
@@ -252,6 +347,7 @@ function updateDetail({ status, available, hasVerifiedDownload }: MobileUpdateSt
 }
 
 function UpdateActions({ update }: { update: MobileUpdateState }) {
+  const styles = useAppStyles();
   const { status, availableVersion } = update;
   if (status === "downloading" || status === "verifying") {
     return <Button label={status === "downloading" ? "Cancel download" : "Cancel"} tone="secondary" onPress={update.cancel} />;

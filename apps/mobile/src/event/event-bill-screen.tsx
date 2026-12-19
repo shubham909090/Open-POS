@@ -3,12 +3,12 @@ import { Keyboard, ScrollView, Text, View } from "react-native";
 import { Minus, Plus, Printer, Utensils } from "lucide-react-native";
 import { Pressable } from "../components/pressable";
 import { Button, Field } from "../components/ui-primitives";
-import { palette } from "../styles/app-style-tokens";
+import { usePalette } from "../styles/theme";
 import { EventItemForm } from "./event-item-form";
 import { formatEventAmount } from "./event-format";
 import { useKeyboardVisible } from "../hooks/use-keyboard-visible";
 import { EventSearch } from "./event-search";
-import { ev } from "./event-styles";
+import { useEventStyles } from "./event-styles";
 import { billTotalPaise, newEventId, type EventCartLine, type EventMenuItem } from "./event-types";
 
 export function EventBillScreen({
@@ -30,6 +30,8 @@ export function EventBillScreen({
   onOpenMenu: () => void;
   notice: React.ReactNode;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const [search, setSearch] = useState("");
   const [otherOpen, setOtherOpen] = useState(false);
   const linesByKey = useMemo(() => new Map(cart.map((line) => [line.key, line])), [cart]);
@@ -54,7 +56,7 @@ export function EventBillScreen({
 
       {menu.length === 0 ? (
         <View style={ev.card}>
-          <Utensils size={22} color={palette.teal} />
+          <Utensils size={22} color={palette.tealInk} />
           <Text style={ev.cardTitle}>No menu items yet</Text>
           <Text style={ev.muted}>Add the items you are selling once, then tap them here to build a bill.</Text>
           <Button label="Add menu items" onPress={onOpenMenu} />
@@ -107,7 +109,7 @@ export function EventBillScreen({
         </>
       ) : null}
 
-      <Button label="Other item" icon={<Plus color={palette.teal} size={18} />} tone="secondary" onPress={() => setOtherOpen(true)} disabled={locked} />
+      <Button label="Other item" icon={<Plus color={palette.tealInk} size={18} />} tone="secondary" onPress={() => setOtherOpen(true)} disabled={locked} />
       {otherOpen ? (
         <EventItemForm
           submitLabel="Add to bill"
@@ -120,10 +122,12 @@ export function EventBillScreen({
 }
 
 function Stepper({ quantity, label, disabled, onChange }: { quantity: number; label: string; disabled?: boolean; onChange: (quantity: number) => void }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   if (quantity <= 0) {
     return (
       <Pressable accessibilityLabel={`Add ${label}`} disabled={disabled} onPress={() => onChange(1)} style={ev.addButton}>
-        <Plus size={20} color={palette.teal} strokeWidth={2} />
+        <Plus size={20} color={palette.tealInk} strokeWidth={2} />
       </Pressable>
     );
   }
@@ -153,6 +157,8 @@ export function EventBillBar({
   onSave: () => void;
   onSaveAndPrint: () => void;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const keyboardVisible = useKeyboardVisible();
   const count = cart.reduce((total, line) => total + line.quantity, 0);
   const total = billTotalPaise(cart);

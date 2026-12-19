@@ -3,11 +3,11 @@ import { ScrollView, Text, View } from "react-native";
 import { Pencil, Plus } from "lucide-react-native";
 import { Pressable } from "../components/pressable";
 import { Section } from "../components/ui-primitives";
-import { palette } from "../styles/app-style-tokens";
+import { usePalette } from "../styles/theme";
 import { formatEventAmount } from "./event-format";
 import { EventItemForm } from "./event-item-form";
 import { EventSearch } from "./event-search";
-import { ev } from "./event-styles";
+import { useEventStyles } from "./event-styles";
 import type { EventMenuItem } from "./event-types";
 
 export function EventMenuScreen({
@@ -23,6 +23,8 @@ export function EventMenuScreen({
   onDelete: (id: string) => Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<EventMenuItem | null>(null);
   const query = search.trim().toLowerCase();
@@ -49,7 +51,7 @@ export function EventMenuScreen({
                 <Text style={ev.itemName} numberOfLines={2}>{item.name}</Text>
               </View>
               <Text style={ev.amount}>₹{formatEventAmount(item.pricePaise)}</Text>
-              <Pencil size={17} color={palette.teal} />
+              <Pencil size={17} color={palette.tealInk} />
             </Pressable>
           ))}
         </View>

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, ScrollView, Text, type TextInput, View } from "react-native";
 import { FormModal } from "../components/form-modal";
 import { Button, Field } from "../components/ui-primitives";
-import { palette } from "../styles/app-style-tokens";
+import { usePalette } from "../styles/theme";
 import { formatEventAmount, parseEventPrice } from "./event-format";
-import { ev } from "./event-styles";
+import { useEventStyles } from "./event-styles";
 import type { EventMenuItem } from "./event-types";
 
 type ItemFormProps = {
@@ -19,6 +19,8 @@ type ItemFormProps = {
 
 /** Use the same rupee validation for the menu, edits and one-off sales. */
 export function EventItemForm({ item, menu, submitLabel, onSubmit, onDelete, onCancel, onDirtyChange }: ItemFormProps) {
+  const ev = useEventStyles();
+  const palette = usePalette();
   const [name, setName] = useState(item?.name ?? "");
   const [price, setPrice] = useState(item ? formatEventAmount(item.pricePaise).replace(/,/g, "") : "");
   const [submitted, setSubmitted] = useState(false);
@@ -106,7 +108,7 @@ export function EventItemForm({ item, menu, submitLabel, onSubmit, onDelete, onC
         onSubmitEditing={() => void submit()}
         placeholder="120"
       />
-      {notice ? <Text style={[ev.small, { color: palette.success }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
+      {notice ? <Text style={[ev.small, { color: palette.successInk }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
       {error ? <Text style={ev.error} accessibilityLiveRegion="polite">{error}</Text> : null}
       <View style={ev.row}>
         {onCancel ? <Button label="Cancel" tone="secondary" onPress={onCancel} disabled={Boolean(pending)} style={ev.half} /> : null}

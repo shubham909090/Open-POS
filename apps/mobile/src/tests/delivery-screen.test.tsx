@@ -26,7 +26,6 @@ vi.mock("../components/pressable", () => ({ Pressable: ({ children, onPress, dis
   createElement("button", { onClick: onPress, disabled, "aria-label": accessibilityLabel, role: accessibilityRole, "aria-selected": accessibilityState?.selected }, children) }));
 vi.mock("../components/form-modal", () => ({ FormModal: ({ visible, children }: any) => visible ? createElement("section", { role: "dialog" }, children) : null }));
 vi.mock("../components/brand-mark", () => ({ BrandMark: () => null, brandDisplayName: () => "Restaurant" }));
-vi.mock("../styles/app-styles", () => ({ styles: {}, palette: {} }));
 vi.mock("lucide-react-native", () => ({
   ChevronRight: () => null, Clock3: () => null, RefreshCw: () => null, Search: () => null, ShoppingBag: () => null, X: () => null,
   Table2: () => null, Utensils: () => null, ReceiptText: () => null, History: () => null,

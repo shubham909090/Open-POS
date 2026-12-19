@@ -16,7 +16,7 @@ import {
 import { getBillingHistoryViewModel } from "../lib/billing-history";
 import type { CurrentDaySummary, DailyReportDetail, DailyReportRow, HubBootstrap } from "../lib/hub-client";
 import { amountInputToPaise, formatRupees, isValidAmountInput, paiseToRupeeInput } from "../lib/mobile-format";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, useInputColors, usePalette, type AppStyles } from "../styles/app-styles";
 import { EmptyState, LabeledMoneyInput } from "./app-shell";
 
 const HISTORY_PAGE_SIZE = 20;
@@ -51,6 +51,9 @@ function BillingHistoryPanel({
   ) => Promise<boolean> | boolean;
   onSelectHistoryDay: (posDayId: string | null) => void;
 }) {
+  const inputColors = useInputColors();
+  const styles = useAppStyles();
+  const palette = usePalette();
   const history = useMemo(
     () => getBillingHistoryViewModel(currentSummary, selectedHistoryDayId, selectedHistoryDetail),
     [currentSummary, selectedHistoryDayId, selectedHistoryDetail],
@@ -276,9 +279,9 @@ function BillingHistoryPanel({
             <Search size={18} color={palette.muted} />
             <TextInput
               accessibilityLabel="Search bills"
+              {...inputColors}
               style={styles.menuSearchInput}
               placeholder="Bill number, table, name or dish"
-              placeholderTextColor={palette.muted}
               value={billSearch}
               onChangeText={updateBillSearch}
               returnKeyType="search"
@@ -315,7 +318,7 @@ function BillingHistoryPanel({
                 <View style={styles.historyRowHeader}>
                   <View style={styles.historyTitleGroup}>
                     <Text style={styles.historyBillTitle}>Bill #{historyBill.billNumber ?? historyBill.billId}</Text>
-                    <Text style={[styles.historyStatusTag, !historyBill.isNc && historyStatusTagStyle(historyBill.status)]}>
+                    <Text style={[styles.historyStatusTag, !historyBill.isNc && historyStatusTagStyle(styles, historyBill.status)]}>
                       {historyBill.isNc ? "NC" : historyStatusLabel(historyBill.status)}
                     </Text>
                     {historyBill.modified ? <Text style={styles.historyModifiedTag}>Modified</Text> : null}
@@ -459,7 +462,7 @@ function BillingHistoryPanel({
                       style={[styles.qtyButton, !item.quantity && styles.buttonDisabled]}
                       onPress={() => changeEditQty(item.key, -1)}
                     >
-                      <Minus size={18} color={palette.teal} />
+                      <Minus size={18} color={palette.tealInk} />
                     </Pressable>
                     <Text style={styles.qtyValue}>{item.quantity}</Text>
                     <Pressable
@@ -467,7 +470,7 @@ function BillingHistoryPanel({
                       style={styles.qtyButton}
                       onPress={() => changeEditQty(item.key, 1)}
                     >
-                      <Plus size={18} color={palette.teal} />
+                      <Plus size={18} color={palette.tealInk} />
                     </Pressable>
                   </View>
                 </View>
@@ -620,7 +623,7 @@ function historyStatusLabel(status: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function historyStatusTagStyle(status: string) {
+function historyStatusTagStyle(styles: AppStyles, status: string) {
   if (status === "paid") return styles.historyStatusPaid;
   if (status === "pending") return styles.historyStatusPending;
   if (status === "void" || status === "cancelled") return styles.historyStatusVoid;

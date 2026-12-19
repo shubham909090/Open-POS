@@ -1,6 +1,6 @@
-import { palette, tabularFigures } from "./app-style-tokens";
+import { tabularFigures, type Palette } from "./app-style-tokens";
 
-export const billingOverlayStyles = {
+export const billingOverlayStyles = (palette: Palette) => ({
   billingStack: { gap: 12 },
   summaryBox: { minWidth: 100, flex: 1, paddingVertical: 8, gap: 4 },
   summaryValue: { color: palette.ink, fontWeight: "600", fontSize: 16, fontVariant: tabularFigures },
@@ -8,7 +8,7 @@ export const billingOverlayStyles = {
   billPreview: { gap: 4 },
   billPreviewTitle: { flexDirection: "row", gap: 8, alignItems: "center", paddingVertical: 6 },
   billBalance: { color: palette.ink, fontSize: 24, lineHeight: 30, fontWeight: "800", fontVariant: tabularFigures },
-  paymentStatus: { color: palette.teal, fontSize: 14, lineHeight: 20, fontWeight: "700", fontVariant: tabularFigures },
+  paymentStatus: { color: palette.tealInk, fontSize: 14, lineHeight: 20, fontWeight: "700", fontVariant: tabularFigures },
   splitActions: { gap: 8, padding: 10, backgroundColor: palette.tealSoft, borderRadius: 10 },
   billAmountRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", rowGap: 4, columnGap: 10 },
   // History is a full screen, so it sits directly on the page instead of inside a panel.
@@ -21,16 +21,17 @@ export const billingOverlayStyles = {
   },
   historyDayChip: { minHeight: 44, paddingHorizontal: 14 },
   historyToolbar: { flexDirection: "row", alignItems: "center", gap: 8 },
-  historyOverview: { gap: 12, padding: 16, backgroundColor: palette.chrome, borderRadius: 14 },
+  // Dark mode lifts the summary card off the page so its edge stays visible.
+  historyOverview: { gap: 12, padding: 16, backgroundColor: palette.appearance === "dark" ? palette.chromeRaised : palette.chrome, borderRadius: 14 },
   historyOverviewLabel: { color: palette.chromeMuted, fontSize: 13, lineHeight: 18, fontWeight: "500" },
   historyOverviewTotals: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   historyOverviewMetric: { flexGrow: 1, gap: 3 },
-  historyOverviewAmount: { color: palette.white, fontSize: 20, lineHeight: 26, fontWeight: "800", fontVariant: tabularFigures },
-  historyTenderGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 8, columnGap: 20, paddingTop: 10, borderTopWidth: 1, borderColor: palette.chromeRaised },
+  historyOverviewAmount: { color: palette.inverseText, fontSize: 20, lineHeight: 26, fontWeight: "800", fontVariant: tabularFigures },
+  historyTenderGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 8, columnGap: 20, paddingTop: 10, borderTopWidth: 1, borderColor: palette.appearance === "dark" ? palette.chromeLine : palette.chromeRaised },
   historyTenderMetric: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 6, flexGrow: 1, flexBasis: "45%", minWidth: 110 },
-  historyTenderAmount: { color: palette.white, fontSize: 13, lineHeight: 18, fontWeight: "600", fontVariant: tabularFigures },
+  historyTenderAmount: { color: palette.inverseText, fontSize: 13, lineHeight: 18, fontWeight: "600", fontVariant: tabularFigures },
   historySettlement: { color: palette.inkSoft, fontSize: 13, lineHeight: 19, fontWeight: "600", fontVariant: tabularFigures },
-  historyOutstanding: { color: palette.amber, fontWeight: "600" },
+  historyOutstanding: { color: palette.amberBold, fontWeight: "600" },
   historyRow: {
     borderWidth: 1,
     borderColor: palette.line,
@@ -47,7 +48,7 @@ export const billingOverlayStyles = {
   historyTitleGroup: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   historyItemsLine: { color: palette.inkSoft, fontSize: 13, lineHeight: 18 },
   historyItemsToggle: { gap: 4, backgroundColor: palette.softWash, paddingHorizontal: 10, paddingVertical: 8, marginTop: 3, borderRadius: 8 },
-  historyDetailsLabel: { fontSize: 13, fontWeight: "700", color: palette.teal },
+  historyDetailsLabel: { fontSize: 13, fontWeight: "700", color: palette.tealInk },
   historyBillTitle: { flexShrink: 1, color: palette.ink, fontSize: 17, fontWeight: "700", lineHeight: 20 },
   historyAmount: { color: palette.ink, fontSize: 19, fontWeight: "800", lineHeight: 25, fontVariant: tabularFigures },
   historyMeta: { color: palette.muted, fontSize: 12, fontWeight: "400", lineHeight: 18 },
@@ -63,10 +64,10 @@ export const billingOverlayStyles = {
     paddingHorizontal: 8,
     paddingVertical: 2
   },
-  historyStatusPaid: { backgroundColor: palette.successSoft, color: palette.success },
+  historyStatusPaid: { backgroundColor: palette.successSoft, color: palette.successInk },
   // Pending = bill printed, waiting for money: indigo, same as billed tables.
-  historyStatusPending: { backgroundColor: palette.blueBillSoft, color: palette.blueBill },
-  historyStatusVoid: { backgroundColor: palette.redSoft, color: palette.red },
+  historyStatusPending: { backgroundColor: palette.blueBillSoft, color: palette.blueBillInk },
+  historyStatusVoid: { backgroundColor: palette.redSoft, color: palette.redInk },
   // Neutral: blue is reserved for "bill printed" table state.
   historyModifiedTag: {
     alignSelf: "flex-start",
@@ -144,8 +145,8 @@ export const billingOverlayStyles = {
     gap: 2
   },
   quickPaySelected: { backgroundColor: palette.teal },
-  quickPayText: { color: palette.teal, fontWeight: "700", fontSize: 13 },
-  quickPayTextSelected: { color: palette.white },
+  quickPayText: { color: palette.tealInk, fontWeight: "700", fontSize: 13 },
+  quickPayTextSelected: { color: palette.inverseText },
   // Generating a bill moves the table to "waiting for money": indigo, like billed tables.
   generateBillButton: { backgroundColor: palette.blueBill, flexDirection: "row", gap: 8 },
   popupBackdrop: {
@@ -169,11 +170,11 @@ export const billingOverlayStyles = {
   popupScrollableCard: { padding: 0 },
   popupContent: { padding: 18, gap: 14 },
   popupScroll: { flexShrink: 1, maxHeight: 540 },
-  dangerText: { color: palette.red, fontWeight: "600" },
+  dangerText: { color: palette.redInk, fontWeight: "600" },
   sendButton: { flex: 1, minHeight: 48 },
   buttonDisabled: { opacity: 0.45 },
   // A primary action waiting for input (no target, no PIN yet) reads neutral grey, not a faded brand colour.
-  primaryButtonWaiting: { backgroundColor: palette.faint, borderColor: palette.faint, opacity: 1, elevation: 0, shadowOpacity: 0 },
+  primaryButtonWaiting: { backgroundColor: palette.appearance === "dark" ? palette.lineStrong : palette.faint, borderColor: palette.appearance === "dark" ? palette.lineStrong : palette.faint, opacity: 1, elevation: 0, shadowOpacity: 0 },
   draftBar: {
     position: "absolute",
     left: 16,
@@ -181,7 +182,10 @@ export const billingOverlayStyles = {
     bottom: 76,
     minHeight: 56,
     borderRadius: 14,
-    backgroundColor: palette.chrome,
+    // Dark mode lifts the floating bar off the page; its shadow is not visible there.
+    backgroundColor: palette.appearance === "dark" ? palette.chromeRaised : palette.chrome,
+    borderWidth: palette.appearance === "dark" ? 1 : 0,
+    borderColor: palette.chromeLine,
     paddingLeft: 16,
     paddingRight: 6,
     paddingVertical: 6,
@@ -239,4 +243,4 @@ export const billingOverlayStyles = {
     borderColor: palette.greenLine
   },
   kotStartButtonText: { color: palette.greenBold, fontWeight: "700" }
-} as const;
+} as const);

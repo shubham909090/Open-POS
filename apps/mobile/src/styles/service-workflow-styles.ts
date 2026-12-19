@@ -1,12 +1,12 @@
-import { palette, tabularFigures } from "./app-style-tokens";
+import { tabularFigures, type Palette } from "./app-style-tokens";
 
-export const serviceWorkflowStyles = {
+export const serviceWorkflowStyles = (palette: Palette) => ({
   floorTableStack: { gap: 16 },
   orderSegmented: { flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: palette.sunken },
   orderSegment: { minHeight: 44, minWidth: 55, paddingHorizontal: 9, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   orderSegmentActive: { backgroundColor: palette.paper, elevation: 1, shadowColor: palette.shadowMedium, shadowOffset: { width: 0, height: 1 }, shadowRadius: 2, shadowOpacity: 1 },
   orderSegmentText: { color: palette.inkSoft, fontSize: 13, fontWeight: "600" },
-  orderSegmentTextActive: { color: palette.teal, fontWeight: "700" },
+  orderSegmentTextActive: { color: palette.tealInk, fontWeight: "700" },
   floorTableGroup: { gap: 8 },
   floorTableHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   floorName: { flexShrink: 1, color: palette.ink, fontSize: 16, fontWeight: "700" },
@@ -16,9 +16,9 @@ export const serviceWorkflowStyles = {
   tableWideSearch: { flex: 0, width: "100%" },
   tableFilters: { flexDirection: "row", flexWrap: "wrap", padding: 4, gap: 2, backgroundColor: palette.paper, borderRadius: 14, borderColor: palette.line, borderWidth: 1 },
   tableFilter: { flexGrow: 1, flexBasis: "auto", minHeight: 56, alignItems: "center", justifyContent: "center", borderRadius: 10, paddingHorizontal: 4, paddingVertical: 5 },
-  tableFilterActive: { backgroundColor: palette.chrome },
+  tableFilterActive: { backgroundColor: palette.primary },
   tableFilterLabel: { color: palette.inkSoft, fontSize: 12, fontWeight: "600" },
-  tableFilterLabelActive: { color: palette.chromeText },
+  tableFilterLabelActive: { color: palette.inverseText },
   tableCount: { fontSize: 21, lineHeight: 25, fontWeight: "800", fontVariant: tabularFigures },
   tableGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   tableTile: {
@@ -37,13 +37,13 @@ export const serviceWorkflowStyles = {
   selectedTable: { borderColor: palette.teal, borderWidth: 2, paddingHorizontal: 7, paddingVertical: 7 },
   tableMetrics: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: 4 },
   tableElapsed: { color: palette.inkSoft, fontSize: 11, fontWeight: "600", fontVariant: tabularFigures },
-  tableElapsedLong: { color: palette.red, fontWeight: "800" },
+  tableElapsedLong: { color: palette.redInk, fontWeight: "800" },
   tableAmount: { color: palette.ink, fontSize: 14, fontWeight: "700", fontVariant: tabularFigures },
   tableName: { fontSize: 18, lineHeight: 22, fontWeight: "800", color: palette.ink, fontVariant: tabularFigures },
-  tableStatus: { color: palette.teal, fontWeight: "700", fontSize: 12, lineHeight: 16 },
+  tableStatus: { color: palette.tealInk, fontWeight: "700", fontSize: 12, lineHeight: 16 },
   tableStatusBusy: { color: palette.greenBold },
-  tableStatusBilled: { color: palette.blueBill },
-  tableAttention: { color: palette.red },
+  tableStatusBilled: { color: palette.blueBillInk },
+  tableAttention: { color: palette.redInk },
   kitchenPanel: { gap: 14, borderWidth: 0, backgroundColor: "transparent", padding: 0 },
   kotStationName: { color: palette.ink, fontSize: 21, lineHeight: 26, fontWeight: "800" },
   kotCounts: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 4, marginTop: 4 },
@@ -54,7 +54,7 @@ export const serviceWorkflowStyles = {
     borderTopWidth: 3,
     borderColor: palette.line,
     // Ticket states match the hub kitchen board: queued neutral, preparing amber, ready green.
-    borderTopColor: palette.chrome,
+    borderTopColor: palette.appearance === "dark" ? palette.faint : palette.chrome,
     borderRadius: 13,
     backgroundColor: palette.paper,
     padding: 14,
@@ -76,7 +76,7 @@ export const serviceWorkflowStyles = {
   kotType: { color: palette.inkSoft, fontSize: 13, fontWeight: "600" },
   kotAge: { flexDirection: "row", alignItems: "center", gap: 5 },
   kotAgeText: { color: palette.muted, fontSize: 13, fontVariant: tabularFigures, fontWeight: "600" },
-  kotRemovalText: { color: palette.red },
+  kotRemovalText: { color: palette.redInk },
   kotChangeQuantity: { minWidth: 48, alignItems: "flex-start", gap: 0 },
   kotChangeAction: { color: palette.muted, fontSize: 11, fontWeight: "600" },
   kotHeader: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 },
@@ -96,7 +96,7 @@ export const serviceWorkflowStyles = {
   kotStatusReview: { borderColor: palette.redLine, backgroundColor: palette.redSoft },
   kotStatusTextPreparing: { color: palette.greenBold },
   kotStatusText: { color: palette.muted, fontSize: 12, fontWeight: "700" },
-  kotStatusTextReady: { color: palette.success },
+  kotStatusTextReady: { color: palette.successInk },
   kotItems: { gap: 4 },
   kotItemRow: {
     minHeight: 40,
@@ -118,7 +118,7 @@ export const serviceWorkflowStyles = {
   transferNotice: { backgroundColor: palette.amberSoft, color: palette.amberBold, fontSize: 14, lineHeight: 20, padding: 10, borderRadius: 8, fontWeight: "600" },
   shiftButtonActive: { backgroundColor: palette.tealSoft, borderColor: palette.teal },
   shiftButtonText: { color: palette.ink, fontWeight: "600" },
-  shiftButtonMeta: { color: palette.teal, fontWeight: "600", fontSize: 12 },
+  shiftButtonMeta: { color: palette.tealInk, fontWeight: "600", fontSize: 12 },
   sectionHeaderRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
   actionTitle: { color: palette.ink, fontSize: 17, fontWeight: "600", lineHeight: 22 },
   actionMeta: { color: palette.muted, fontSize: 12, fontWeight: "500", lineHeight: 17 },
@@ -168,7 +168,7 @@ export const serviceWorkflowStyles = {
     borderRadius: 9,
     borderWidth: 1,
     borderColor: palette.line,
-    backgroundColor: palette.white,
+    backgroundColor: palette.surfaceElevated,
     paddingHorizontal: 10,
     paddingVertical: 6,
     flexDirection: "column",
@@ -188,5 +188,5 @@ export const serviceWorkflowStyles = {
     alignItems: "center",
     justifyContent: "center"
   },
-  dangerSmallButtonText: { color: palette.red, fontWeight: "600" },
-} as const;
+  dangerSmallButtonText: { color: palette.redInk, fontWeight: "600" },
+} as const);

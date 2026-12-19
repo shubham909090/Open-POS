@@ -1,8 +1,8 @@
-import { StyleSheet } from "react-native";
-import { palette, tabularFigures } from "../styles/app-style-tokens";
-import { ui } from "../components/ui-primitives";
+import { tabularFigures } from "../styles/app-style-tokens";
+import { createThemedStyles } from "../styles/theme";
+import { uiStyles } from "../components/ui-primitives";
 
-export const ev = StyleSheet.create({
+export const useEventStyles = createThemedStyles((palette) => ({
   safe: { flex: 1, backgroundColor: palette.chrome },
   bottomInset: { backgroundColor: palette.paper },
   flex: { flex: 1, minWidth: 0 },
@@ -19,9 +19,9 @@ export const ev = StyleSheet.create({
   headerButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, minHeight: 46, borderRadius: 11, backgroundColor: palette.chromeRaised },
   headerButtonText: { color: palette.chromeText, fontSize: 13, fontWeight: "700" },
   printerChip: { maxWidth: "40%", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, minHeight: 46, borderRadius: 11, backgroundColor: palette.tealSoft },
-  printerChipText: { fontSize: 12, fontWeight: "700", color: palette.teal, flexShrink: 1 },
+  printerChipText: { fontSize: 12, fontWeight: "700", color: palette.tealInk, flexShrink: 1 },
   noPrinter: { backgroundColor: palette.amberSoft },
-  noPrinterText: { color: palette.amber },
+  noPrinterText: { color: palette.amberBold },
 
   notice: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12, paddingRight: 2, paddingVertical: 6, borderRadius: 10, borderWidth: 1 },
   noticeSuccess: { backgroundColor: palette.successSoft, borderColor: palette.successLine },
@@ -31,7 +31,7 @@ export const ev = StyleSheet.create({
   noticeAction: { paddingHorizontal: 10, minHeight: 44, justifyContent: "center", borderRadius: 9, backgroundColor: palette.paper, borderWidth: 1, borderColor: palette.lineStrong },
   noticeActionText: { color: palette.ink, fontSize: 13, fontWeight: "700" },
 
-  card: ui.section,
+  card: uiStyles(palette).section,
   cardTitle: { color: palette.ink, fontSize: 17, lineHeight: 23, fontWeight: "700", letterSpacing: -0.3 },
   muted: { color: palette.muted, fontSize: 14, lineHeight: 20 },
   small: { color: palette.muted, fontSize: 13, lineHeight: 18 },
@@ -52,7 +52,7 @@ export const ev = StyleSheet.create({
 
   stepper: { flexDirection: "row", alignItems: "center", gap: 4 },
   stepButton: { width: 44, height: 44, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: palette.paper, borderWidth: 1, borderColor: palette.tealLine },
-  stepQty: { minWidth: 30, textAlign: "center", color: palette.teal, fontSize: 16, fontWeight: "700", fontVariant: tabularFigures },
+  stepQty: { minWidth: 30, textAlign: "center", color: palette.tealInk, fontSize: 16, fontWeight: "700", fontVariant: tabularFigures },
   addButton: { width: 44, height: 44, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: palette.tealSoft },
   billBar: { borderTopWidth: 1, borderColor: palette.line, backgroundColor: palette.paper, paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
   billBarTotalRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
@@ -72,8 +72,8 @@ export const ev = StyleSheet.create({
   statRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
   stat: { flexBasis: 116, flexGrow: 1, gap: 2 },
   statValue: { color: palette.ink, fontSize: 22, lineHeight: 29, fontWeight: "700", fontVariant: tabularFigures, letterSpacing: -0.4 },
-  statCurrent: { color: palette.teal },
-  badgeText: { color: palette.teal, fontSize: 12, fontWeight: "700" },
+  statCurrent: { color: palette.tealInk },
+  badgeText: { color: palette.tealInk, fontSize: 12, fontWeight: "700" },
   segment: { flexDirection: "row", borderRadius: 11, backgroundColor: palette.wash, padding: 4, gap: 3 },
   segmentOption: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 8 },
   segmentOptionActive: { backgroundColor: palette.teal },
@@ -81,11 +81,12 @@ export const ev = StyleSheet.create({
   segmentTextActive: { color: palette.inverseText },
 
   receiptWrap: { flexGrow: 1, justifyContent: "center", padding: 10, backgroundColor: palette.wash, borderRadius: 12 },
-  receipt: { paddingHorizontal: 12, paddingVertical: 14, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, borderRadius: 4 },
-  receiptText: { fontFamily: "monospace", fontSize: 11, lineHeight: 15, color: "#111111" },
-  error: { fontSize: 13, lineHeight: 19, color: palette.red },
+  // The receipt preview is paper: white with dark print in every theme.
+  receipt: { paddingHorizontal: 12, paddingVertical: 14, backgroundColor: palette.paperWhite, borderWidth: 1, borderColor: palette.line, borderRadius: 4 },
+  receiptText: { fontFamily: "monospace", fontSize: 11, lineHeight: 15, color: palette.printInk },
+  error: { fontSize: 13, lineHeight: 19, color: palette.redInk },
   modalBackdrop: { flex: 1, justifyContent: "center", padding: 18 },
   modalContent: { padding: 18, gap: 14 },
   modalCard: { maxHeight: "96%", flexGrow: 0, borderRadius: 14, backgroundColor: palette.paper, width: "100%", maxWidth: 460, alignSelf: "center" },
   modalTitle: { color: palette.ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
-});
+}));

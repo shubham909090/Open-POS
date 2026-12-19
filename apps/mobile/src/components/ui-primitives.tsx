@@ -1,16 +1,19 @@
 import { useState, type ReactNode, type Ref } from "react";
-import { ActivityIndicator, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
+import { ActivityIndicator, Text, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable } from "./pressable";
-import { palette, tabularFigures } from "../styles/app-style-tokens";
+import { tabularFigures, type Palette } from "../styles/app-style-tokens";
+import { createThemedStyles, useInputColors, usePalette } from "../styles/theme";
 
 export function Button({ label, onPress, tone = "primary", disabled, busy, icon, style, accessibilityLabel }: {
   label: string; onPress: () => void; tone?: "primary" | "kitchen" | "money" | "secondary" | "quiet" | "danger";
   disabled?: boolean; busy?: boolean; icon?: ReactNode; style?: ViewStyle; accessibilityLabel?: string;
 }) {
+  const palette = usePalette();
+  const ui = useUi();
   const filled = tone === "primary" || tone === "kitchen" || tone === "money";
   const inactive = disabled || busy;
-  const labelColor = inactive ? palette.muted : filled ? palette.inverseText : tone === "danger" ? palette.red : tone === "quiet" ? palette.teal : palette.ink;
+  const labelColor = inactive ? palette.muted : filled ? palette.inverseText : tone === "danger" ? palette.redInk : tone === "quiet" ? palette.tealInk : palette.ink;
   // Android dropped the caption after a disabled/background transition; remount the native control.
   return (
     <Pressable
@@ -21,7 +24,7 @@ export function Button({ label, onPress, tone = "primary", disabled, busy, icon,
       onPress={onPress}
       style={[ui.button, ui[tone], style, inactive && ui.disabled]}
     >
-      {busy ? <ActivityIndicator size="small" color={palette.teal} /> : disabled ? null : icon}
+      {busy ? <ActivityIndicator size="small" color={palette.tealInk} /> : disabled ? null : icon}
       <Text style={[ui.buttonLabel, { color: labelColor }]}>{label}</Text>
     </Pressable>
   );
@@ -29,14 +32,15 @@ export function Button({ label, onPress, tone = "primary", disabled, busy, icon,
 
 export function Field({ label, error, ...input }: TextInputProps & { label: string; error?: string; ref?: Ref<TextInput> }) {
   const [focused, setFocused] = useState(false);
+  const ui = useUi();
+  const inputColors = useInputColors();
   return (
     <View style={ui.field}>
       <Text style={ui.label}>{label}</Text>
       <TextInput
         {...input}
         accessibilityLabel={input.accessibilityLabel ?? label}
-        placeholderTextColor={palette.muted}
-        selectionColor={palette.teal}
+        {...inputColors}
         onFocus={(event) => { setFocused(true); input.onFocus?.(event); }}
         onBlur={(event) => { setFocused(false); input.onBlur?.(event); }}
         style={[ui.input, input.style, focused && ui.focused, Boolean(error) && ui.invalid]}
@@ -47,11 +51,13 @@ export function Field({ label, error, ...input }: TextInputProps & { label: stri
 }
 
 export function Section({ title, icon: Icon, trailing, children }: { title?: string; icon?: LucideIcon; trailing?: ReactNode; children: ReactNode }) {
+  const palette = usePalette();
+  const ui = useUi();
   return (
     <View style={ui.section}>
       {title || trailing ? (
         <View style={ui.sectionHeader}>
-          {Icon ? <Icon size={20} color={palette.teal} strokeWidth={1.9} /> : null}
+          {Icon ? <Icon size={20} color={palette.tealInk} strokeWidth={1.9} /> : null}
           {title ? <Text accessibilityRole="header" style={ui.sectionTitle}>{title}</Text> : null}
           {trailing}
         </View>
@@ -66,6 +72,8 @@ export function BottomTabs<T extends string>({ tabs, active, onChange }: {
   active: T;
   onChange: (tab: T) => void;
 }) {
+  const palette = usePalette();
+  const ui = useUi();
   return (
     <View style={ui.tabs} accessibilityRole="tablist">
       {tabs.map(({ id, label, icon: Icon, count = 0, countLabel }) => {
@@ -81,7 +89,7 @@ export function BottomTabs<T extends string>({ tabs, active, onChange }: {
             style={[ui.tab, selected && ui.selectedTab]}
           >
             <View>
-              <Icon size={21} strokeWidth={selected ? 2.2 : 1.8} color={selected ? palette.teal : palette.muted} />
+              <Icon size={21} strokeWidth={selected ? 2.2 : 1.8} color={selected ? palette.tealInk : palette.muted} />
               {showBadge ? (
                 <View style={ui.tabBadge}>
                   <Text style={ui.tabBadgeText}>{count > 99 ? "99+" : count}</Text>
@@ -96,10 +104,11 @@ export function BottomTabs<T extends string>({ tabs, active, onChange }: {
   );
 }
 
-export const ui = StyleSheet.create({
+/** Shared control styles; event mode reuses `section` for its cards. */
+export const uiStyles = (palette: Palette) => ({
   button: { minHeight: 48, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
   disabled: { backgroundColor: palette.wash, borderWidth: 1, borderColor: palette.line },
-  primary: { backgroundColor: palette.chrome },
+  primary: { backgroundColor: palette.primary },
   kitchen: { backgroundColor: palette.green },
   /** Settles money: the only green action. */
   money: { backgroundColor: palette.success },
@@ -109,7 +118,7 @@ export const ui = StyleSheet.create({
   // Android measures weight "600" with the regular face but draws it heavier, clipping the last word
   // ("Scan pairing QR" rendered as "Scan pairing"). "700" measures and draws with the same face.
   buttonLabel: { flexShrink: 1, textAlign: "center", color: palette.ink, fontSize: 14, lineHeight: 20, fontWeight: "700" },
-  dangerLabel: { color: palette.red, fontSize: 13, lineHeight: 20 },
+  dangerLabel: { color: palette.redInk, fontSize: 13, lineHeight: 20 },
   field: { gap: 6 },
   label: { color: palette.inkSoft, fontSize: 13, lineHeight: 18, fontWeight: "600" },
   input: { minHeight: 48, borderWidth: 1, borderColor: palette.lineStrong, borderRadius: 10, backgroundColor: palette.paper, color: palette.ink, fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
@@ -123,7 +132,9 @@ export const ui = StyleSheet.create({
   tab: { flex: 1, minHeight: 52, gap: 2, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   selectedTab: { backgroundColor: palette.tealSoft },
   tabText: { color: palette.muted, fontWeight: "500", fontSize: 12, lineHeight: 17, textAlign: "center" },
-  selectedTabText: { color: palette.teal, fontWeight: "700" },
+  selectedTabText: { color: palette.tealInk, fontWeight: "700" },
   tabBadge: { position: "absolute", top: -5, left: 15, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: palette.green, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   tabBadgeText: { color: palette.inverseText, fontSize: 10, fontWeight: "700", fontVariant: tabularFigures },
-});
+} as const);
+
+const useUi = createThemedStyles(uiStyles);

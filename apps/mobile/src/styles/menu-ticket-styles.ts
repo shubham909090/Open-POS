@@ -1,6 +1,6 @@
-import { palette, tabularFigures } from "./app-style-tokens";
+import { tabularFigures, type Palette } from "./app-style-tokens";
 
-export const menuTicketStyles = {
+export const menuTicketStyles = (palette: Palette) => ({
   adjustmentFieldHeader: { minHeight: 48, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   discountUnits: { flexDirection: "row", borderRadius: 9, overflow: "hidden", backgroundColor: palette.softWash },
   discountUnit: { minWidth: 44, alignItems: "center", justifyContent: "center" },
@@ -23,12 +23,12 @@ export const menuTicketStyles = {
   ticketPanel: { flex: 1, minHeight: 0, overflow: "hidden", borderWidth: 1, borderRadius: 14, backgroundColor: palette.paper, padding: 0, gap: 0 },
   menuSearchRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   menuToolbar: { gap: 8 },
-  menuSelectedQuantity: { color: palette.white, backgroundColor: palette.teal, borderRadius: 7, overflow: "hidden", paddingHorizontal: 7, paddingVertical: 4, fontSize: 13, fontWeight: "800", fontVariant: tabularFigures },
+  menuSelectedQuantity: { color: palette.inverseText, backgroundColor: palette.teal, borderRadius: 7, overflow: "hidden", paddingHorizontal: 7, paddingVertical: 4, fontSize: 13, fontWeight: "800", fontVariant: tabularFigures },
   menuSearch: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: palette.lineStrong, borderRadius: 10, backgroundColor: palette.paper, paddingLeft: 12 },
   menuSearchInput: { flex: 1, minWidth: 0, minHeight: 48, color: palette.ink, fontSize: 15, paddingRight: 6 },
   searchClear: { minWidth: 44, alignItems: "center", justifyContent: "center" },
-  openItemButton: { flexDirection: "row", minWidth: 48, minHeight: 50, gap: 5, borderRadius: 10, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: palette.chrome },
-  openItemLabel: { fontSize: 14, fontWeight: "700", color: palette.white },
+  openItemButton: { flexDirection: "row", minWidth: 48, minHeight: 50, gap: 5, borderRadius: 10, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: palette.primary },
+  openItemLabel: { fontSize: 14, fontWeight: "700", color: palette.inverseText },
   menuEmpty: { padding: 16, borderRadius: 12, gap: 12, backgroundColor: palette.paper },
   totalText: { color: palette.ink, fontSize: 19, fontWeight: "800", fontVariant: tabularFigures },
   filterChips: { gap: 7, paddingRight: 8 },
@@ -68,7 +68,7 @@ export const menuTicketStyles = {
   menuIdentityFull: { flex: 0, width: "100%" },
   menuText: { flex: 1, minWidth: 0 },
   menuName: { fontSize: 16, fontWeight: "700", color: palette.ink, lineHeight: 21 },
-  draftSelectionText: { color: palette.teal, fontSize: 13, fontWeight: "700" },
+  draftSelectionText: { color: palette.tealInk, fontSize: 13, fontWeight: "700" },
   variantWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7, alignItems: "stretch" },
   variantChip: {
     minHeight: 48,
@@ -85,7 +85,7 @@ export const menuTicketStyles = {
     justifyContent: "center",
     backgroundColor: palette.softWash
   },
-  variantPrice: { color: palette.teal, fontWeight: "700", fontSize: 14, fontVariant: tabularFigures },
+  variantPrice: { color: palette.tealInk, fontWeight: "700", fontSize: 14, fontVariant: tabularFigures },
   formStack: { gap: 9 },
   subhead: { color: palette.muted, fontWeight: "500", fontSize: 12, marginBottom: 4 },
   ticketGuestLabel: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
@@ -130,4 +130,4 @@ export const menuTicketStyles = {
     gap: 8
   },
   sentName: { color: palette.ink, fontWeight: "700", flexShrink: 1, fontSize: 15, lineHeight: 20 },
-} as const;
+} as const);

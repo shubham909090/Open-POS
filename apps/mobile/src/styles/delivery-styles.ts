@@ -1,7 +1,8 @@
 import { StyleSheet } from "react-native";
-import { palette, tabularFigures } from "./app-style-tokens";
+import { tabularFigures } from "./app-style-tokens";
+import { createThemedStyles } from "./theme";
 
-export const deliveryStyles = StyleSheet.create({
+export const useDeliveryStyles = createThemedStyles((palette) => ({
   screen: { flex: 1, gap: 10 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 7 },
   center: { flex: 1, justifyContent: "center", alignItems: "center", gap: 14 },
@@ -10,17 +11,17 @@ export const deliveryStyles = StyleSheet.create({
   tab: { flex: 1, minHeight: 42, paddingHorizontal: 3, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   selectedTab: { backgroundColor: palette.paper },
   tabText: { color: palette.muted, fontSize: 13, textAlign: "center", lineHeight: 18, fontWeight: "600", fontVariant: tabularFigures },
-  selectedTabText: { color: palette.teal, fontWeight: "700" },
+  selectedTabText: { color: palette.tealInk, fontWeight: "700" },
   searchBox: { flex: 1, paddingLeft: 12, borderRadius: 11, borderWidth: 1, borderColor: palette.teal, backgroundColor: palette.paper },
   input: { flex: 1, minWidth: 0, fontSize: 15, color: palette.ink, minHeight: 48 },
   providers: { flexDirection: "row", gap: 6 },
   filter: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 6,
     borderWidth: 1, borderRadius: 10, padding: 5, borderColor: palette.line, backgroundColor: palette.paper },
   all: { flex: 0.65 },
-  chosen: { backgroundColor: palette.chrome, borderColor: palette.chrome },
+  chosen: { backgroundColor: palette.primary, borderColor: palette.primary },
   filterLabel: { fontSize: 14, fontWeight: "700", lineHeight: 19 },
   count: { color: palette.muted, fontSize: 13, fontWeight: "600", fontVariant: tabularFigures },
-  chosenCount: { color: palette.chromeMuted },
+  chosenCount: { color: palette.inverseMuted },
   list: { gap: 10, paddingBottom: 18 },
   empty: { marginTop: 12, paddingVertical: 24, paddingHorizontal: 15, alignItems: "center", gap: 9 },
   emptyIcon: { backgroundColor: palette.tealSoft, width: 50, height: 50, borderRadius: 15, alignItems: "center", justifyContent: "center" },
@@ -43,10 +44,10 @@ export const deliveryStyles = StyleSheet.create({
   scroll: { flexShrink: 1 },
   body: { paddingHorizontal: 18, paddingVertical: 15, gap: 13 },
   schedule: { gap: 3 },
-  pickup: { color: palette.teal, fontWeight: "700", fontSize: 14, lineHeight: 20, fontVariant: tabularFigures },
+  pickup: { color: palette.tealInk, fontWeight: "700", fontSize: 14, lineHeight: 20, fontVariant: tabularFigures },
   lineItem: { flexDirection: "row", gap: 10, paddingVertical: 10, borderBottomColor: palette.line, borderBottomWidth: 1 },
   itemTitle: { color: palette.ink, fontSize: 15, lineHeight: 21, fontWeight: "700" },
-  quantity: { fontSize: 15, fontWeight: "700", lineHeight: 21, color: palette.teal, fontVariant: tabularFigures },
+  quantity: { fontSize: 15, fontWeight: "700", lineHeight: 21, color: palette.tealInk, fontVariant: tabularFigures },
   price: { color: palette.inkSoft, fontSize: 14, lineHeight: 21, fontVariant: tabularFigures },
   note: { color: palette.greenBold, fontSize: 13, lineHeight: 19, marginTop: 4 },
   timeline: { gap: 8 },
@@ -54,4 +55,4 @@ export const deliveryStyles = StyleSheet.create({
   footer: { padding: 14, gap: 9, borderTopColor: palette.line, borderTopWidth: 1, backgroundColor: palette.softWash },
   actions: { flexDirection: "row", gap: 8 },
   action: { flex: 1, paddingHorizontal: 8 },
-});
+}));

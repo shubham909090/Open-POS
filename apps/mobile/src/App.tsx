@@ -12,7 +12,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { feedbackTiming, type SaleGroupKind } from "@gaurav-pos/shared";
 import { HubClient, type CurrentDaySummary, type DailyReportDetail, type DailyReportRow, type HubBootstrap, type HubOrder, type KdsTicket } from "./lib/hub-client";
 import { getMobileServiceViewModel } from "./lib/mobile-app-view-model";
-import { palette, styles } from "./styles/app-styles";
+import { useAppStyles, usePalette } from "./styles/app-styles";
 import { AppHeader, ConnectionBanner, DraftBar, ModeTabs, OnboardingScreen } from "./components/app-shell";
 import { PairingScannerModal } from "./components/pairing-scanner-modal";
 import { PaymentQrModal } from "./components/payment-qr-modal";
@@ -32,7 +32,9 @@ import { useTableServiceActions } from "./hooks/use-table-service-actions";
 import { useMobileUpdate } from "./hooks/use-mobile-update";
 import { useRestaurantBranding } from "./hooks/use-restaurant-branding";
 import { useTableOrderPreference } from "./components/table-screen";
-import { BrandingSettings, MobileUpdatePanel, RestaurantShortcutSettings } from "./components/settings-panels";
+import { AppearanceSettingsPanel, BrandingSettings, MobileUpdatePanel, RestaurantShortcutSettings } from "./components/settings-panels";
+import { ThemeProvider } from "./components/theme-provider";
+import { useHubAppearance } from "./hooks/use-hub-appearance";
 import {
   nextConnectionAfterDevicePairing,
   shouldShowMobileOnboarding
@@ -43,6 +45,16 @@ import { EventModeEntryCard } from "./event/event-mode-entry";
 import { loadAppMode, saveAppMode, type AppMode } from "./event/event-store";
 
 export default function App() {
+  return (
+    <ThemeProvider>
+      <AppModeSwitch />
+    </ThemeProvider>
+  );
+}
+
+function AppModeSwitch() {
+  const styles = useAppStyles();
+  const palette = usePalette();
   const [appMode, setAppMode] = useState<AppMode | null>(null);
   useEffect(() => {
     let active = true;
@@ -58,7 +70,7 @@ export default function App() {
       <SafeAreaProvider>
         <SafeAreaView style={styles.loadingShell}>
           <View style={styles.loadingShell} accessibilityRole="progressbar">
-            <ActivityIndicator size="large" color={palette.teal} />
+            <ActivityIndicator size="large" color={palette.tealInk} />
             <Text style={styles.loadingText}>Opening POS…</Text>
           </View>
         </SafeAreaView>
@@ -70,6 +82,8 @@ export default function App() {
 }
 
 function HubApp({ onEnterEventMode }: { onEnterEventMode: () => void }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
   const [initializing, setInitializing] = useState(true);
   const [hubUrl, setHubUrlState] = useState("http://192.168.1.10:3737");
   const [deviceToken, setDeviceTokenState] = useState("");
@@ -201,6 +215,7 @@ function HubApp({ onEnterEventMode }: { onEnterEventMode: () => void }) {
     return () => clearTimeout(timer);
   }, [opening, launchNotice, mobileUpdate.status, dismissLaunchNotice]);
   const restaurantBranding = useRestaurantBranding({ client, hubUrl, online: Boolean(deviceToken) && connection === "online", deviceName });
+  const hubAppearance = useHubAppearance({ client, online: Boolean(deviceToken) && connection === "online" });
   const { chooseBillPrinter } = useBillPrinterChooser({ client, setMessage });
   const {
     printHistoryBill,
@@ -316,7 +331,7 @@ function HubApp({ onEnterEventMode }: { onEnterEventMode: () => void }) {
       <SafeAreaProvider>
         <SafeAreaView style={styles.loadingShell}>
           <View style={styles.loadingShell} accessibilityRole="progressbar">
-            <ActivityIndicator size="large" color={palette.teal} />
+            <ActivityIndicator size="large" color={palette.tealInk} />
             <Text style={styles.loadingText}>{initializing ? "Opening POS app…" : "Connecting to your hub…"}</Text>
           </View>
         </SafeAreaView>
@@ -328,7 +343,7 @@ function HubApp({ onEnterEventMode }: { onEnterEventMode: () => void }) {
     <DeliveryScreen client={client} revision={deliveryRevision} />
   ) : draftLoading && mode !== "tables" ? (
     <View style={styles.loadingShell} accessibilityRole="progressbar">
-      <ActivityIndicator color={palette.green} />
+      <ActivityIndicator color={palette.greenBold} />
       <Text style={styles.muted}>Loading this table…</Text>
     </View>
   ) : (
@@ -498,6 +513,16 @@ function HubApp({ onEnterEventMode }: { onEnterEventMode: () => void }) {
                       notice={restaurantBranding.notice}
                       onPickLogo={restaurantBranding.pickLogo}
                       onSave={restaurantBranding.save}
+                    />
+                  ) : null}
+                  {deviceToken ? (
+                    <AppearanceSettingsPanel
+                      settings={hubAppearance.settings}
+                      canChange={canBill}
+                      online={connection === "online"}
+                      saving={hubAppearance.saving}
+                      error={hubAppearance.error}
+                      onChange={(next) => void hubAppearance.save(next)}
                     />
                   ) : null}
                   {deviceToken ? <RestaurantShortcutSettings branding={restaurantBranding.branding} /> : null}

@@ -93,11 +93,28 @@ export function normalisePax(value: string) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
-export function categoryToneFor(kind?: string) {
-  if (kind === "alcohol") return { icon: "A", soft: "#fef2f2", ink: "#b91c1c" };
-  if (kind === "beverage") return { icon: "B", soft: "#eff6ff", ink: "#1d4ed8" };
-  if (kind === "food") return { icon: "F", soft: "#ecfdf5", ink: "#0f766e" };
-  return { icon: "M", soft: "#f4f4f5", ink: "#52525b" };
+const CATEGORY_TONES = {
+  light: {
+    alcohol: { soft: "#fef2f2", ink: "#b91c1c" },
+    beverage: { soft: "#eff6ff", ink: "#1d4ed8" },
+    food: { soft: "#ecfdf5", ink: "#0f766e" },
+    other: { soft: "#f4f4f5", ink: "#52525b" },
+  },
+  // Dark tints with light ink, each at 7:1 or better.
+  dark: {
+    alcohol: { soft: "#3a1618", ink: "#f8b4b4" },
+    beverage: { soft: "#172447", ink: "#b4c6fc" },
+    food: { soft: "#0d2b27", ink: "#8fdccf" },
+    other: { soft: "#26262a", ink: "#d4d4d8" },
+  },
+} as const;
+
+export function categoryToneFor(kind?: string, appearance: "light" | "dark" = "light") {
+  const tones = CATEGORY_TONES[appearance];
+  if (kind === "alcohol") return { icon: "A", ...tones.alcohol };
+  if (kind === "beverage") return { icon: "B", ...tones.beverage };
+  if (kind === "food") return { icon: "F", ...tones.food };
+  return { icon: "M", ...tones.other };
 }
 
 export function approvalPayload(pin: string, reason: string, approvedBy: string) {

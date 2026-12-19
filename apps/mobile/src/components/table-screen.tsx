@@ -6,7 +6,7 @@ import { getTableDisplayState, tableDisplayLabel } from "@gaurav-pos/shared";
 
 import type { HubBootstrap } from "../lib/hub-client";
 import { filterTablesForSearch, groupTablesByFloor, type TableOrder } from "../lib/table-flow";
-import { palette, styles } from "../styles/app-styles";
+import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
 import { EmptyState } from "./app-shell";
 import { tableElapsed } from "../lib/table-presentation";
 import { formatRupees } from "../lib/mobile-format";
@@ -39,6 +39,7 @@ export function useTableOrderPreference() {
 }
 
 export function TableOrderToggle({ order, onChange }: { order: TableOrder; onChange: (order: TableOrder) => void }) {
+  const styles = useAppStyles();
   return (
     <View style={styles.orderSegmented} accessibilityRole="radiogroup" accessibilityLabel="Table order">
       {(["name", "custom"] as const).map((entry) => (
@@ -73,6 +74,9 @@ function TablePicker({
   onTableOrderChange: (order: TableOrder) => void;
   onSelectTable: (tableId: string) => void;
 }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
+  const inputColors = useInputColors();
   const [gridWidth, setGridWidth] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<TableFilter>("all");
@@ -96,13 +100,13 @@ function TablePicker({
             const selected = key === filter;
             const color =
               key === "running"
-                ? palette.green
+                ? palette.greenInk
                 : key === "bill_printed"
-                  ? palette.blueBill
+                  ? palette.blueBillInk
                   : key === "needs_attention"
-                    ? palette.red
+                    ? palette.redInk
                     : key === "free"
-                      ? palette.teal
+                      ? palette.tealInk
                       : palette.ink;
             return (
               <Pressable
@@ -113,7 +117,7 @@ function TablePicker({
                 onPress={() => setFilter(key)}
                 style={[styles.tableFilter, selected && styles.tableFilterActive]}
               >
-                <Text style={[styles.tableCount, { color: selected ? palette.white : color }]}>{counts[key]}</Text>
+                <Text style={[styles.tableCount, { color: selected ? palette.inverseText : color }]}>{counts[key]}</Text>
                 <Text style={[styles.tableFilterLabel, selected && styles.tableFilterLabelActive]}>{label}</Text>
               </Pressable>
             );
@@ -129,7 +133,7 @@ function TablePicker({
                 accessibilityLabel="Find table or floor"
                 placeholder="Table or floor"
                 autoCorrect={false}
-                placeholderTextColor={palette.muted}
+                {...inputColors}
                 style={styles.menuSearchInput}
                 value={query}
                 onChangeText={setQuery}
@@ -143,7 +147,7 @@ function TablePicker({
             </View>
           ) : null}
           {loading && !activeTables.length ? <Text style={styles.muted} accessibilityLiveRegion="polite">Loading tables…</Text> : null}
-          {loading ? <ActivityIndicator color={palette.teal} accessibilityLabel="Refreshing tables" /> : null}
+          {loading ? <ActivityIndicator color={palette.tealInk} accessibilityLabel="Refreshing tables" /> : null}
           {activeTables.length > 1 ? <TableOrderToggle order={tableOrder} onChange={onTableOrderChange} /> : null}
         </View>
       ) : null}
@@ -203,6 +207,7 @@ function TableTile({
   selected: boolean;
   onSelectTable: (tableId: string) => void;
 }) {
+  const styles = useAppStyles();
   const state = getTableDisplayState(table);
   const elapsed = tableElapsed(table);
   const live = state !== "free";
