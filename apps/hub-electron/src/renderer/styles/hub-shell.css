@@ -19,8 +19,10 @@
 .side-rail {
   position: sticky; top: 0; align-self: start; display: flex; flex-direction: column;
   width: 208px; height: 100dvh; padding: 16px 12px 12px; gap: 18px;
-  background: var(--chrome); color: var(--chrome-text); box-shadow: inset -1px 0 var(--chrome-line);
+  background: var(--chrome); color: var(--chrome-text);
 }
+/* In dark the rail is nearly the page colour, so an edge separates them. */
+:root[data-appearance="dark"] .side-rail { box-shadow: inset -1px 0 var(--chrome-line); }
 .side-rail :focus-visible { outline-color: var(--chrome-focus); box-shadow: none; }
 .workspace-brand { display: flex; align-items: center; min-height: 38px; padding: 0 0 0 2px; gap: 9px; }
 .workspace-mark {

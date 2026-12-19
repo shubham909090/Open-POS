@@ -44,7 +44,8 @@
 .order-panel-tabs button:hover:not(:disabled) { background: var(--chrome-line); color: var(--chrome-text); }
 .order-panel-tabs button.active { background: var(--chrome-selected); color: var(--chrome-selected-accent); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
 .order-panel-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, currentColor 18%, transparent); font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.order-panel-tabs button.active .order-panel-count { background: var(--chrome-selected-accent); color: var(--chrome-selected); }
+.order-panel-tabs button.active .order-panel-count { background: var(--chrome-selected-accent); color: var(--on-fill); }
+:root[data-appearance="dark"] .order-panel-tabs button.active .order-panel-count { color: var(--chrome-selected); }
 
 .order-modal-actions { display: flex; justify-content: flex-end; gap: 4px; }
 .order-header-icon { width: 36px; min-height: 36px; padding: 0; border-radius: 8px; background: transparent; color: var(--chrome-muted); box-shadow: none; }

@@ -21,7 +21,8 @@ export const useDeliveryStyles = createThemedStyles((palette) => ({
   chosen: { backgroundColor: palette.primary, borderColor: palette.primary },
   filterLabel: { fontSize: 14, fontWeight: "700", lineHeight: 19 },
   count: { color: palette.muted, fontSize: 13, fontWeight: "600", fontVariant: tabularFigures },
-  chosenCount: { color: palette.inverseMuted },
+  // Dark mode puts the chosen chip on the mid-tone primary, where muted white is too faint.
+  chosenCount: { color: palette.appearance === "dark" ? palette.inverseText : palette.inverseMuted },
   list: { gap: 10, paddingBottom: 18 },
   empty: { marginTop: 12, paddingVertical: 24, paddingHorizontal: 15, alignItems: "center", gap: 9 },
   emptyIcon: { backgroundColor: palette.tealSoft, width: 50, height: 50, borderRadius: 15, alignItems: "center", justifyContent: "center" },
