@@ -14,7 +14,7 @@ import { DomainError } from "../errors.js";
 import { renderBillTicketForPrint, type BillTicket } from "../tickets.js";
 import { calculateAlcoholUsageForItems, type AlcoholUsage } from "./alcohol-usage.js";
 import type { BillModificationSnapshot } from "./bill-modification-audit.js";
-import { calculateDiscountPaise } from "./billing-calculations.js";
+import { applyRequestedDiscounts, recalculateDiscounts } from "./bill-discounts.js";
 import type {
   BillRow,
   BillTotals,
@@ -220,8 +220,10 @@ export function reviseBill(ctx: BillActionContext, billId: string, input: Revise
     ]);
     const changes = ctx.applyOrderItemDiff(order.id, normalizedItems, previousItems, menuById, now, true);
     const tickets = ctx.createKotsForChanges(order, table, changes, now, false, false, input.managerApproval.reason);
-    const totals = ctx.calculateBillTotals(ctx.getOrderItems(order.id).filter((item) => item.quantity > 0));
-    const finalTotalPaise = Math.max(0, totals.totalPaise - bill.discount_paise + bill.tip_paise);
+    const billedItems = ctx.getOrderItems(order.id).filter((item) => item.quantity > 0);
+    const totals = ctx.calculateBillTotals(billedItems);
+    const { discountPaise, discountsJson } = recalculateDiscounts(bill, billedItems, totals.totalPaise);
+    const finalTotalPaise = Math.max(0, totals.totalPaise - discountPaise + bill.tip_paise);
     const revisionNumber = (bill.revision_number ?? 1) + 1;
 
     ctx.orm
@@ -230,6 +232,8 @@ export function reviseBill(ctx: BillActionContext, billId: string, input: Revise
         subtotalPaise: totals.subtotalPaise,
         taxPaise: totals.taxPaise,
         totalPaise: totals.totalPaise,
+        discountPaise,
+        discountsJson,
         finalTotalPaise,
         taxBreakdownJson: JSON.stringify(totals.taxBreakdown),
         revisionNumber,
@@ -240,7 +244,7 @@ export function reviseBill(ctx: BillActionContext, billId: string, input: Revise
     ctx.orm.update(orders).set({ status: "billed", updatedAt: now }).where(eq(orders.id, order.id)).run();
     ctx.orm.update(restaurantTables).set({ status: "billed" }).where(eq(restaurantTables.id, table.id)).run();
     ctx.recordBillRevision(billId, revisionNumber, totals, input.managerApproval.reason, input.managerApproval.approvedBy, now, {
-      discountPaise: bill.discount_paise,
+      discountPaise,
       tipPaise: bill.tip_paise,
       finalTotalPaise
     });
@@ -297,7 +301,7 @@ export function editHistoryBill(ctx: BillActionContext, billId: string, input: H
     const activeItems = ctx.getOrderItems(order.id).filter((item) => item.quantity > 0 && item.status !== "cancelled");
     if (activeItems.length === 0) throw new DomainError("History bill edit needs at least one item");
     const totals = ctx.calculateBillTotals(activeItems);
-    const discountPaise = input.discountValue === undefined ? bill.discount_paise : calculateDiscountPaise(totals.totalPaise, input);
+    const { discountPaise, discountsJson } = applyRequestedDiscounts(bill, activeItems, totals.totalPaise, input);
     const tipPaise = input.tipPaise === undefined ? bill.tip_paise : input.tipPaise;
     const finalTotalPaise = Math.max(0, totals.totalPaise - discountPaise + tipPaise);
     const revisionNumber = (bill.revision_number ?? 1) + 1;
@@ -313,6 +317,7 @@ export function editHistoryBill(ctx: BillActionContext, billId: string, input: H
         taxPaise: totals.taxPaise,
         totalPaise: totals.totalPaise,
         discountPaise,
+        discountsJson,
         tipPaise,
         finalTotalPaise,
         taxBreakdownJson: JSON.stringify(totals.taxBreakdown),

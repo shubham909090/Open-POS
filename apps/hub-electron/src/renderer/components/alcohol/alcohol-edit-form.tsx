@@ -2,7 +2,7 @@ import { AlcoholNumberField } from "./alcohol-number-field.js";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Plus, Save, X } from "lucide-react";
-import { hubApi, type ProductionUnit } from "../../hub-api.js";
+import { hubApi, type AlcoholStorageRow, type ProductionUnit } from "../../hub-api.js";
 import { type NoticeSetter, messageOf, rupeesToPaise } from "../../lib/format.js";
 import {
   buildEditableAlcoholVariants,
@@ -22,7 +22,7 @@ export function AlcoholEditForm({
   setNotice,
 }: {
   item: AlcoholItem;
-  plainLiquors: AlcoholItem[];
+  plainLiquors: AlcoholStorageRow[];
   units: ProductionUnit[];
   onCancel: () => void;
   onSaved: () => Promise<void>;
@@ -49,6 +49,8 @@ export function AlcoholEditForm({
       mlPerUnit: String(entry.ml_per_unit),
     })),
   );
+  // An event liquor that pours from the bar's bottles keeps their size.
+  const sharedBottles = Boolean(item.stock_item_id);
   const availableLiquors = plainLiquors.filter(
     (liquor) => liquor.id !== item.id,
   );
@@ -201,8 +203,8 @@ export function AlcoholEditForm({
         <>
           <div className="alcohol-form-groups alcohol-edit-groups">
             <fieldset><legend>Bottle sizes</legend>
-              <AlcoholNumberField label="Large" unit="ml" aria-label="Large ml" value={largeMl} onChange={(event) => setLargeMl(event.target.value)} />
-              <AlcoholNumberField label="Small" unit="ml" aria-label="Small ml" value={smallMl} onChange={(event) => setSmallMl(event.target.value)} />
+              <AlcoholNumberField label="Large" unit="ml" aria-label="Large ml" disabled={sharedBottles} value={largeMl} onChange={(event) => setLargeMl(event.target.value)} />
+              <AlcoholNumberField label="Small" unit="ml" aria-label="Small ml" disabled={sharedBottles} value={smallMl} onChange={(event) => setSmallMl(event.target.value)} />
             </fieldset>
           </div>
           <fieldset className="alcohol-variants-fieldset"><legend>Menu variants</legend>

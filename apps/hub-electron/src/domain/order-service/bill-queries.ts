@@ -14,6 +14,7 @@ const billSelection = {
   tax_paise: bills.taxPaise,
   total_paise: bills.totalPaise,
   discount_paise: bills.discountPaise,
+  discounts_json: bills.discountsJson,
   tip_paise: bills.tipPaise,
   final_total_paise: bills.finalTotalPaise,
   tax_breakdown_json: bills.taxBreakdownJson,

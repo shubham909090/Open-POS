@@ -6,13 +6,17 @@ import { ScrollView, Text, TextInput, View } from "react-native";
 import { Minus, Pencil, Plus, Printer, Search, X } from "lucide-react-native";
 import { Pressable } from "./pressable";
 import {
+  discountEntriesOf,
   formatPosDateTime,
   groupPaymentsForDisplay,
+  listBillCategories,
+  readDiscountEntries,
   type HistoryEditBillInput,
   type HistoryEditSaveMode,
   type PaymentMethod,
 } from "@gaurav-pos/shared";
 
+import type { HistoryEditDiscounts, HistoryEditPayloadItem } from "../hooks/use-billing-history-actions";
 import { getBillingHistoryViewModel } from "../lib/billing-history";
 import type { CurrentDaySummary, DailyReportDetail, DailyReportRow, HubBootstrap } from "../lib/hub-client";
 import { amountInputToPaise, formatRupees, isValidAmountInput, paiseToRupeeInput } from "../lib/mobile-format";
@@ -48,6 +52,7 @@ function BillingHistoryPanel({
     masterPin: string,
     saveMode: HistoryEditSaveMode,
     payments: HistoryEditBillInput["payments"],
+    discounts?: HistoryEditDiscounts,
   ) => Promise<boolean> | boolean;
   onSelectHistoryDay: (posDayId: string | null) => void;
 }) {
@@ -88,7 +93,15 @@ function BillingHistoryPanel({
     ? menuItems.filter((item) => item.name.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 8)
     : [];
   const itemTotal = editItems.reduce((total, item) => total + Math.max(0, item.quantity) * item.unitPricePaise, 0);
-  const editTotal = Math.max(0, itemTotal - (editingBill?.discountPaise ?? 0) + (editingBill?.tipPaise ?? 0));
+  // The saved discounts follow the edited items, the same way the Hub works them out.
+  const editDiscount = editingBill?.discounts
+    ? readDiscountEntries(
+        discountEntriesOf(editingBill.discounts),
+        listBillCategories(editItems.map((item) => ({ sale_group_id: item.saleGroupId, unit_price_paise: item.unitPricePaise, quantity: item.quantity }))),
+        itemTotal,
+      )
+    : null;
+  const editTotal = Math.max(0, itemTotal - (editDiscount?.discountPaise ?? editingBill?.discountPaise ?? 0) + (editingBill?.tipPaise ?? 0));
   const paymentTotal = editPayments.reduce((total, payment) => total + amountInputToPaise(payment.amount), 0);
   const paymentsValid = editPayments.every((payment) => isValidAmountInput(payment.amount));
   const paymentsMatch = editingBill?.isNc || (paymentsValid && paymentTotal === editTotal);
@@ -202,6 +215,7 @@ function BillingHistoryPanel({
         editPayments
           .map(({ amount, ...payment }) => ({ ...payment, amountPaise: amountInputToPaise(amount) }))
           .filter((payment) => payment.amountPaise > 0),
+        editDiscount?.request,
       );
       if (saved !== false) setEditingBill(null);
       else setSaveFailed(true);
@@ -600,10 +614,6 @@ function BillingHistoryPanel({
 }
 
 export { BillingHistoryPanel };
-
-type HistoryEditPayloadItem =
-  | { orderItemId?: string; menuItemId: string; menuItemVariantId?: string; quantity: number }
-  | { orderItemId?: string; openName: string; openPricePaise: number; saleGroupId: string; productionUnitId?: string | null; quantity: number };
 
 type HistoryEditItem = {
   key: string;

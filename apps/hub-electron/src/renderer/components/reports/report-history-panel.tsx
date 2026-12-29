@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { printOutcome, type HistoryEditSaveMode } from "@gaurav-pos/shared";
+import { discountEntriesOf, listBillCategories, printOutcome, readDiscountEntries, type DiscountEntries, type HistoryEditSaveMode } from "@gaurav-pos/shared";
 import { hubApi, type BillPrinterSlot, type MenuItem, type PrintProcessSummary } from "../../hub-api.js";
 import { messageOf } from "../../lib/format.js";
 import { openHubSection } from "../setup/settings-workspace.js";
@@ -25,8 +25,7 @@ function ReportHistoryPanel({
   const [billLimit, setBillLimit] = useState(DETAIL_PAGE_SIZE);
   const [editingBill, setEditingBill] = useState<HistoryBill | null>(null);
   const [editItems, setEditItems] = useState<HistoryEditItem[]>([]);
-  const [editDiscountType, setEditDiscountType] = useState<"amount" | "percent">("amount");
-  const [editDiscount, setEditDiscount] = useState("0");
+  const [discountEntries, setDiscountEntries] = useState<DiscountEntries>({});
   const [editTip, setEditTip] = useState("0");
   const [editPayments, setEditPayments] = useState<Record<HistoryPaymentMethod, string>>({ cash: "0", upi: "0", card: "0", online: "0" });
   const [editPaymentReference, setEditPaymentReference] = useState("");
@@ -60,8 +59,7 @@ function ReportHistoryPanel({
           saveMode: input.saveMode,
           customerName: editCustomerName.trim(),
           masterApproval: { pin: masterPin, reason: "Owner history edit", approvedBy: "owner" },
-          discountType: editDiscountType,
-          discountValue: editDiscountType === "percent" ? Number(editDiscount || 0) : Math.round(Number(editDiscount || 0) * 100),
+          ...editDiscount.request,
           tipPaise: Math.round(Number(editTip || 0) * 100),
           payments: input.bill.isNc
             ? undefined
@@ -116,9 +114,14 @@ function ReportHistoryPanel({
     : [];
   const searchedMenuIds = searchedMenu.map((item) => item.id).join("|");
   const editTotal = editItems.reduce((total, item) => total + Math.max(0, item.quantity) * item.unitPricePaise, 0);
-  const editDiscountPaise = editDiscountType === "percent" ? Math.round((editTotal * Math.min(100, Number(editDiscount || 0))) / 100) : Math.round(Number(editDiscount || 0) * 100);
+  const editDiscount = readDiscountEntries(discountEntries, listBillCategories(editItems.map((item) => ({
+    sale_group_id: item.saleGroupId,
+    sale_group_name_snapshot: bootstrap.data?.saleGroups?.find((group) => group.id === item.saleGroupId)?.name,
+    unit_price_paise: item.unitPricePaise,
+    quantity: item.quantity
+  }))), editTotal);
   const editTipPaise = Math.round(Number(editTip || 0) * 100);
-  const editFinalTotal = Math.max(0, editTotal - editDiscountPaise + editTipPaise);
+  const editFinalTotal = Math.max(0, editTotal - editDiscount.discountPaise + editTipPaise);
   const editPaymentTotalPaise = PAYMENT_METHODS.reduce((total, method) => total + Math.round(Number(editPayments[method] || 0) * 100), 0);
   const editPaymentRemainingPaise = Math.max(0, editFinalTotal - editPaymentTotalPaise);
   const editPaymentOverPaise = Math.max(0, editPaymentTotalPaise - editFinalTotal);
@@ -130,8 +133,7 @@ function ReportHistoryPanel({
     setEditError(null);
     setMasterPin("");
     setSearch("");
-    setEditDiscountType("amount");
-    setEditDiscount(String((bill.discountPaise ?? 0) / 100));
+    setDiscountEntries(discountEntriesOf(bill.discounts ?? [{ saleGroupId: null, discountType: "amount", discountValue: bill.discountPaise ?? 0 }]));
     setEditTip(String((bill.tipPaise ?? 0) / 100));
     const nextPayments: Record<HistoryPaymentMethod, string> = { cash: "0", upi: "0", card: "0", online: "0" };
     for (const payment of bill.payments ?? []) {
@@ -242,7 +244,6 @@ function ReportHistoryPanel({
         <ReportHistoryEditModal
           bill={editingBill}
           editItems={editItems}
-          editDiscountType={editDiscountType}
           editDiscount={editDiscount}
           editTip={editTip}
           editPayments={editPayments}
@@ -254,7 +255,6 @@ function ReportHistoryPanel({
           searchedMenu={searchedMenu}
           historySearchKeyboard={historySearchKeyboard}
           editTotal={editTotal}
-          editDiscountPaise={editDiscountPaise}
           editTipPaise={editTipPaise}
           editFinalTotal={editFinalTotal}
           editPaymentTotalPaise={editPaymentTotalPaise}
@@ -263,8 +263,7 @@ function ReportHistoryPanel({
           historyPaymentExact={historyPaymentExact}
           canSaveEdit={canSaveEdit}
           historyEditPending={historyEdit.isPending}
-          setEditDiscountType={setEditDiscountType}
-          setEditDiscount={setEditDiscount}
+          setDiscountEntries={setDiscountEntries}
           setEditTip={setEditTip}
           setEditPayments={setEditPayments}
           setEditPaymentReference={setEditPaymentReference}

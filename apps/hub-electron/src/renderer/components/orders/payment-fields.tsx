@@ -53,16 +53,3 @@ export function PaymentFields({ payments, setPayments, fillFull, fillRemaining, 
     </div>
   );
 }
-
-export function DiscountTypeControl({ value, onChange, label = "Discount type" }: {
-  value: "amount" | "percent";
-  onChange: (value: "amount" | "percent") => void;
-  label?: string;
-}) {
-  return (
-    <span className="discount-type-control" role="group" aria-label={label}>
-      <button type="button" aria-pressed={value === "amount"} onClick={() => onChange("amount")} aria-label={`${label}: rupees`}>₹</button>
-      <button type="button" aria-pressed={value === "percent"} onClick={() => onChange("percent")} aria-label={`${label}: percent`}>%</button>
-    </span>
-  );
-}

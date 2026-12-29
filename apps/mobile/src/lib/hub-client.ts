@@ -12,6 +12,7 @@ import type {
   HubBootstrap,
   HubDeviceSession,
   HubOrder,
+  SettleBillInput,
   HubRealtimeEvent,
   KdsTicket,
   ManagerApprovalPayload,
@@ -29,6 +30,7 @@ export type {
   HubBootstrap,
   HubDeviceSession,
   HubOrder,
+  SettleBillInput,
   HubRealtimeEvent,
   KdsTicket,
   ManagerApprovalPayload,
@@ -301,12 +303,7 @@ export class HubClient {
 
   async settleBill(
     billId: string,
-    input: {
-      discountType: "amount" | "percent";
-      discountValue: number;
-      tipPaise: number;
-      payments: Array<{ method: "cash" | "upi" | "card" | "online"; amountPaise: number; reference?: string }>;
-    },
+    input: SettleBillInput,
     options: RequestOptions = {}
   ): Promise<{ billId: string; status: string; remainingPaise: number }> {
     return this.request(`/bills/${billId}/settle`, {

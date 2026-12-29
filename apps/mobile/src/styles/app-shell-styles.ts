@@ -46,6 +46,8 @@ export const appShellStyles = (palette: Palette) => ({
   pairCodeButton: { minHeight: 48, minWidth: 84 },
   pairCodeInput: { letterSpacing: 3, fontWeight: "700", fontVariant: tabularFigures },
   banner: { flexDirection: "row", alignItems: "center", backgroundColor: palette.chromeRaised, borderRadius: 11, paddingLeft: 14, paddingRight: 8, minHeight: 44, gap: 8 },
+  eventMenuStrip: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, minHeight: 32, paddingHorizontal: 14, backgroundColor: palette.amberSoft },
+  eventMenuText: { flexShrink: 1, color: palette.amberBold, fontSize: 13, fontWeight: "700", lineHeight: 19 },
   serviceFeedback: { marginHorizontal: 14, marginTop: 12 },
   bannerText: { color: palette.chromeText, fontSize: 13, fontWeight: "500", lineHeight: 19, paddingVertical: 9 },
   bannerMeta: { color: palette.chromeMuted, fontSize: 12, fontWeight: "600" },

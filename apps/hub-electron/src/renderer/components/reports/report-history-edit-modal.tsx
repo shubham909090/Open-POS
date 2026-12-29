@@ -1,7 +1,8 @@
 import { type Dispatch, type KeyboardEventHandler, type SetStateAction, type PointerEvent } from "react";
-import { formatInr } from "@gaurav-pos/shared";
+import { billDiscountLabel, formatInr, type DiscountEntries, type readDiscountEntries } from "@gaurav-pos/shared";
 import { type MenuItem } from "../../hub-api.js";
-import { DiscountTypeControl, PaymentFields, PAYMENT_LABELS } from "../orders/payment-fields.js";
+import { DiscountFields } from "../orders/discount-fields.js";
+import { PaymentFields, PAYMENT_LABELS } from "../orders/payment-fields.js";
 import { Dialog } from "../ui/dialog.js";
 import { type HistoryBill } from "./report-history-table.js";
 
@@ -35,7 +36,6 @@ type HistorySearchKeyboard = {
 function ReportHistoryEditModal({
   bill,
   editItems,
-  editDiscountType,
   editDiscount,
   editTip,
   editPayments,
@@ -47,7 +47,6 @@ function ReportHistoryEditModal({
   searchedMenu,
   historySearchKeyboard,
   editTotal,
-  editDiscountPaise,
   editTipPaise,
   editFinalTotal,
   editPaymentTotalPaise,
@@ -56,8 +55,7 @@ function ReportHistoryEditModal({
   historyPaymentExact,
   canSaveEdit,
   historyEditPending,
-  setEditDiscountType,
-  setEditDiscount,
+  setDiscountEntries,
   setEditTip,
   setEditPayments,
   setEditPaymentReference,
@@ -74,8 +72,7 @@ function ReportHistoryEditModal({
 }: {
   bill: HistoryBill;
   editItems: HistoryEditItem[];
-  editDiscountType: "amount" | "percent";
-  editDiscount: string;
+  editDiscount: ReturnType<typeof readDiscountEntries>;
   editTip: string;
   editPayments: Record<HistoryPaymentMethod, string>;
   editPaymentReference: string;
@@ -86,7 +83,6 @@ function ReportHistoryEditModal({
   searchedMenu: MenuItem[];
   historySearchKeyboard: HistorySearchKeyboard;
   editTotal: number;
-  editDiscountPaise: number;
   editTipPaise: number;
   editFinalTotal: number;
   editPaymentTotalPaise: number;
@@ -95,8 +91,7 @@ function ReportHistoryEditModal({
   historyPaymentExact: boolean;
   canSaveEdit: boolean;
   historyEditPending: boolean;
-  setEditDiscountType: Dispatch<SetStateAction<"amount" | "percent">>;
-  setEditDiscount: Dispatch<SetStateAction<string>>;
+  setDiscountEntries: Dispatch<SetStateAction<DiscountEntries>>;
   setEditTip: Dispatch<SetStateAction<string>>;
   setEditPayments: Dispatch<SetStateAction<Record<HistoryPaymentMethod, string>>>;
   setEditPaymentReference: Dispatch<SetStateAction<string>>;
@@ -113,12 +108,12 @@ function ReportHistoryEditModal({
 }) {
   const lineCount = editItems.filter((item) => item.quantity > 0).length;
   const change = editFinalTotal - bill.finalTotalPaise;
-  const invalidDiscount = !validAmount(editDiscount)
-    || (editDiscountType === "percent" ? Number(editDiscount) > 100 : editDiscountPaise > editTotal);
+  const badDiscount = editDiscount.rows.find((row) => !row.valid || row.tooLarge);
+  const invalidDiscount = Boolean(badDiscount);
   const invalidTip = !validAmount(editTip);
   const invalidPayment = !bill.isNc && PAYMENT_METHODS.find((method) => !validAmount(editPayments[method]));
-  const amountError = invalidDiscount
-    ? editDiscountType === "percent" ? "Use a discount from 0 to 100%." : "Enter a discount between zero and the subtotal."
+  const amountError = badDiscount
+    ? badDiscount.discountType === "percent" ? "Use a discount from 0 to 100%." : `Enter a discount between zero and the ${badDiscount.category ? `${badDiscount.category} total` : "subtotal"}.`
     : invalidTip ? "Enter a non-negative tip with up to two decimal places."
       : invalidPayment ? `Enter a non-negative ${PAYMENT_LABELS[invalidPayment]} amount with up to two decimal places.` : null;
   const saveHint = !lineCount ? "Add at least one item to save." : amountError
@@ -137,10 +132,10 @@ function ReportHistoryEditModal({
             <span>Subtotal</span>
             <strong>{formatInr(editTotal)}</strong>
           </div>
-          {!invalidDiscount && editDiscountPaise > 0 ? <div>
-            <span>Discount</span>
-            <strong>{formatInr(editDiscountPaise)}</strong>
-          </div> : null}
+          {!invalidDiscount ? editDiscount.discounts.map((line) => <div key={line.saleGroupId}>
+            <span>{billDiscountLabel(line)}</span>
+            <strong>{formatInr(line.amountPaise)}</strong>
+          </div>) : null}
           {!invalidTip && editTipPaise > 0 ? <div>
             <span>Tip</span>
             <strong>{formatInr(editTipPaise)}</strong>
@@ -167,14 +162,8 @@ function ReportHistoryEditModal({
                 placeholder="Customer name, optional"
               />
             </label>
-            <div className="adjust-grid">
-              <label>
-                Discount
-                <span className="split-input">
-                  <DiscountTypeControl value={editDiscountType} onChange={setEditDiscountType} label="History discount type" />
-                  <input aria-label="History discount amount" aria-invalid={invalidDiscount} value={editDiscount} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setEditDiscount(event.target.value)} inputMode="decimal" />
-                </span>
-              </label>
+            <div className={editDiscount.rows.length > 1 ? "adjust-grid split" : "adjust-grid"}>
+              <DiscountFields rows={editDiscount.rows} setEntries={setDiscountEntries} labelPrefix="History " />
               <label>
                 Tip
                 <input aria-label="History tip amount" aria-invalid={invalidTip} value={editTip} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setEditTip(event.target.value)} inputMode="decimal" />

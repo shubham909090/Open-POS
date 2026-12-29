@@ -19,7 +19,24 @@ export function deductAlcoholStockForPaidBill(orm: HubOrm, db: SqliteDatabase, b
   if (existing) return;
 
   const usage = calculateAlcoholUsageForItems(listOrderItems(orm, orderId).filter((item) => item.quantity > 0 && item.status !== "cancelled"));
-  applyAlcoholUsage(db, orm, billId, usage, "bill_settlement");
+  applyAlcoholUsage(db, orm, billId, onSharedStock(db, usage), "bill_settlement");
+}
+
+/** Counts what an event's liquor used against the bottles it shares with the normal bar. */
+function onSharedStock(db: SqliteDatabase, usage: AlcoholUsage): AlcoholUsage {
+  const rows = db.prepare("SELECT menu_item_id, stock_item_id FROM alcohol_profiles WHERE stock_item_id IS NOT NULL").all() as Array<{ menu_item_id: string; stock_item_id: string }>;
+  const stockItems = new Map(rows.map((row) => [row.menu_item_id, row.stock_item_id]));
+  const shared: AlcoholUsage = new Map();
+  for (const [menuItemId, amount] of usage) {
+    const id = stockItems.get(menuItemId) ?? menuItemId;
+    const current = shared.get(id) ?? { largeMl: 0, largeBottles: 0, smallBottles: 0 };
+    shared.set(id, {
+      largeMl: current.largeMl + amount.largeMl,
+      largeBottles: current.largeBottles + amount.largeBottles,
+      smallBottles: current.smallBottles + amount.smallBottles
+    });
+  }
+  return shared;
 }
 
 export function calculatePendingAlcoholUsage(db: SqliteDatabase): AlcoholUsage {
@@ -35,10 +52,12 @@ export function calculatePendingAlcoholUsage(db: SqliteDatabase): AlcoholUsage {
          AND COALESCE(b.status, 'pending') != 'paid'`
     )
     .all() as OrderItemRow[];
-  return calculateAlcoholUsageForItems(rows);
+  return onSharedStock(db, calculateAlcoholUsageForItems(rows));
 }
 
-export function applyAlcoholUsageDeltaForHistoryEdit(orm: HubOrm, db: SqliteDatabase, billId: string, before: AlcoholUsage, after: AlcoholUsage): void {
+export function applyAlcoholUsageDeltaForHistoryEdit(orm: HubOrm, db: SqliteDatabase, billId: string, usedBefore: AlcoholUsage, usedAfter: AlcoholUsage): void {
+  const before = onSharedStock(db, usedBefore);
+  const after = onSharedStock(db, usedAfter);
   const menuItemIds = new Set([...before.keys(), ...after.keys()]);
   for (const menuItemId of menuItemIds) {
     const oldUsage = before.get(menuItemId) ?? { largeMl: 0, largeBottles: 0, smallBottles: 0 };

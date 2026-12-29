@@ -46,6 +46,8 @@ export interface BillTicket {
   taxPaise: number;
   totalPaise: number;
   discountPaise?: number;
+  /** The lines that make up discountPaise. */
+  discounts?: Array<{ label: string; amountPaise: number }>;
   tipPaise?: number;
   finalTotalPaise?: number;
   createdAt: string;
@@ -484,7 +486,10 @@ function buildBillTicketLines(ticket: BillTicket): TicketLine[] {
     ...sectionLines(renderMoneyLine("Total", ticket.totalPaise, totalsWidth), "totals")
   ];
 
-  if (ticket.showDiscountTip !== false && ticket.discountPaise) lines.push(...sectionLines(renderMoneyLine("Discount", -ticket.discountPaise, totalsWidth), "totals"));
+  if (ticket.showDiscountTip !== false && ticket.discountPaise) {
+    const discounts = ticket.discounts?.length ? ticket.discounts : [{ label: "Discount", amountPaise: ticket.discountPaise }];
+    lines.push(...sectionLines(discounts.map((discount) => renderMoneyLine(discount.label, -discount.amountPaise, totalsWidth)), "totals"));
+  }
   if (ticket.showDiscountTip !== false && ticket.tipPaise) lines.push(...sectionLines(renderMoneyLine("Tip", ticket.tipPaise, totalsWidth), "totals"));
   if (ticket.finalTotalPaise && ticket.finalTotalPaise !== ticket.totalPaise) {
     lines.push(...sectionLines(renderMoneyLine("Final", ticket.finalTotalPaise, totalsWidth), "totals"));

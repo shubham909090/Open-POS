@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DishesCard } from "../renderer/components/setup/dishes-card.js";
 import { AlcoholItemsPanel } from "../renderer/components/alcohol/alcohol-items-panel.js";
-import type { AlcoholCatalog, Bootstrap, MenuItem } from "../renderer/hub-api.js";
+import { hubApi, type AlcoholCatalog, type Bootstrap, type MenuItem } from "../renderer/hub-api.js";
 
 function fixture(): Bootstrap {
   const base: MenuItem = { id: "dal", name: "Dal Fry", price_paise: 20000, production_unit_id: null, production_unit_name: null, sale_group_id: "food", sale_group_name: "Food", sale_group_kind: "food", ticket_label: "KOT", active: false };
@@ -16,16 +16,12 @@ function fixture(): Bootstrap {
 }
 
 describe("catalog status views", () => {
-  afterEach(cleanup);
-  it("shows active dishes by default and isolates disabled dishes", () => {
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  it("shows active dishes by default and isolates disabled dishes", async () => {
     const bootstrap = fixture();
-    const dishes = bootstrap.menuItems.filter((item) => item.sale_group_kind !== "alcohol");
-    render(<DishesCard bootstrap={bootstrap} rawSetupDishItems={dishes} setupDishItems={dishes}
-      dishListSearch="" setDishListSearch={vi.fn()} dishName="" setDishName={vi.fn()} dishPrice="" setDishPrice={vi.fn()}
-      dishUnit="" setDishUnit={vi.fn()} dishGroup="sg-food" setDishGroup={vi.fn()} dishSaleGroups={bootstrap.saleGroups}
-      dishPricePaise={0} createDishPending={false} importDishesPending={false} dishImportResult={null}
-      onCreateDish={vi.fn()} onImportDishes={vi.fn()} invalidate={vi.fn()} setNotice={vi.fn()} requestManagerApproval={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Dishes.*Open/ }));
+    vi.spyOn(hubApi, "menuItems").mockResolvedValue(bootstrap.menuItems);
+    render(<QueryClientProvider client={new QueryClient()}><DishesCard bootstrap={bootstrap} setNotice={vi.fn()} requestManagerApproval={vi.fn()} /></QueryClientProvider>);
+    expect(await screen.findByText("1 active dishes")).toBeTruthy();
     expect(screen.queryByText("Dal Fry")).toBeNull();
     expect(screen.getByText("Paneer Tikka")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Disabled (1)" }));

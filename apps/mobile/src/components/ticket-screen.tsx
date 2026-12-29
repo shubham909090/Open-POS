@@ -6,7 +6,7 @@ import { ArrowRight, Minus, Plus, StickyNote, Users } from "lucide-react-native"
 import { Pressable } from "./pressable";
 import { formatItemPunch, type OrderItemInput } from "@gaurav-pos/shared";
 
-import type { HubBootstrap, HubOrder } from "../lib/hub-client";
+import type { HubBootstrap, HubOrder, SettleBillInput } from "../lib/hub-client";
 import type { TableOrder } from "../lib/table-flow";
 import { findMenuVariant, formatRupees } from "../lib/mobile-format";
 import type { ConnectionState, MobileOrderStateItem, OrderStateSaveMode, PaymentMethod, PrintMode } from "../lib/mobile-types";
@@ -75,16 +75,7 @@ function TicketScreen({
   onReprintBill: (pin: string, reason: string) => void;
   onMarkNc: (pin: string, reason: string) => void;
   onReviseBill: (pin: string, reason: string) => void;
-  onSettleBill: (input: {
-    discountType: "amount" | "percent";
-    discountValue: number;
-    tipPaise: number;
-    payments: Array<{
-      method: PaymentMethod;
-      amountPaise: number;
-      reference?: string;
-    }>;
-  }) => void;
+  onSettleBill: (input: SettleBillInput) => void;
   onSubmit: (printMode: PrintMode) => void;
 }) {
   const styles = useAppStyles();
@@ -226,7 +217,7 @@ function TicketScreen({
                 const menuItem = menuItems.find((entry) => entry.id === item.menuItemId);
                 const variant = findMenuVariant(menuItem, item.menuItemVariantId);
                 const lineName =
-                  item.openName ?? `${menuItem?.name ?? item.menuItemId}${variant && variant.kind !== "default" ? ` ${variant.label}` : ""}`;
+                  item.openName ?? `${menuItem?.name ?? "Not on this menu"}${variant && variant.kind !== "default" ? ` ${variant.label}` : ""}`;
                 const unitPrice = item.openPricePaise ?? variant?.price_paise ?? menuItem?.price_paise ?? 0;
                 return (
                   <TicketLine
@@ -354,7 +345,7 @@ function TicketScreen({
                       const variant = findMenuVariant(menuItem, item.menuItemVariantId);
                       const name =
                         item.openName ??
-                        `${menuItem?.name ?? item.menuItemId}${variant && variant.kind !== "default" ? ` ${variant.label}` : ""}`;
+                        `${menuItem?.name ?? "Not on this menu"}${variant && variant.kind !== "default" ? ` ${variant.label}` : ""}`;
                       const unitPrice = item.openPricePaise ?? item.unitPricePaise ?? variant?.price_paise ?? menuItem?.price_paise ?? 0;
                       const punch = formatItemPunch(sentById.get(item.orderItemId ?? ""));
                       return (

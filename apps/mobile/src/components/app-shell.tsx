@@ -7,7 +7,7 @@ import type { ConnectionState, ViewMode } from "../lib/mobile-types";
 import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
 import { useReducedMotion } from "../hooks/use-reduced-motion";
 import {
-  ArrowRight, ChevronDown, ChevronUp, History, Monitor, QrCode, ReceiptText, ScanLine,
+  ArrowRight, ChevronDown, ChevronUp, History, Monitor, PartyPopper, QrCode, ReceiptText, ScanLine,
   Settings2, ShoppingBag, Smartphone, Table2, Utensils, Wifi, WifiOff, X
 } from "lucide-react-native";
 import type { RestaurantBranding } from "@gaurav-pos/shared";
@@ -253,6 +253,18 @@ function ConnectionBanner({ message, savingDraft, onDismiss }: { message: string
   );
 }
 
+/** Shown while the Hub runs an event, so staff know why the menu is different. */
+function EventMenuStrip({ name }: { name: string }) {
+  const styles = useAppStyles();
+  const palette = usePalette();
+  return (
+    <View style={styles.eventMenuStrip} accessible accessibilityLiveRegion="polite" accessibilityLabel={`Event menu: ${name}`}>
+      <PartyPopper size={15} color={palette.amberBold} />
+      <Text style={styles.eventMenuText} numberOfLines={1}>Event menu: {name}</Text>
+    </View>
+  );
+}
+
 function ModeTabs({
   mode,
   onModeChange,
@@ -412,6 +424,7 @@ export {
   AppHeader,
   CollapsibleSection,
   ConnectionBanner,
+  EventMenuStrip,
   DraftBar,
   EmptyState,
   LabeledMoneyInput,

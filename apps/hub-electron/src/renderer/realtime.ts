@@ -21,10 +21,11 @@ export function getRealtimeInvalidationKeys(event: RealtimeEvent): QueryKey[] {
   }
   if (type === "table.shifted" || type === "order_items.shifted") return [["bootstrap"], ["tableOrder"], ["kds"]];
   if (type.startsWith("kot.") || type.startsWith("kds.")) return [["kds"], ["bootstrap"]];
-  if (type.startsWith("alcohol_") || type === "alcohol_stock.adjusted") return [["alcohol"], ["alcoholStockMovements"], ["bootstrap"]];
+  if (type.startsWith("menu_event.")) return [["bootstrap"], ["menu-events"], ["menu"], ["alcohol"]];
+  if (type.startsWith("alcohol_") || type === "alcohol_stock.adjusted") return [["alcohol"], ["alcoholStockMovements"], ["menu-events"], ["bootstrap"]];
   if (type.includes("production_unit")) return [["bootstrap"], ["alcohol"], ["kds"]];
   if (type.includes("menu_item") || type.includes("sale_group") || type.includes("production_unit") || type.startsWith("table.") || type.startsWith("floor.")) {
-    return [["bootstrap"], ["alcohol"]];
+    return [["bootstrap"], ["menu"], ["menu-events"], ["alcohol"]];
   }
   if (type.includes("printer") || type.includes("print_layout") || type.includes("ticket_template")) return [["bootstrap"], ["print-layouts"], ["receipt-printer"], ["bill-printers"]];
   return [["bootstrap"]];

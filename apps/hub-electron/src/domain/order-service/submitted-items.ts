@@ -5,6 +5,7 @@ import { makeId } from "../ids.js";
 import type { MenuItemRow, MenuItemVariantRow, OrderItemRow, RequestedOrderItem, SaleGroupRow } from "./types.js";
 
 export type SubmittedItemContext = {
+  activeMenuEvent: { id: string; name: string } | null;
   getMenuItems: (ids: string[]) => Map<string, MenuItemRow>;
   resolveMenuItemVariant: (menuItemId: string, variantId?: string, allowInactive?: boolean) => MenuItemVariantRow;
   verifyManagerApproval: (input: ManagerApprovalInput | undefined, action: string, aggregateType: string, aggregateId: string, requestedBy: string) => void;
@@ -19,8 +20,11 @@ export function prepareSubmittedItems(input: {
   items: SubmitOrderInput["items"];
   allowedInactiveVariantIds?: Set<string>;
   previousItemsById?: Map<string, OrderItemRow>;
+  /** Already on the table, so they can be kept or repeated after the menu changed. */
+  orderedMenuItemIds?: Set<string | null>;
 }): RequestedOrderItem[] {
   const { ctx, items, allowedInactiveVariantIds = new Set<string>(), previousItemsById = new Map<string, OrderItemRow>() } = input;
+  const orderedMenuItemIds = input.orderedMenuItemIds ?? new Set([...previousItemsById.values()].filter((item) => item.quantity > 0 && item.status !== "cancelled").map((item) => item.menu_item_id));
 
   return items
     .filter((item) => item.quantity > 0)
@@ -28,6 +32,9 @@ export function prepareSubmittedItems(input: {
       if (item.menuItemId) {
         const menuItem = ctx.getMenuItems([item.menuItemId]).get(item.menuItemId);
         if (!menuItem) throw new DomainError(`Menu item ${item.menuItemId} is not available`);
+        if (menuItem.event_id !== (ctx.activeMenuEvent?.id ?? null) && !orderedMenuItemIds.has(menuItem.id)) {
+          throw new DomainError(`${menuItem.name} is not on the ${ctx.activeMenuEvent ? `${ctx.activeMenuEvent.name} ` : "normal "}menu now in use. Remove it and pick from the new menu.`);
+        }
         const variant = ctx.resolveMenuItemVariant(
           menuItem.id,
           item.menuItemVariantId,

@@ -1,4 +1,4 @@
-import type { AlcoholCatalog } from "../../hub-api.js";
+import type { AlcoholCatalog, AlcoholStorageRow } from "../../hub-api.js";
 import { paiseToRupeeInput } from "../../lib/format.js";
 
 // ---------------------------------------------------------------------------
@@ -6,6 +6,12 @@ import { paiseToRupeeInput } from "../../lib/format.js";
 // ---------------------------------------------------------------------------
 
 export type AlcoholItem = AlcoholCatalog["items"][number];
+/** Liquors a menu's recipes can pour from: the bar's own, plus the bottles behind this event's liquors. */
+export function stockedLiquors(catalog: AlcoholCatalog, eventId: string | null): AlcoholStorageRow[] {
+  const pouredHere = new Set(catalog.items.map((item) => item.stock_item_id));
+  return catalog.storage.filter((row) => pouredHere.has(row.id) || (row.active && (!row.event_id || row.event_id === eventId)));
+}
+
 export type AlcoholVariantKind = "default" | "shot" | "small_bottle" | "large_bottle";
 export type AlcoholInventoryAction = "none" | "large_ml" | "small_bottle" | "large_bottle";
 

@@ -8,6 +8,8 @@ export type HistoryEditPayloadItem =
   | { orderItemId?: string; menuItemId: string; menuItemVariantId?: string; quantity: number }
   | { orderItemId?: string; openName: string; openPricePaise: number; saleGroupId: string; productionUnitId?: string | null; quantity: number };
 
+export type HistoryEditDiscounts = Pick<HistoryEditBillInput, "categoryDiscounts" | "discountType" | "discountValue">;
+
 type UseBillingHistoryActionsInput = {
   client: HubClient;
   printerOutputMode?: PrinterOutputMode;
@@ -68,6 +70,7 @@ export function useBillingHistoryActions({
     masterPin: string,
     saveMode: HistoryEditSaveMode = "save_print",
     payments?: HistoryEditBillInput["payments"],
+    discounts?: HistoryEditDiscounts,
   ): Promise<boolean> {
     if (saving.current) return false;
     saving.current = true;
@@ -80,6 +83,7 @@ export function useBillingHistoryActions({
         customerName: customerName.trim(),
         masterApproval: { pin: masterPin, reason: "Owner history edit", approvedBy: deviceName || "owner" },
         items,
+        ...discounts,
         ...(payments === undefined ? {} : { payments }),
       };
       const scope = { billId, payload, printerSlot: printerSlot ?? "default" };

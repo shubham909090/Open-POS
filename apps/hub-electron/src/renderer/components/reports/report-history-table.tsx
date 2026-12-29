@@ -1,9 +1,15 @@
 import { type ReactNode, useState } from "react";
 import { Printer, Search } from "lucide-react";
-import { formatInr, formatPosDateTime, groupPaymentsForDisplay } from "@gaurav-pos/shared";
+import { billDiscountLabel, formatInr, formatPosDateTime, groupPaymentsForDisplay } from "@gaurav-pos/shared";
 import { type CloseSummary } from "../../hub-api.js";
 
 type HistoryBill = NonNullable<CloseSummary["billSummaries"]>[number];
+
+function discountLines({ discounts, discountPaise }: HistoryBill) {
+  // Reports saved before category discounts only hold the bill's total discount.
+  if (!discounts) return discountPaise > 0 ? [{ label: "Discount", amountPaise: discountPaise }] : [];
+  return discounts.map((line) => ({ label: billDiscountLabel(line), amountPaise: line.amountPaise }));
+}
 
 function ReportHistoryTable({
   bills,
@@ -89,7 +95,7 @@ function ReportHistoryTable({
                       <strong>{formatInr(bill.finalTotalPaise)}</strong>
                       <span className="history-total-line"><span>Subtotal</span><span>{formatInr(bill.subtotalPaise ?? Math.max(0, bill.totalPaise - (bill.taxPaise ?? 0)))}</span></span>
                       <span className="history-total-line"><span>Tax</span><span>{formatInr(bill.taxPaise ?? 0)}</span></span>
-                      {bill.discountPaise > 0 ? <span className="history-total-line"><span>Discount</span><span>{formatInr(bill.discountPaise)}</span></span> : null}
+                      {discountLines(bill).map((line) => <span key={line.label} className="history-total-line"><span>{line.label}</span><span>{formatInr(line.amountPaise)}</span></span>)}
                       {bill.tipPaise > 0 ? <span className="history-total-line"><span>Tip</span><span>{formatInr(bill.tipPaise)}</span></span> : null}
                     </div>
                   </td>

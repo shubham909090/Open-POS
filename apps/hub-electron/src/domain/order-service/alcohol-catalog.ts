@@ -16,22 +16,24 @@ export function isAlcoholMenuItem(orm: HubOrm, id: string): boolean {
 export function listAlcoholCatalogReadModel(
   db: SqliteDatabase,
   listVariantsForMenuItems: (menuItemIds: string[], includeInactive: boolean) => Map<string, MenuItemVariantRow[]>,
-  storage: unknown[]
+  storage: unknown[],
+  eventId: string | null
 ): unknown {
   const items = db
     .prepare(
       `SELECT mi.id, mi.name, mi.price_paise, mi.production_unit_id, pu.name AS production_unit_name,
-        mi.active, ap.type, ap.large_bottle_ml, ap.small_bottle_ml,
+        mi.active, ap.type, ap.large_bottle_ml, ap.small_bottle_ml, ap.stock_item_id,
         COALESCE(asl.sealed_large_count, 0) AS sealed_large_count,
         COALESCE(asl.open_large_ml, 0) AS open_large_ml,
         COALESCE(asl.sealed_small_count, 0) AS sealed_small_count
        FROM alcohol_profiles ap
        JOIN menu_items mi ON mi.id = ap.menu_item_id
        LEFT JOIN production_units pu ON pu.id = mi.production_unit_id
-       LEFT JOIN alcohol_stock_levels asl ON asl.menu_item_id = mi.id
+       LEFT JOIN alcohol_stock_levels asl ON asl.menu_item_id = COALESCE(ap.stock_item_id, mi.id)
+       WHERE mi.event_id IS ?
        ORDER BY mi.active DESC, mi.name`
     )
-    .all() as Array<Record<string, unknown> & { id: string }>;
+    .all(eventId) as Array<Record<string, unknown> & { id: string }>;
   const variants = listVariantsForMenuItems(items.map((item) => item.id), true);
   const recipes = listAlcoholRecipes(db);
   return {
@@ -58,24 +60,27 @@ export function countAlcoholRecipeSnapshotUsage(db: SqliteDatabase, menuItemId: 
   return rows.filter((row) => parseAlcoholRecipeSnapshot(row.alcohol_recipe_snapshot_json).some((entry) => entry.liquorMenuItemId === menuItemId)).length;
 }
 
-export function resolvePlainLiquorRef(db: SqliteDatabase, value: string): string {
+/** Recipes pour from the bar's own bottles, or from the bottles behind a liquor on this event's menu. */
+export function resolvePlainLiquorRef(db: SqliteDatabase, value: string, eventId: string | null): string {
   const ref = value.trim();
   const row = db
     .prepare(
-      `SELECT mi.id
+      `SELECT COALESCE(ap.stock_item_id, mi.id) AS id
        FROM menu_items mi
        JOIN alcohol_profiles ap ON ap.menu_item_id = mi.id
        WHERE ap.type = 'plain_liquor'
          AND mi.active = 1
+         AND (mi.event_id IS NULL OR mi.event_id = ?)
          AND (lower(mi.id) = lower(?) OR lower(mi.name) = lower(?))
+       ORDER BY mi.event_id IS NULL
        LIMIT 1`
     )
-    .get(ref, ref) as { id: string } | undefined;
+    .get(eventId, ref, ref) as { id: string } | undefined;
   if (!row) throw new DomainError(`Plain liquor "${ref}" not found`);
   return row.id;
 }
 
-export function parseAlcoholRecipeCsv(db: SqliteDatabase, value: string | null): Array<{ liquorMenuItemId: string; mlPerUnit: number }> {
+export function parseAlcoholRecipeCsv(db: SqliteDatabase, value: string | null, eventId: string | null): Array<{ liquorMenuItemId: string; mlPerUnit: number }> {
   if (!value?.trim()) return [];
   return value
     .split(/[;|]/)
@@ -84,7 +89,7 @@ export function parseAlcoholRecipeCsv(db: SqliteDatabase, value: string | null):
     .map((entry) => {
       const [name, ml] = entry.split(":").map((part) => part.trim());
       if (!name || !ml) throw new DomainError(`Recipe entry "${entry}" must look like Whisky:60`);
-      return { liquorMenuItemId: resolvePlainLiquorRef(db, name), mlPerUnit: csvInteger(ml, 0) };
+      return { liquorMenuItemId: resolvePlainLiquorRef(db, name, eventId), mlPerUnit: csvInteger(ml, 0) };
     });
 }
 

@@ -92,13 +92,24 @@ export const productionUnits = sqliteTable("production_units", {
   active: integer("active", { mode: "boolean" }).notNull().default(true)
 });
 
+/** An event (wedding, New Year night) with its own menu. Billing and reports stay the same. */
+export const menuEvents = sqliteTable("menu_events", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  createdAt: text("created_at").notNull(),
+  // Billed items of a deleted event keep pointing here.
+  deletedAt: text("deleted_at")
+});
+
 export const menuItems = sqliteTable("menu_items", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   pricePaise: integer("price_paise").notNull(),
   productionUnitId: text("production_unit_id").references(() => productionUnits.id),
   saleGroupId: text("sale_group_id").notNull().default("sg-food").references(() => saleGroups.id),
-  active: integer("active", { mode: "boolean" }).notNull().default(true)
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  // Null is the normal menu.
+  eventId: text("event_id").references(() => menuEvents.id)
 });
 
 export const menuItemVariants = sqliteTable(
@@ -124,7 +135,9 @@ export const alcoholProfiles = sqliteTable("alcohol_profiles", {
   menuItemId: text("menu_item_id").primaryKey().references(() => menuItems.id),
   type: text("type").notNull(),
   largeBottleMl: integer("large_bottle_ml").notNull().default(750),
-  smallBottleMl: integer("small_bottle_ml").notNull().default(180)
+  smallBottleMl: integer("small_bottle_ml").notNull().default(180),
+  // An event's copy of a bar item pours from the same bottles. Null means it has its own stock.
+  stockItemId: text("stock_item_id").references(() => menuItems.id)
 });
 
 export const alcoholStockLevels = sqliteTable("alcohol_stock_levels", {
@@ -274,6 +287,8 @@ export const bills = sqliteTable(
     taxPaise: integer("tax_paise").notNull(),
     totalPaise: integer("total_paise").notNull(),
     discountPaise: integer("discount_paise").notNull().default(0),
+    // What discount_paise is made of. Empty on bills from before category discounts.
+    discountsJson: text("discounts_json").notNull().default("[]"),
     tipPaise: integer("tip_paise").notNull().default(0),
     finalTotalPaise: integer("final_total_paise").notNull().default(0),
     taxBreakdownJson: text("tax_breakdown_json").notNull().default("[]"),

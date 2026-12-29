@@ -39,6 +39,8 @@ import { createHubQueryClient } from "./lib/query-client.js";
 
 import { SetupView } from "./components/setup/setup-view.js";
 import { OrdersView } from "./components/orders/orders-view.js";
+import { EventModeStrip } from "./components/events/event-mode-strip.js";
+import { EventsView } from "./components/events/events-view.js";
 import { AlcoholView } from "./components/alcohol/alcohol-view.js";
 import { KitchenView } from "./components/kitchen/kitchen-view.js";
 import { ReportsView } from "./components/reports/reports-view.js";
@@ -72,6 +74,7 @@ import "./styles/report-history.css";
 import "./styles/report-stock-movements.css";
 import "./styles/responsive.css";
 
+const seenUpdateFailureKey = "hub-update-failure-seen";
 const pinRule = managerPinSchema.shape.newPin;
 const queryClient = createHubQueryClient();
 
@@ -144,7 +147,15 @@ function HubShell() {
     setCheckedRestart(true);
     const online = update.data?.online;
     if (online?.status === "error") {
-      setNotice({ tone: "bad", text: `Hub ${online.currentVersion} is running. The last update needs attention.`, update: true });
+      // One reminder per failed attempt. App updates keeps the details until it is retried.
+      const attempt = `${online.availableVersion ?? ""}|${online.lastBackupFileName ?? ""}`;
+      if (localStorage.getItem(seenUpdateFailureKey) === attempt) return;
+      localStorage.setItem(seenUpdateFailureKey, attempt);
+      setNotice({
+        tone: "bad",
+        text: `The update${online.availableVersion ? ` to ${online.availableVersion}` : ""} did not finish. Hub ${online.currentVersion} is working normally.`,
+        update: true,
+      });
     } else if (online?.status === "idle" && online.message) {
       setNotice({ tone: "good", text: online.message });
     }
@@ -328,7 +339,8 @@ function HubShell() {
       />
 
       {/* ─── Main content ─── */}
-      <section className="hub-main" id="workspace-content" tabIndex={-1}>
+      <section className={workspace?.activeMenuEvent ? "hub-main event-on" : "hub-main"} id="workspace-content" tabIndex={-1}>
+        {workspace?.activeMenuEvent ? <EventModeStrip event={workspace.activeMenuEvent} setNotice={setNotice} /> : null}
         <header className="topbar">
           <div>
             <h1 className="workspace-page-title">
@@ -427,6 +439,13 @@ function HubShell() {
             {view === "deliveries" ? <DeliveryView /> : null}
             {view === "alcohol" ? (
               <AlcoholView
+                bootstrap={workspace}
+                setNotice={setNotice}
+                requestManagerApproval={managerApproval.request}
+              />
+            ) : null}
+            {view === "events" ? (
+              <EventsView
                 bootstrap={workspace}
                 setNotice={setNotice}
                 requestManagerApproval={managerApproval.request}

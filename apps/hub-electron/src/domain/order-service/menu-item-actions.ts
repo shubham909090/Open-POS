@@ -14,6 +14,7 @@ import {
 import { queueCloudBackupTombstone, queueCloudBackupTombstones } from "../../sync/backup-tombstones.js";
 import { DomainError } from "../errors.js";
 import { makeId } from "../ids.js";
+import { requireMenuEvent } from "./menu-events.js";
 import { ensureDefaultMenuItemVariant, updateDefaultMenuItemVariant } from "./menu-catalog.js";
 import { requireProductionUnit } from "./production-unit-queries.js";
 import { requireSaleGroup } from "./sale-group-catalog.js";
@@ -37,6 +38,7 @@ export type MenuItemActionContext = {
 export function createMenuItem(ctx: MenuItemActionContext, input: CreateMenuItemInput): { id: string } {
   if (input.productionUnitId) requireProductionUnit(ctx.orm, input.productionUnitId);
   requireSaleGroup(ctx.db, input.saleGroupId ?? "sg-food");
+  if (input.eventId) requireMenuEvent(ctx.db, input.eventId);
   const id = createEntityId("menu", input.customId, (candidate) =>
     Boolean(ctx.orm.select({ id: menuItems.id }).from(menuItems).where(eq(menuItems.id, candidate)).get())
   );
@@ -48,7 +50,8 @@ export function createMenuItem(ctx: MenuItemActionContext, input: CreateMenuItem
       pricePaise: input.pricePaise,
       productionUnitId: input.productionUnitId ?? null,
       saleGroupId: input.saleGroupId ?? "sg-food",
-      active: input.active ?? true
+      active: input.active ?? true,
+      eventId: input.eventId ?? null
     })
     .run();
   ensureDefaultMenuItemVariant(ctx.orm, id, input.pricePaise, input.active ?? true);
@@ -56,7 +59,7 @@ export function createMenuItem(ctx: MenuItemActionContext, input: CreateMenuItem
   return { id };
 }
 
-export function importMenuItemsFromCsv(ctx: MenuItemActionContext, csv: string): CsvImportResult {
+export function importMenuItemsFromCsv(ctx: MenuItemActionContext, csv: string, eventId: string | null = null): CsvImportResult {
   const run = ctx.db.transaction(() => {
     const rows = parseCsvRows(csv);
     const result: CsvImportResult = { created: 0, updated: 0, failed: 0, ids: [], errors: [] };
@@ -72,7 +75,7 @@ export function importMenuItemsFromCsv(ctx: MenuItemActionContext, csv: string):
         const productionUnitId = ctx.resolveProductionUnitRef(csvText(row, ["kitchen_or_counter", "kitchen", "counter", "production_unit"]));
         const saleGroupId = ctx.resolveSaleGroupRef(csvText(row, ["sale_category", "sale_group", "category"]) || "Food");
         const active = csvBoolean(csvText(row, ["active"]), true);
-        const matchingIds = findMenuItemIdsByName(ctx, name);
+        const matchingIds = findMenuItemIdsByName(ctx.db, name, eventId);
         if (matchingIds.length > 1) throw new DomainError(`Multiple menu items named "${name}" already exist. Rename duplicates before importing this row.`);
         const existingId = matchingIds[0];
         if (existingId) {
@@ -87,7 +90,8 @@ export function importMenuItemsFromCsv(ctx: MenuItemActionContext, csv: string):
           pricePaise,
           productionUnitId,
           saleGroupId,
-          active
+          active,
+          eventId
         });
         result.created += 1;
         result.ids.push(created.id);
@@ -157,7 +161,9 @@ export function removeMenuItem(ctx: MenuItemActionContext, id: string): RemoveMe
     .get(id) as { count?: number } | undefined;
   const recipeUsage = ctx.orm.select({ count: count() }).from(alcoholRecipeIngredients).where(eq(alcoholRecipeIngredients.liquorMenuItemId, id)).get()?.count ?? 0;
   const recipeSnapshotUsage = ctx.countAlcoholRecipeSnapshotUsage(id);
-  if (usage > 0 || stockMovementUsage > 0 || (stockLevelUsage?.count ?? 0) > 0 || recipeUsage > 0 || recipeSnapshotUsage > 0) {
+  // An event may still pour from this item's bottles.
+  const sharedStockUsage = ctx.orm.select({ count: count() }).from(alcoholProfiles).where(eq(alcoholProfiles.stockItemId, id)).get()?.count ?? 0;
+  if (sharedStockUsage > 0 || usage > 0 || stockMovementUsage > 0 || (stockLevelUsage?.count ?? 0) > 0 || recipeUsage > 0 || recipeSnapshotUsage > 0) {
     setMenuItemActive(ctx, id, false);
     return { id, deleted: false, active: false };
   }
@@ -203,14 +209,15 @@ export function bulkRemoveMenuItems(ctx: MenuItemActionContext, kind: BulkMenuDe
         ? `SELECT mi.id, mi.name
            FROM menu_items mi
            JOIN alcohol_profiles ap ON ap.menu_item_id = mi.id
+           WHERE mi.event_id IS ?
            ORDER BY mi.name`
         : `SELECT mi.id, mi.name
            FROM menu_items mi
            JOIN sale_groups sg ON sg.id = mi.sale_group_id
-           WHERE sg.kind != 'alcohol'
+           WHERE sg.kind != 'alcohol' AND mi.event_id IS ?
            ORDER BY mi.name`
     )
-    .all() as Array<{ id: string; name: string }>;
+    .all(input.eventId ?? null) as Array<{ id: string; name: string }>;
   const result: BulkMenuDeleteResult = { deleted: 0, disabled: 0, failed: 0, errors: [] };
   for (const row of rows) {
     try {
@@ -226,10 +233,11 @@ export function bulkRemoveMenuItems(ctx: MenuItemActionContext, kind: BulkMenuDe
   return result;
 }
 
-function findMenuItemIdsByName(ctx: MenuItemActionContext, name: string): string[] {
-  const rows = ctx.db
-    .prepare("SELECT id FROM menu_items WHERE lower(name) = lower(?) ORDER BY id")
-    .all(name.trim()) as Array<{ id: string }>;
+/** Names only have to be unique within one menu. */
+export function findMenuItemIdsByName(db: SqliteDatabase, name: string, eventId: string | null): string[] {
+  const rows = db
+    .prepare("SELECT id FROM menu_items WHERE lower(name) = lower(?) AND event_id IS ? ORDER BY id")
+    .all(name.trim(), eventId) as Array<{ id: string }>;
   return rows.map((row) => row.id);
 }
 

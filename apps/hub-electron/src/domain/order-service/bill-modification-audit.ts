@@ -1,8 +1,9 @@
-import { calculateLineTotal, type ModifiedBillsQueryInput } from "@gaurav-pos/shared";
+import { billDiscountLabel, calculateLineTotal, type BillDiscount, type ModifiedBillsQueryInput } from "@gaurav-pos/shared";
 import type { HubOrm, SqliteDatabase } from "../../db/database.js";
 import { billModificationAudits } from "../../db/drizzle-schema.js";
 import { DomainError } from "../errors.js";
 import { makeId } from "../ids.js";
+import { readBillDiscounts } from "./bill-discounts.js";
 import type { BillRow, DeviceActor, OrderItemRow, OrderRow, TableRow } from "./types.js";
 
 export type BillModificationChangeType = "pending_revision" | "history_edit";
@@ -32,6 +33,7 @@ export type BillModificationSnapshot = {
   taxPaise: number;
   totalPaise: number;
   discountPaise: number;
+  discounts?: BillDiscount[];
   tipPaise: number;
   finalTotalPaise: number;
   items: AuditItem[];
@@ -78,6 +80,7 @@ export function buildBillModificationSnapshot(db: SqliteDatabase, bill: BillRow,
     taxPaise: bill.tax_paise,
     totalPaise: bill.total_paise,
     discountPaise: bill.discount_paise,
+    discounts: readBillDiscounts(bill),
     tipPaise: bill.tip_paise,
     finalTotalPaise: bill.final_total_paise,
     items: items
@@ -222,7 +225,7 @@ function buildBillModificationDiff(before: BillModificationSnapshot, after: Bill
     if (oldItem && newItem && oldItem.unitPricePaise !== newItem.unitPricePaise) changes.push({ kind: "item_price", label, before: String(oldItem.unitPricePaise), after: String(newItem.unitPricePaise) });
   }
 
-  pushMoneyChange(changes, "discount", "Discount", before.discountPaise, after.discountPaise);
+  pushDiscountChanges(changes, before.discounts ?? [], after.discounts ?? []);
   pushMoneyChange(changes, "tip", "Tip", before.tipPaise, after.tipPaise);
   pushPaymentChanges(changes, before.payments, after.payments);
   pushMoneyChange(changes, "final_total", "Final total", before.finalTotalPaise, after.finalTotalPaise);
@@ -232,6 +235,17 @@ function buildBillModificationDiff(before: BillModificationSnapshot, after: Bill
 
 function pushMoneyChange(changes: BillModificationDiff, kind: BillModificationDiff[number]["kind"], label: string, before: number, after: number): void {
   if (before !== after) changes.push({ kind, label, before: String(before), after: String(after) });
+}
+
+function pushDiscountChanges(changes: BillModificationDiff, before: BillDiscount[], after: BillDiscount[]): void {
+  const amountFor = (discounts: BillDiscount[], saleGroupId: string | null) =>
+    discounts.find((discount) => discount.saleGroupId === saleGroupId)?.amountPaise ?? 0;
+  const discounts = new Map([...before, ...after].map((discount) => [discount.saleGroupId, discount]));
+  for (const [saleGroupId, discount] of discounts) {
+    // The label follows the category, not the percent, because that is what may have changed.
+    const label = billDiscountLabel({ ...discount, discountType: "amount" });
+    pushMoneyChange(changes, "discount", label, amountFor(before, saleGroupId), amountFor(after, saleGroupId));
+  }
 }
 
 function pushPaymentChanges(changes: BillModificationDiff, before: AuditPayment[], after: AuditPayment[]): void {

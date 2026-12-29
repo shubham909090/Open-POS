@@ -1,5 +1,5 @@
 import { getTableDisplayState, searchMenuItems, tableDisplayClass, tableDisplayLabel, type SaleGroupKind } from "@gaurav-pos/shared";
-import { ChefHat, Clock3, NotebookPen, PanelLeftClose, Printer, ReceiptText, Search, X } from "lucide-react";
+import { ChefHat, Clock3, NotebookPen, PanelLeftClose, PartyPopper, Printer, ReceiptText, Search, X } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NoticeSetter } from "../../lib/format.js";
@@ -122,6 +122,12 @@ export function OrdersView({ bootstrap, setNotice, requestManagerApproval, opera
                     </span>
                   ) : null}
                 </span>
+                {bootstrap.activeMenuEvent ? (
+                  <span className="workspace-event-menu" title={`Event mode: ${bootstrap.activeMenuEvent.name}`}>
+                    <PartyPopper size={13} aria-hidden="true" />
+                    <span>{bootstrap.activeMenuEvent.name}</span>
+                  </span>
+                ) : null}
                 {bootstrap.setup?.printerOutputMode === "test" && (
                   <span className="workspace-print-test" title="Print jobs are logged without printing"><Printer size={13} aria-hidden="true" /> Test mode</span>
                 )}

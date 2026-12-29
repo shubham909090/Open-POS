@@ -12,7 +12,9 @@ import {
   type CancelOrderItemsInput,
   type CreateAlcoholItemInput,
   type CreateFloorInput,
+  type CreateMenuEventInput,
   type CreateMenuItemInput,
+  type DeleteMenuEventInput,
   type CreateProductionUnitInput,
   type CreateSaleGroupInput,
   type CreateTableInput,
@@ -49,6 +51,7 @@ import {
   type UpdateKdsSettingsInput,
   type AppearanceSettings,
   type UpdateKotStatusInput,
+  type UpdateMenuEventInput,
   type UpdateMenuItemInput,
   type UpdateOrderStateInput,
   type UpdateProductionUnitInput,
@@ -69,7 +72,6 @@ import {
   parseAlcoholRecipeCsv as parseAlcoholRecipeCsvModel,
   replaceAlcoholRecipe as replaceAlcoholRecipeModel,
   replaceAlcoholVariants as replaceAlcoholVariantsModel,
-  resolvePlainLiquorRef as resolvePlainLiquorRefModel,
   snapshotAlcoholRecipe as snapshotAlcoholRecipeModel
 } from "./order-service/alcohol-catalog.js";
 import {
@@ -146,6 +148,17 @@ import {
   listVariantsForMenuItems as listVariantModelsForMenuItems,
   resolveMenuItemVariant as resolveMenuItemVariantModel
 } from "./order-service/menu-catalog.js";
+import {
+  createMenuEvent as createMenuEventModel,
+  deleteMenuEvent as deleteMenuEventModel,
+  getActiveMenuEvent as getActiveMenuEventModel,
+  listMenuEvents as listMenuEventsModel,
+  setActiveMenuEvent as setActiveMenuEventModel,
+  updateMenuEvent as updateMenuEventModel,
+  type ActiveMenuEvent,
+  type MenuEventContext,
+  type MenuEventReadModel
+} from "./order-service/menu-events.js";
 import {
   bulkRemoveMenuItems as bulkRemoveMenuItemsModel,
   createMenuItem as createMenuItemModel,
@@ -608,7 +621,8 @@ export class OrderService {
       tables: this.listTables(),
       productionUnits: this.listProductionUnits(),
       saleGroups: this.listSaleGroups(true),
-      menuItems: this.listMenuItems(true),
+      menuItems: listMenuItemReadModels(this.db, { eventId: this.getActiveMenuEvent()?.id ?? null, includeInactive: true, withRunningOrders: true }),
+      activeMenuEvent: this.getActiveMenuEvent(),
       menuPopularity: this.getCurrentMenuPopularity(),
       ticketTemplate: this.getTicketTemplate(),
       printJobs: this.listPrintJobs(20),
@@ -663,8 +677,33 @@ export class OrderService {
     return removeProductionUnitModel(this.setupCatalogActionContext(), id);
   }
 
-  listMenuItems(includeInactive = false): unknown[] {
-    return listMenuItemReadModels(this.db, includeInactive);
+  /** The menu in use, unless another menu is asked for: an event's id, or null for the normal menu. */
+  listMenuItems(includeInactive = false, eventId: string | null = this.getActiveMenuEvent()?.id ?? null): unknown[] {
+    return listMenuItemReadModels(this.db, { eventId, includeInactive });
+  }
+
+  getActiveMenuEvent(): ActiveMenuEvent | null {
+    return getActiveMenuEventModel(this.menuEventContext());
+  }
+
+  listMenuEvents(): MenuEventReadModel[] {
+    return listMenuEventsModel(this.menuEventContext());
+  }
+
+  createMenuEvent(input: CreateMenuEventInput): { id: string } {
+    return createMenuEventModel(this.menuEventContext(), input);
+  }
+
+  updateMenuEvent(id: string, input: UpdateMenuEventInput): { id: string } {
+    return updateMenuEventModel(this.menuEventContext(), id, input);
+  }
+
+  setActiveMenuEvent(eventId: string | null): { activeMenuEvent: ActiveMenuEvent | null } {
+    return setActiveMenuEventModel(this.menuEventContext(), eventId);
+  }
+
+  deleteMenuEvent(id: string, input: DeleteMenuEventInput): { id: string } {
+    return deleteMenuEventModel(this.menuEventContext(), id, input);
   }
 
   getCurrentMenuPopularity(): Array<{ menuItemId: string; quantity: number }> {
@@ -680,8 +719,8 @@ export class OrderService {
     return createMenuItemModel(this.menuItemActionContext(), input);
   }
 
-  importMenuItemsFromCsv(csv: string): CsvImportResult {
-    return importMenuItemsFromCsvModel(this.menuItemActionContext(), csv);
+  importMenuItemsFromCsv(csv: string, eventId?: string | null): CsvImportResult {
+    return importMenuItemsFromCsvModel(this.menuItemActionContext(), csv, eventId);
   }
 
   updateMenuItem(id: string, input: UpdateMenuItemInput): { id: string } {
@@ -708,8 +747,8 @@ export class OrderService {
     return isAlcoholMenuItemModel(this.orm, id);
   }
 
-  listAlcoholCatalog(): unknown {
-    return listAlcoholCatalogModel(this.alcoholActionContext());
+  listAlcoholCatalog(eventId?: string | null): unknown {
+    return listAlcoholCatalogModel(this.alcoholActionContext(), eventId);
   }
 
   listAlcoholStorage(): unknown[] {
@@ -720,8 +759,8 @@ export class OrderService {
     return createAlcoholItemModel(this.alcoholActionContext(), input);
   }
 
-  importAlcoholItemsFromCsv(csv: string, type: "plain_liquor" | "prepared_product"): CsvImportResult {
-    return importAlcoholItemsFromCsvModel(this.alcoholActionContext(), csv, type);
+  importAlcoholItemsFromCsv(csv: string, type: "plain_liquor" | "prepared_product", eventId?: string | null): CsvImportResult {
+    return importAlcoholItemsFromCsvModel(this.alcoholActionContext(), csv, type, eventId);
   }
 
   updateAlcoholItem(id: string, input: UpdateAlcoholItemInput): { id: string } {
@@ -955,6 +994,18 @@ export class OrderService {
     };
   }
 
+  private menuEventContext(): MenuEventContext {
+    return {
+      orm: this.orm,
+      db: this.db,
+      readSetting: (key) => this.getSetting(key),
+      writeSetting: (key, value) => this.upsertSetting(key, value),
+      removeMenuItem: (id) => this.removeMenuItem(id),
+      verifyManagerApproval: (input, action, aggregateType, aggregateId, requestedBy) => this.verifyManagerApproval(input, action, aggregateType, aggregateId, requestedBy),
+      appendEvent: (type, aggregateType, aggregateId, payload) => this.appendEvent(type, aggregateType, aggregateId, payload)
+    };
+  }
+
   private menuItemActionContext(): MenuItemActionContext {
     return {
       orm: this.orm,
@@ -985,7 +1036,7 @@ export class OrderService {
       replaceAlcoholVariants: (menuItemId, variants) => this.replaceAlcoholVariants(menuItemId, variants),
       replaceAlcoholRecipe: (menuItemId, ingredients) => this.replaceAlcoholRecipe(menuItemId, ingredients),
       resolveProductionUnitRef: (value) => this.resolveProductionUnitRef(value),
-      parseAlcoholRecipeCsv: (value) => this.parseAlcoholRecipeCsv(value),
+      parseAlcoholRecipeCsv: (value, eventId) => parseAlcoholRecipeCsvModel(this.db, value, eventId),
       requireAlcoholStock: (menuItemId) => this.requireAlcoholStock(menuItemId),
       writeAlcoholStock: (menuItemId, sealedLarge, openLargeMl, sealedSmall, allowNegative) => this.writeAlcoholStock(menuItemId, sealedLarge, openLargeMl, sealedSmall, allowNegative),
       recordAlcoholMovement: (input) => this.recordAlcoholMovement(input),
@@ -1083,7 +1134,8 @@ export class OrderService {
       requireTable: (tableId) => this.requireTable(tableId),
       requireEditableOrder: (orderId) => this.requireEditableOrder(orderId),
       createOrder: (input, posDayId, now, actor) => this.createOrder(input, posDayId, now, actor),
-      prepareSubmittedItems: (items, allowedInactiveVariantIds, previousItemsById) => this.prepareSubmittedItems(items, allowedInactiveVariantIds, previousItemsById),
+      prepareSubmittedItems: (items, allowedInactiveVariantIds, previousItemsById, orderedMenuItemIds) =>
+        this.prepareSubmittedItems(items, allowedInactiveVariantIds, previousItemsById, orderedMenuItemIds),
       getOrderItems: (orderId) => this.getOrderItems(orderId),
       getMenuItems: (ids) => this.getMenuItems(ids),
       getUnits: (ids) => this.getUnits(ids),
@@ -1120,18 +1172,21 @@ export class OrderService {
   private prepareSubmittedItems(
     items: SubmitOrderInput["items"],
     allowedInactiveVariantIds = new Set<string>(),
-    previousItemsById = new Map<string, OrderItemRow>()
+    previousItemsById = new Map<string, OrderItemRow>(),
+    orderedMenuItemIds?: Set<string | null>
   ): RequestedOrderItem[] {
     return prepareSubmittedItemsModel({
       ctx: this.submittedItemContext(),
       items,
       allowedInactiveVariantIds,
-      previousItemsById
+      previousItemsById,
+      orderedMenuItemIds
     });
   }
 
   private submittedItemContext(): SubmittedItemContext {
     return {
+      activeMenuEvent: this.getActiveMenuEvent(),
       getMenuItems: (ids) => this.getMenuItems(ids),
       resolveMenuItemVariant: (menuItemId, variantId, allowInactive) => this.resolveMenuItemVariant(menuItemId, variantId, allowInactive),
       verifyManagerApproval: (input, action, aggregateType, aggregateId, requestedBy) => this.verifyManagerApproval(input, action, aggregateType, aggregateId, requestedBy),
@@ -1143,7 +1198,7 @@ export class OrderService {
   }
 
   private buildBillTicket(input: {
-    bill: Pick<BillRow, "id" | "bill_number" | "order_id" | "customer_name" | "subtotal_paise" | "tax_paise" | "total_paise" | "discount_paise" | "tip_paise" | "final_total_paise" | "revision_number" | "nc_reason">;
+    bill: Pick<BillRow, "id" | "bill_number" | "order_id" | "customer_name" | "subtotal_paise" | "tax_paise" | "total_paise" | "discount_paise" | "discounts_json" | "tip_paise" | "final_total_paise" | "revision_number" | "nc_reason">;
     tableName: string;
     createdAt: string;
     discountPaise?: number;
@@ -1266,14 +1321,6 @@ export class OrderService {
 
   private resolveSaleGroupRef(value: string): string {
     return resolveSaleGroupRefModel(this.db, value);
-  }
-
-  private resolvePlainLiquorRef(value: string): string {
-    return resolvePlainLiquorRefModel(this.db, value);
-  }
-
-  private parseAlcoholRecipeCsv(value: string | null): Array<{ liquorMenuItemId: string; mlPerUnit: number }> {
-    return parseAlcoholRecipeCsvModel(this.db, value);
   }
 
   private defaultAlcoholProductionUnitId(): string | null {

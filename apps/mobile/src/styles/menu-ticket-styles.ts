@@ -2,6 +2,9 @@ import { tabularFigures, type Palette } from "./app-style-tokens";
 
 export const menuTicketStyles = (palette: Palette) => ({
   adjustmentFieldHeader: { minHeight: 48, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  discountRows: { gap: 6 },
+  discountRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  discountRowInput: { width: 112, textAlign: "right" },
   discountUnits: { flexDirection: "row", borderRadius: 9, overflow: "hidden", backgroundColor: palette.softWash },
   discountUnit: { minWidth: 44, alignItems: "center", justifyContent: "center" },
   discountUnitSelected: { backgroundColor: palette.teal },

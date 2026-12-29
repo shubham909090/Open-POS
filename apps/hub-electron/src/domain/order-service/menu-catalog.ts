@@ -5,11 +5,19 @@ import { menuItems, menuItemVariants } from "../../db/drizzle-schema.js";
 import { DomainError } from "../errors.js";
 import type { MenuItemRow, MenuItemVariantRow } from "./types.js";
 
-export function listMenuItemReadModels(db: SqliteDatabase, includeInactive = false): unknown[] {
-  const where = includeInactive ? "" : "WHERE mi.active = 1";
+/**
+ * One menu: an event's, or the normal menu for null. With `withRunningOrders`, items of other menus
+ * that are still on an open table come along, switched off, so that table can be finished.
+ */
+export function listMenuItemReadModels(
+  db: SqliteDatabase,
+  { eventId, includeInactive = false, withRunningOrders = false }: { eventId: string | null; includeInactive?: boolean; withRunningOrders?: boolean }
+): unknown[] {
+  const inMenu = includeInactive ? "mi.event_id IS @eventId" : "mi.event_id IS @eventId AND mi.active = 1";
   const rows = db
     .prepare(
-      `SELECT mi.id, mi.name, mi.price_paise, mi.production_unit_id, mi.sale_group_id, mi.active,
+      `SELECT mi.id, mi.name, mi.price_paise, mi.production_unit_id, mi.sale_group_id, mi.event_id,
+        CASE WHEN mi.event_id IS @eventId THEN mi.active ELSE 0 END AS active,
         pu.name AS production_unit_name,
         sg.name AS sale_group_name,
         sg.kind AS sale_group_kind,
@@ -17,10 +25,16 @@ export function listMenuItemReadModels(db: SqliteDatabase, includeInactive = fal
        FROM menu_items mi
        JOIN sale_groups sg ON sg.id = mi.sale_group_id
        LEFT JOIN production_units pu ON pu.id = mi.production_unit_id
-       ${where}
-       ORDER BY mi.active DESC, sg.name, mi.name`
+       WHERE ${inMenu}${withRunningOrders
+         ? ` OR mi.id IN (
+              SELECT oi.menu_item_id FROM order_items oi
+              JOIN orders o ON o.id = oi.order_id
+              WHERE o.status IN ('open', 'billed') AND oi.status != 'cancelled'
+            )`
+         : ""}
+       ORDER BY active DESC, sg.name, mi.name`
     )
-    .all();
+    .all({ eventId });
   const variants = listVariantsForMenuItems(db, (rows as Array<{ id: string }>).map((row) => row.id), includeInactive);
   return (rows as Array<Record<string, unknown>>).map((row) => ({ ...row, variants: variants.get(String(row.id)) ?? [] }));
 }
@@ -68,7 +82,7 @@ export function getMenuItemsByIds(db: SqliteDatabase, ids: string[]): Map<string
   const placeholders = uniqueIds.map(() => "?").join(",");
   const rows = db
     .prepare(
-      `SELECT mi.id, mi.name, mi.price_paise,
+      `SELECT mi.id, mi.event_id, mi.name, mi.price_paise,
         COALESCE(mi.production_unit_id, sg.default_production_unit_id) AS production_unit_id,
         sg.id AS sale_group_id,
         sg.name AS sale_group_name,

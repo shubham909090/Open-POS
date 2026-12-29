@@ -6,7 +6,7 @@ import { bills, orders, payments, restaurantTables } from "../../db/drizzle-sche
 import { DomainError } from "../errors.js";
 import { makeId } from "../ids.js";
 import { renderBillTicketForPrint, type BillTicket } from "../tickets.js";
-import { calculateDiscountPaise } from "./billing-calculations.js";
+import { applyRequestedDiscounts } from "./bill-discounts.js";
 import type { BillRow, BillTotals, OrderItemRow, OrderRow, TableRow } from "./types.js";
 
 type BillPrinterTarget = {
@@ -76,7 +76,7 @@ export function generateBill(ctx: BillLifecycleContext, orderId: string, printer
     if (items.length === 0) throw new DomainError("Cannot bill an empty order");
 
     const totals = ctx.calculateBillTotals(items);
-    const discountPaise = input.discountValue === undefined ? 0 : calculateDiscountPaise(totals.totalPaise, input);
+    const { discountPaise, discountsJson } = applyRequestedDiscounts(undefined, items, totals.totalPaise, input);
     const tipPaise = input.tipPaise ?? 0;
     const finalTotalPaise = Math.max(0, totals.totalPaise - discountPaise + tipPaise);
     const customerName = normalizeBillCustomerName(input.customerName);
@@ -96,6 +96,7 @@ export function generateBill(ctx: BillLifecycleContext, orderId: string, printer
         taxPaise: totals.taxPaise,
         totalPaise: totals.totalPaise,
         discountPaise,
+        discountsJson,
         tipPaise,
         finalTotalPaise,
         taxBreakdownJson: JSON.stringify(totals.taxBreakdown),
@@ -142,7 +143,7 @@ export function settleBill(ctx: BillLifecycleContext, billId: string, input: Set
 
     const order = ctx.requireOrderById(bill.order_id);
     const now = new Date().toISOString();
-    const discountPaise = input.discountValue === undefined ? bill.discount_paise : calculateDiscountPaise(bill.total_paise, input);
+    const { discountPaise, discountsJson } = applyRequestedDiscounts(bill, ctx.getOrderItems(order.id), bill.total_paise, input);
     const tipPaise = input.tipPaise === undefined ? (bill.tip_paise ?? 0) : input.tipPaise;
     const finalTotalPaise = Math.max(0, bill.total_paise - discountPaise + tipPaise);
     const existingPaid = ctx.getBillPaidPaise(billId);
@@ -187,6 +188,7 @@ export function settleBill(ctx: BillLifecycleContext, billId: string, input: Set
       .update(bills)
       .set({
         discountPaise,
+        discountsJson,
         tipPaise,
         finalTotalPaise,
         status: isPaid ? "paid" : "pending",

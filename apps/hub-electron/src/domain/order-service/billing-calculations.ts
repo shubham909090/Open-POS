@@ -1,13 +1,3 @@
-import type { BillAdjustmentInput } from "@gaurav-pos/shared";
-
-export function calculateDiscountPaise(totalPaise: number, input: BillAdjustmentInput): number {
-  if (input.discountType === "percent") {
-    const percent = Math.min(100, input.discountValue ?? 0);
-    return Math.round((totalPaise * percent) / 100);
-  }
-  return Math.min(totalPaise, Math.round(input.discountValue ?? 0));
-}
-
 export function allocateByWeight(totalPaise: number, bases: number[]): number[] {
   if (totalPaise <= 0 || bases.length === 0) return bases.map(() => 0);
   const baseTotal = bases.reduce((total, base) => total + Math.max(0, base), 0);

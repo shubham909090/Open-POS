@@ -1,10 +1,13 @@
-import { formatInr } from "@gaurav-pos/shared";
+import { formatInr, searchMenuItems } from "@gaurav-pos/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, FileUp, Plus, Trash2 } from "lucide-react";
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState } from "react";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
 import { hubApi, type Bootstrap, type CsvImportResult, type MenuItem } from "../../hub-api.js";
-import { messageOf, type NoticeSetter } from "../../lib/format.js";
+import { messageOf, rupeesToPaise, type NoticeSetter } from "../../lib/format.js";
+import { NormalMenuNote } from "../events/normal-menu-note.js";
 import { CsvImportBox } from "../ui/csv-import-box.js";
+import { Notice } from "../ui/notice.js";
 import { DishEditForm } from "./dish-edit-form.js";
 import { EditableRecordList } from "./editable-record-list.js";
 import { SetupCard } from "./setup-card.js";
@@ -16,57 +19,68 @@ const DISH_IMPORT_TEMPLATE = [
   "Sweet Lassi,90,Bar,Beverage,true",
 ].join("\n");
 
-type SaveCallback = () => Promise<void>;
+const noDishes: MenuItem[] = [];
 
+/** Dishes of the normal menu, or of one event's menu. */
 export function DishesCard({
   bootstrap,
-  rawSetupDishItems,
-  setupDishItems,
-  dishListSearch,
-  setDishListSearch,
-  dishName,
-  setDishName,
-  dishPrice,
-  setDishPrice,
-  dishUnit,
-  setDishUnit,
-  dishGroup,
-  setDishGroup,
-  dishSaleGroups,
-  dishPricePaise,
-  createDishPending,
-  importDishesPending,
-  dishImportResult,
-  onCreateDish,
-  onImportDishes,
-  invalidate,
+  eventId = null,
   setNotice,
   requestManagerApproval,
 }: {
   bootstrap: Bootstrap;
-  rawSetupDishItems: MenuItem[];
-  setupDishItems: MenuItem[];
-  dishListSearch: string;
-  setDishListSearch: Dispatch<SetStateAction<string>>;
-  dishName: string;
-  setDishName: Dispatch<SetStateAction<string>>;
-  dishPrice: string;
-  setDishPrice: Dispatch<SetStateAction<string>>;
-  dishUnit: string;
-  setDishUnit: Dispatch<SetStateAction<string>>;
-  dishGroup: string;
-  setDishGroup: Dispatch<SetStateAction<string>>;
-  dishSaleGroups: Bootstrap["saleGroups"];
-  dishPricePaise: number;
-  createDishPending: boolean;
-  importDishesPending: boolean;
-  dishImportResult: CsvImportResult | null;
-  onCreateDish: () => void;
-  onImportDishes: (csv: string) => void;
-  invalidate: SaveCallback;
+  eventId?: string | null;
   setNotice: NoticeSetter;
   requestManagerApproval: ManagerApprovalRequest;
 }) {
+  const queryClient = useQueryClient();
+  const menu = useQuery({
+    queryKey: ["menu", eventId ?? "normal"],
+    queryFn: () => hubApi.menuItems(eventId),
+  });
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("");
+  const [unit, setUnit] = useState("");
+  const [groupId, setGroupId] = useState("sg-food");
+  const [search, setSearch] = useState("");
+  const [importResult, setImportResult] = useState<CsvImportResult | null>(null);
+  const saleGroups = bootstrap.saleGroups.filter((group) => group.active && group.kind !== "alcohol");
+  const group = saleGroups.some((entry) => entry.id === groupId) ? groupId : saleGroups[0]?.id ?? "sg-food";
+  // The shared search index is cached by array identity.
+  const dishes = useMemo(
+    () => menu.data?.filter((item) => item.sale_group_kind !== "alcohol") ?? noDishes,
+    [menu.data],
+  );
+  const searched = useMemo(() => searchMenuItems(dishes, search, { includeInactive: true }), [dishes, search]);
+  const pricePaise = rupeesToPaise(price);
+  const invalidate = async () => {
+    await Promise.all(
+      [["menu"], ["bootstrap"], ["menu-events"]].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    );
+  };
+  const createDish = useMutation({
+    mutationFn: () => hubApi.createDish({ name, pricePaise, productionUnitId: unit || null, saleGroupId: group, active: true, eventId }),
+    onSuccess: async () => {
+      setName("");
+      setPrice("");
+      setUnit("");
+      setGroupId("sg-food");
+      await invalidate();
+    },
+    onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
+  });
+  const importDishes = useMutation({
+    mutationFn: (csv: string) => hubApi.importDishesCsv(csv, eventId),
+    onSuccess: async (result) => {
+      setImportResult(result);
+      await invalidate();
+      setNotice({
+        tone: result.failed ? "bad" : "good",
+        text: `${result.created} dishes added, ${result.updated} updated.${result.failed ? ` ${result.failed} rows need fixing.` : ""}`,
+      });
+    },
+    onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
+  });
   const [status, setStatus] = useState<"active" | "disabled">("active");
   const [station, setStation] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -74,16 +88,16 @@ export function DishesCard({
   const stationNames = new Map(bootstrap.productionUnits.map((unit) => [unit.id, unit.name]));
   const stationFor = (item: MenuItem) => item.production_unit_id ?? defaultStations.get(item.sale_group_id);
   const matched = station
-    ? setupDishItems.filter((item) => (stationFor(item) || "unassigned") === station)
-    : setupDishItems;
+    ? searched.filter((item) => (stationFor(item) || "unassigned") === station)
+    : searched;
   const activeCount = matched.filter((item) => item.active).length;
   const visibleItems = matched.filter((item) => Boolean(item.active) === (status === "active"));
-  const validDish = Boolean(dishName.trim()) && Number.isSafeInteger(dishPricePaise) && dishPricePaise > 0;
+  const validDish = Boolean(name.trim()) && Number.isSafeInteger(pricePaise) && pricePaise > 0;
   const deleteAllDishes = async () => {
     const approval = await requestManagerApproval({
       title: "Delete all dishes",
       message:
-        "This affects the entire dish menu, including hidden results. Unused dishes will be deleted. Used dishes will be disabled so old bills remain safe.",
+        `This affects ${eventId ? "every dish on this event’s menu" : "the entire dish menu"}, including hidden results. Unused dishes will be deleted. Used dishes will be disabled so old bills remain safe.`,
       defaultReason: "Bulk delete dishes",
       confirmLabel: "Delete dishes",
       danger: true,
@@ -91,7 +105,7 @@ export function DishesCard({
     if (!approval) return;
     setDeleting(true);
     try {
-      const result = await hubApi.bulkDeleteDishes({ ...approval, approvedBy: "manager" });
+      const result = await hubApi.bulkDeleteDishes({ ...approval, approvedBy: "manager" }, eventId);
       await invalidate();
       setNotice({
         tone: result.failed ? "bad" : "good",
@@ -107,10 +121,20 @@ export function DishesCard({
   return (
     <SetupCard
       title="Dishes"
-      done={rawSetupDishItems.some((item) => item.active)}
+      done={dishes.some((item) => item.active)}
       icon={<ClipboardList size={20} />}
-      summary={`${rawSetupDishItems.filter((item) => item.active).length} active dishes`}
+      summary={`${dishes.filter((item) => item.active).length} active dishes`}
     >
+      {eventId ? null : <NormalMenuNote bootstrap={bootstrap} />}
+      {menu.isPending ? <p role="status" className="soft-note">Loading menu…</p> : null}
+      {menu.error ? (
+        <Notice variant="error">
+          <span className="flex-1">{messageOf(menu.error)}</span>
+          <button type="button" className="secondary-button compact" disabled={menu.isFetching} onClick={() => void menu.refetch()}>
+            {menu.isFetching ? "Retrying…" : "Retry"}
+          </button>
+        </Notice>
+      ) : null}
       <div className="catalog-create-actions">
         <details className="create-disclosure">
           <summary>
@@ -120,51 +144,51 @@ export function DishesCard({
             className="dish-form"
             onSubmit={(event) => {
               event.preventDefault();
-              if (validDish && !createDishPending) onCreateDish();
+              if (validDish && !createDish.isPending) createDish.mutate();
             }}
           >
             <label>
               Dish name
               <input
-                value={dishName}
-                onChange={(event) => setDishName(event.target.value)}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
                 placeholder="Paneer tikka"
               />
             </label>
             <label>
               Price
               <input
-                value={dishPrice}
-                onChange={(event) => setDishPrice(event.target.value)}
+                value={price}
+                onChange={(event) => setPrice(event.target.value)}
                 inputMode="decimal"
                 placeholder="220"
               />
             </label>
             <label>
               Kitchen
-              <select value={dishUnit} onChange={(event) => setDishUnit(event.target.value)}>
+              <select value={unit} onChange={(event) => setUnit(event.target.value)}>
                 <option value="">Use category default</option>
                 {bootstrap.productionUnits
-                  .filter((unit) => unit.active)
-                  .map((unit) => (
-                    <option key={unit.id} value={unit.id}>
-                      {unit.name}
+                  .filter((entry) => entry.active)
+                  .map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
                     </option>
                   ))}
               </select>
             </label>
             <label>
               Group
-              <select value={dishGroup} onChange={(event) => setDishGroup(event.target.value)}>
-                {dishSaleGroups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
+              <select value={group} onChange={(event) => setGroupId(event.target.value)}>
+                {saleGroups.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
                   </option>
                 ))}
               </select>
             </label>
-            <button disabled={!validDish || createDishPending} type="submit">
-              {createDishPending ? "Adding…" : "Add dish"}
+            <button disabled={!validDish || createDish.isPending} type="submit">
+              {createDish.isPending ? "Adding…" : "Add dish"}
             </button>
           </form>
         </details>
@@ -176,9 +200,9 @@ export function DishesCard({
             title="Dish menu CSV"
             templateName="dish-menu-template.csv"
             templateCsv={DISH_IMPORT_TEMPLATE}
-            busy={importDishesPending}
-            result={dishImportResult}
-            onImport={onImportDishes}
+            busy={importDishes.isPending}
+            result={importResult}
+            onImport={(csv) => importDishes.mutate(csv)}
           />
         </details>
         <details className="create-disclosure catalog-bulk">
@@ -188,7 +212,7 @@ export function DishesCard({
             <button
               type="button"
               className="danger-link"
-              disabled={deleting || rawSetupDishItems.length === 0}
+              disabled={deleting || dishes.length === 0}
               onClick={() => void deleteAllDishes()}
             >
               <Trash2 size={15} /> {deleting ? "Deleting…" : "Delete all dishes"}
@@ -208,8 +232,8 @@ export function DishesCard({
         />
         <input
           aria-label="Search saved dishes"
-          value={dishListSearch}
-          onChange={(event) => setDishListSearch(event.target.value)}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
           placeholder="Search saved dishes"
         />
         <select
@@ -225,12 +249,12 @@ export function DishesCard({
           ))}
           <option value="unassigned">No station assigned</option>
         </select>
-        {(dishListSearch || station) && (
+        {(search || station) && (
           <button
             type="button"
             className="quiet-button"
             onClick={() => {
-              setDishListSearch("");
+              setSearch("");
               setStation("");
             }}
           >
@@ -238,11 +262,11 @@ export function DishesCard({
           </button>
         )}
       </div>
-      <EditableRecordList
+      {menu.data ? <EditableRecordList
         key={status}
         setNotice={setNotice}
         hideSearch
-        emptyMessage={`No ${status} dishes${dishListSearch.trim() || station ? " match these filters" : ""}.`}
+        emptyMessage={`No ${status} dishes${search.trim() || station ? " match these filters" : ""}.`}
         rows={visibleItems.map((item) => ({
           id: item.id,
           title: item.name,
@@ -275,7 +299,7 @@ export function DishesCard({
             />
           ),
         }))}
-      />
+      /> : null}
     </SetupCard>
   );
 }

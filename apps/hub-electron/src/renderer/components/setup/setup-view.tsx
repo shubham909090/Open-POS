@@ -1,8 +1,7 @@
 import { DeliveryChannels } from "./delivery-channels.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { searchMenuItems } from "@gaurav-pos/shared";
-import { useContext, useEffect, useMemo, useState } from "react";
-import { hubApi, type Bootstrap, type CsvImportResult } from "../../hub-api.js";
+import { useContext, useEffect, useState } from "react";
+import { hubApi, type Bootstrap } from "../../hub-api.js";
 import { type NoticeSetter, messageOf } from "../../lib/format.js";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
 import { DevicePairingCard } from "./device-pairing-card.js";
@@ -34,30 +33,9 @@ export function SetupView({
   const [floorName, setFloorName] = useState("");
   const [tableName, setTableName] = useState("");
   const [unitName, setUnitName] = useState("");
-  const [dishName, setDishName] = useState("");
-  const [dishPrice, setDishPrice] = useState("");
-  const [dishUnit, setDishUnit] = useState("");
-  const [dishGroup, setDishGroup] = useState("sg-food");
-  const [dishListSearch, setDishListSearch] = useState("");
-  const [dishImportResult, setDishImportResult] =
-    useState<CsvImportResult | null>(null);
   const [tableFloorId, setTableFloorId] = useState("");
   const activeFloors = bootstrap.floors.filter((floor) => floor.active);
   const firstFloorId = activeFloors[0]?.id ?? "";
-  const dishSaleGroups = useMemo(
-    () => bootstrap.saleGroups.filter((group) => group.active && group.kind !== "alcohol"),
-    [bootstrap.saleGroups],
-  );
-  // The shared search index is cached by array identity.
-  const rawSetupDishItems = useMemo(
-    () => bootstrap.menuItems.filter((item) => item.sale_group_kind !== "alcohol"),
-    [bootstrap.menuItems],
-  );
-  const setupDishItems = useMemo(
-    () => searchMenuItems(rawSetupDishItems, dishListSearch, { includeInactive: true }),
-    [rawSetupDishItems, dishListSearch],
-  );
-  const dishPricePaise = Math.round(Number(dishPrice || 0) * 100);
   useEffect(() => {
     if (
       !tableFloorId ||
@@ -68,12 +46,6 @@ export function SetupView({
       setTableFloorId(firstFloorId);
     }
   }, [bootstrap.floors, firstFloorId, tableFloorId]);
-
-  useEffect(() => {
-    if (!dishSaleGroups.some((group) => group.id === dishGroup)) {
-      setDishGroup(dishSaleGroups[0]?.id ?? "sg-food");
-    }
-  }, [dishGroup, dishSaleGroups]);
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
@@ -99,36 +71,6 @@ export function SetupView({
     onSuccess: async () => {
       setUnitName("");
       await invalidate();
-    },
-    onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
-  });
-  const createDish = useMutation({
-    mutationFn: () =>
-      hubApi.createDish({
-        name: dishName,
-        pricePaise: dishPricePaise,
-        productionUnitId: dishUnit || null,
-        saleGroupId: dishGroup,
-        active: true,
-      }),
-    onSuccess: async () => {
-      setDishName("");
-      setDishPrice("");
-      setDishUnit("");
-      setDishGroup(dishSaleGroups[0]?.id ?? "sg-food");
-      await invalidate();
-    },
-    onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
-  });
-  const importDishes = useMutation({
-    mutationFn: (csv: string) => hubApi.importDishesCsv(csv),
-    onSuccess: async (result) => {
-      setDishImportResult(result);
-      await invalidate();
-      setNotice({
-        tone: result.failed ? "bad" : "good",
-        text: `${result.created} dishes added, ${result.updated} updated.${result.failed ? ` ${result.failed} rows need fixing.` : ""}`,
-      });
     },
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
   });
@@ -216,26 +158,6 @@ export function SetupView({
           {section === "menu" ? (
             <DishesCard
               bootstrap={bootstrap}
-              rawSetupDishItems={rawSetupDishItems}
-              setupDishItems={setupDishItems}
-              dishListSearch={dishListSearch}
-              setDishListSearch={setDishListSearch}
-              dishName={dishName}
-              setDishName={setDishName}
-              dishPrice={dishPrice}
-              setDishPrice={setDishPrice}
-              dishUnit={dishUnit}
-              setDishUnit={setDishUnit}
-              dishGroup={dishGroup}
-              setDishGroup={setDishGroup}
-              dishSaleGroups={dishSaleGroups}
-              dishPricePaise={dishPricePaise}
-              createDishPending={createDish.isPending}
-              importDishesPending={importDishes.isPending}
-              dishImportResult={dishImportResult}
-              onCreateDish={() => createDish.mutate()}
-              onImportDishes={(csv) => importDishes.mutate(csv)}
-              invalidate={invalidate}
               setNotice={setNotice}
               requestManagerApproval={requestManagerApproval}
             />

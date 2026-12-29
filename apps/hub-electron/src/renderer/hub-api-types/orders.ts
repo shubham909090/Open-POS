@@ -1,8 +1,13 @@
-import type { KotType } from "@gaurav-pos/shared";
+import type { BillDiscount, BillDiscountInput, KotType } from "@gaurav-pos/shared";
 
-export type BillAdjustmentPayload = {
-  discountType?: "amount" | "percent";
-  discountValue?: number;
+/** The discount on the whole bill, with each category's own discount beside it. */
+export type BillDiscountRequest = {
+  discountType: BillDiscountInput["discountType"];
+  discountValue: number;
+  categoryDiscounts: Array<BillDiscountInput & { saleGroupId: string }>;
+};
+
+export type BillAdjustmentPayload = Partial<BillDiscountRequest> & {
   tipPaise?: number;
   customerName?: string;
 };
@@ -40,6 +45,7 @@ export interface Bill {
   status: "pending" | "paid" | string;
   total_paise: number;
   discount_paise: number;
+  discounts?: BillDiscount[];
   tip_paise: number;
   final_total_paise: number;
   revision_number?: number;

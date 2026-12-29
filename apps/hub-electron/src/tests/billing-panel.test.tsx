@@ -219,6 +219,50 @@ describe("hub billing shortcuts", () => {
     }));
   });
 
+  it("offers a discount per category on a mixed bill and sends each one", async () => {
+    const { BillingPanel } = await importBillingPanel();
+    const item = (id: string, group: string, name: string, paise: number) => ({
+      id, order_id: "order-1", menu_item_id: id, name_snapshot: id, unit_price_paise: paise, quantity: 1, production_unit_id: null,
+      sale_group_id: group, sale_group_name_snapshot: name, sale_group_kind_snapshot: group, ticket_label_snapshot: "KOT" as const, status: "sent"
+    });
+    renderBillingPanel(BillingPanel, { bill: null, items: [item("Dal", "sg-food", "Food", 30_000), item("Whisky", "sg-alcohol", "Alcohol", 20_000)] });
+    fireEvent.change(screen.getByLabelText("Food discount amount"), { target: { value: "10%" } });
+    expect(screen.getByLabelText("Food discount type: percent").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.change(screen.getByLabelText("Alcohol discount amount"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("Whole bill discount amount"), { target: { value: "50" } });
+    expect(screen.getByText("Food discount 10%").nextElementSibling?.textContent).toBe("−₹30.00");
+    expect(screen.getByText("Final bill").nextElementSibling?.textContent).toBe("₹400.00");
+    fireEvent.click(screen.getByRole("button", { name: "Generate bill" }));
+    expect(generateBillMock).toHaveBeenCalledWith(expect.objectContaining({
+      categoryDiscounts: [
+        { saleGroupId: "sg-food", discountType: "percent", discountValue: 10 },
+        { saleGroupId: "sg-alcohol", discountType: "amount", discountValue: 2_000 }
+      ],
+      discountType: "amount",
+      discountValue: 5_000
+    }));
+  });
+
+  it("folds category discounts into one total while taking payment, and opens them in one click", async () => {
+    const { BillingPanel } = await importBillingPanel();
+    const item = (id: string, group: string, name: string, paise: number) => ({
+      id, order_id: "order-1", menu_item_id: id, name_snapshot: id, unit_price_paise: paise, quantity: 1, production_unit_id: null,
+      sale_group_id: group, sale_group_name_snapshot: name, sale_group_kind_snapshot: group, ticket_label_snapshot: "KOT" as const, status: "sent"
+    });
+    renderBillingPanel(BillingPanel, {
+      bill: {
+        id: "bill-1", order_id: "order-1", status: "pending", total_paise: 50_000, final_total_paise: 47_000, discount_paise: 3_000, tip_paise: 0,
+        discounts: [{ saleGroupId: "sg-food", name: "Food", discountType: "percent", discountValue: 10, amountPaise: 3_000 }]
+      },
+      items: [item("Dal", "sg-food", "Food", 30_000), item("Whisky", "sg-alcohol", "Alcohol", 20_000)]
+    });
+    expect(screen.queryByLabelText("Food discount amount")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change discount, now ₹30.00" }));
+    const food = screen.getByLabelText<HTMLInputElement>("Food discount amount");
+    expect(food.value).toBe("10");
+    expect(document.activeElement).toBe(food);
+  });
+
   it("flags invalid adjustments and previews the same discount cap as the hub", async () => {
     const { BillingPanel } = await importBillingPanel();
     renderBillingPanel(BillingPanel, { bill: null });

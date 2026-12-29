@@ -1,5 +1,5 @@
 import type { BillPrinterSlot } from "./mobile-types";
-import type { KotType, PaymentMethod, PrinterOutputMode } from "@gaurav-pos/shared";
+import type { BillDiscount, BillDiscountInput, KotType, PaymentMethod, PrinterOutputMode } from "@gaurav-pos/shared";
 
 export interface HubBootstrap {
   currentBusinessDay: { id: string; business_date: string; period_start_at: string; period_end_at: string; status: string };
@@ -47,6 +47,8 @@ export interface HubBootstrap {
     }>;
   }>;
   menuPopularity?: Array<{ menuItemId: string; quantity: number }>;
+  /** The event whose menu the Hub is using now. */
+  activeMenuEvent?: { id: string; name: string } | null;
   syncStatus?: { counts: Record<string, number> };
   setup?: {
     printerOutputMode?: PrinterOutputMode;
@@ -61,6 +63,15 @@ export interface HubBootstrap {
       hoursUntilOfflineLock?: number;
     };
   };
+}
+
+/** Category discounts are left out when the Hub is too old to know them. */
+export interface SettleBillInput {
+  discountType: "amount" | "percent";
+  discountValue: number;
+  categoryDiscounts?: Array<BillDiscountInput & { saleGroupId: string }>;
+  tipPaise: number;
+  payments: Array<{ method: "cash" | "upi" | "card" | "online"; amountPaise: number; reference?: string }>;
 }
 
 export interface HubDeviceSession {
@@ -98,6 +109,7 @@ export interface HubOrder {
     quantity: number;
     note?: string | null;
     sale_group_id?: string;
+    sale_group_name_snapshot?: string;
     production_unit_id?: string | null;
     status: string;
   }>;
@@ -106,6 +118,8 @@ export interface HubOrder {
     customer_name?: string | null;
     total_paise: number;
     discount_paise?: number;
+    /** Missing on a Hub that only knows one discount per bill. */
+    discounts?: BillDiscount[];
     tip_paise?: number;
     final_total_paise?: number;
     paid_paise?: number;
@@ -144,6 +158,8 @@ export interface CurrentDaySummary {
     taxPaise?: number;
     totalPaise: number;
     discountPaise: number;
+    /** Missing on a Hub that only knows one discount per bill. */
+    discounts?: BillDiscount[];
     tipPaise: number;
     finalTotalPaise: number;
     paidPaise: number;

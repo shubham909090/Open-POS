@@ -12,7 +12,7 @@ export function buildDraftOrderSummary(items: OrderItemInput[], menuItems: HubBo
     .map((item) => {
       const menuItem = menuItems.find((entry) => entry.id === item.menuItemId);
       const variant = findMenuVariant(menuItem, item.menuItemVariantId);
-      return `${item.quantity} x ${item.openName ?? menuItem?.name ?? item.menuItemId}${variant && variant.kind !== "default" ? ` ${variant.label}` : ""}`;
+      return `${item.quantity} x ${item.openName ?? menuItem?.name ?? "Not on this menu"}${variant && variant.kind !== "default" ? ` ${variant.label}` : ""}`;
     })
     .join("\n");
 }

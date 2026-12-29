@@ -5,15 +5,19 @@ import {
   bulkDeleteMenuItemsSchema,
   createAlcoholItemSchema,
   createFloorSchema,
+  createMenuEventSchema,
   createMenuItemSchema,
   createProductionUnitSchema,
   createSaleGroupSchema,
   createTableSchema,
+  deleteMenuEventSchema,
   importAlcoholCsvSchema,
   importCsvSchema,
   menuItemDeleteApprovalSchema,
+  setActiveMenuEventSchema,
   updateAlcoholItemSchema,
   updateFloorSchema,
+  updateMenuEventSchema,
   updateMenuItemSchema,
   updateProductionUnitSchema,
   updateSaleGroupSchema,
@@ -96,8 +100,12 @@ export function registerCatalogRoutes({ app, input, auth }: HubRouteContext): vo
   });
 
   app.get("/menu-items", { preHandler: anyRole }, async (request) => {
-    const query = request.query as { includeInactive?: string };
-    return input.orderService.listMenuItems(query.includeInactive === "1" || query.includeInactive === "true");
+    // `menu` is "normal" or an event's id. Left out, it is the menu in use.
+    const query = request.query as { includeInactive?: string; menu?: string };
+    return input.orderService.listMenuItems(
+      query.includeInactive === "1" || query.includeInactive === "true",
+      query.menu ? (query.menu === "normal" ? null : query.menu) : undefined
+    );
   });
   app.post("/menu-items", { preHandler: adminOnly }, async (request) => {
     const result = input.orderService.createMenuItem(createMenuItemSchema.parse(request.body));
@@ -105,7 +113,8 @@ export function registerCatalogRoutes({ app, input, auth }: HubRouteContext): vo
     return result;
   });
   app.post("/menu-items/import-csv", { preHandler: adminOnly }, async (request) => {
-    const result = input.orderService.importMenuItemsFromCsv(importCsvSchema.parse(request.body).csv);
+    const body = importCsvSchema.parse(request.body);
+    const result = input.orderService.importMenuItemsFromCsv(body.csv, body.eventId);
     input.eventBus.publish({ type: "menu_items.imported", result });
     return result;
   });
@@ -134,7 +143,32 @@ export function registerCatalogRoutes({ app, input, auth }: HubRouteContext): vo
     return result;
   });
 
-  app.get("/alcohol", { preHandler: captainOrAdmin }, async () => input.orderService.listAlcoholCatalog());
+  app.get("/menu-events", { preHandler: adminOnly }, async () => input.orderService.listMenuEvents());
+  app.post("/menu-events", { preHandler: adminOnly }, async (request) => {
+    const result = input.orderService.createMenuEvent(createMenuEventSchema.parse(request.body));
+    input.eventBus.publish({ type: "menu_event.created", result });
+    return result;
+  });
+  app.post("/menu-events/active", { preHandler: adminOnly }, async (request) => {
+    const result = input.orderService.setActiveMenuEvent(setActiveMenuEventSchema.parse(request.body).eventId);
+    input.eventBus.publish({ type: "menu_event.switched", result });
+    return result;
+  });
+  app.patch("/menu-events/:id", { preHandler: adminOnly }, async (request) => {
+    const params = request.params as { id: string };
+    const result = input.orderService.updateMenuEvent(params.id, updateMenuEventSchema.parse(request.body));
+    input.eventBus.publish({ type: "menu_event.updated", result });
+    return result;
+  });
+  app.delete("/menu-events/:id", { preHandler: adminOnly }, async (request) => {
+    const params = request.params as { id: string };
+    const result = input.orderService.deleteMenuEvent(params.id, deleteMenuEventSchema.parse(request.body ?? {}));
+    input.eventBus.publish({ type: "menu_event.deleted", result });
+    return result;
+  });
+
+  app.get("/alcohol", { preHandler: captainOrAdmin }, async (request) =>
+    input.orderService.listAlcoholCatalog((request.query as { eventId?: string }).eventId || null));
   app.get("/alcohol/storage", { preHandler: captainOrAdmin }, async () => input.orderService.listAlcoholStorage());
   app.post("/alcohol/items", { preHandler: adminOnly }, async (request) => {
     const result = input.orderService.createAlcoholItem(createAlcoholItemSchema.parse(request.body));
@@ -143,7 +177,7 @@ export function registerCatalogRoutes({ app, input, auth }: HubRouteContext): vo
   });
   app.post("/alcohol/items/import-csv", { preHandler: adminOnly }, async (request) => {
     const body = importAlcoholCsvSchema.parse(request.body);
-    const result = input.orderService.importAlcoholItemsFromCsv(body.csv, body.type);
+    const result = input.orderService.importAlcoholItemsFromCsv(body.csv, body.type, body.eventId);
     input.eventBus.publish({ type: "alcohol_items.imported", result });
     return result;
   });

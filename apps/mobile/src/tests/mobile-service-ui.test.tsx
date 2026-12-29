@@ -86,6 +86,26 @@ it("requires a payment choice and preserves numeric splits above one thousand", 
   expect(settle).toHaveBeenCalledWith({ discountType: "amount", discountValue: 0, tipPaise: 0, payments: [{ method: "cash", amountPaise: 40000, reference: undefined }, { method: "upi", amountPaise: 100000, reference: undefined }] });
 });
 
+it("takes a discount per category on a mixed bill from a Hub that supports it", () => {
+  const settle = vi.fn();
+  const items = [
+    { id: "a", name_snapshot: "Dal", quantity: 1, unit_price_paise: 100000, status: "sent", sale_group_id: "food", sale_group_name_snapshot: "Food" },
+    { id: "b", name_snapshot: "Whisky", quantity: 1, unit_price_paise: 40000, status: "sent", sale_group_id: "bar", sale_group_name_snapshot: "Alcohol" },
+  ];
+  const discounts = [{ saleGroupId: "food", name: "Food", discountType: "percent", discountValue: 10, amountPaise: 10000 }];
+  const order = { order: { id: "order", table_id: "M2" }, items, bill: { id: "bill", total_paise: 140000, paid_paise: 0, discount_paise: 10000, discounts }, payments: [] } as unknown as HubOrder;
+  render(<CaptainBillingPanel canBill currentOrder={order} hasNewItems={false} sending={false} onGenerateBill={vi.fn()} onReprintBill={vi.fn()} onMarkNc={vi.fn()} onReviseBill={vi.fn()} onSettleBill={settle} />);
+  expect((screen.getByLabelText("Food discount") as HTMLInputElement).value).toBe("10");
+  fireEvent.change(screen.getByLabelText("Alcohol discount"), { target: { value: "50" } });
+  expect(screen.getByText("Food discount 10%")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cash" }));
+  fireEvent.click(screen.getByRole("button", { name: "Record ₹1,250" }));
+  expect(settle).toHaveBeenCalledWith(expect.objectContaining({
+    categoryDiscounts: [{ saleGroupId: "food", discountType: "percent", discountValue: 10 }, { saleGroupId: "bar", discountType: "amount", discountValue: 5000 }],
+    discountType: "amount", discountValue: 0, payments: [{ method: "cash", amountPaise: 125000, reference: undefined }],
+  }));
+});
+
 it("switches full payment methods with one tap without carrying the previous tender", () => {
   const settle = vi.fn();
   const order = { order: { id: "order", table_id: "M2" }, items: [], bill: { id: "bill", total_paise: 140000, paid_paise: 40000 }, payments: [] } as unknown as HubOrder;
@@ -173,7 +193,23 @@ it("keeps history amounts above one thousand editable and submits exact paise", 
   fireEvent.change(screen.getByLabelText("Payment 1 amount"), { target: { value: "400" } });
   fireEvent.change(screen.getByLabelText("Payment 2 amount"), { target: { value: "1000" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(save).toHaveBeenCalledWith("paid", expect.any(Array), "", "9876", "save", [{ method: "cash", amountPaise: 40000 }, { method: "upi", amountPaise: 100000, reference: "original" }]);
+  expect(save).toHaveBeenCalledWith("paid", expect.any(Array), "", "9876", "save", [{ method: "cash", amountPaise: 40000 }, { method: "upi", amountPaise: 100000, reference: "original" }], undefined);
+});
+
+it("lets the saved discounts follow the items of an edited bill", () => {
+  const save = vi.fn().mockResolvedValue(true);
+  const discounts = [{ saleGroupId: "sg-food", name: "Food", discountType: "percent", discountValue: 10, amountPaise: 3600 }, { saleGroupId: "sg-alcohol", name: "Alcohol", discountType: "amount", discountValue: 5000, amountPaise: 5000 }];
+  const summary = { businessDay: { business_date: "2026-11-04" }, billCount: 1, billSummaries: [{ billId: "paid", billNumber: 12, tableName: "M2", finalTotalPaise: 47400, totalPaise: 56000, paidPaise: 47400, discountPaise: 8600, discounts, tipPaise: 0, status: "paid", payments: [{ method: "cash", amountPaise: 47400 }], items: [
+    { orderItemId: "a", menuItemId: "dish", saleGroupId: "sg-food", name: "Dal", quantity: 2, unitPricePaise: 18000 },
+    { orderItemId: "b", menuItemId: "rum", saleGroupId: "sg-alcohol", name: "Rum", quantity: 1, unitPricePaise: 20000 }] }] } as any;
+  render(<BillingHistoryPanel currentSummary={summary} dailyReports={[]} selectedHistoryDayId={null} selectedHistoryDetail={null} menuItems={[dish]} sending={false} actionMessage="" onHistoryPrint={vi.fn()} onHistoryEdit={save} onSelectHistoryDay={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.click(screen.getByRole("button", { name: /(decrease|remove|less|minus).*rum/i }));
+  fireEvent.change(screen.getByLabelText("Payment 1 amount"), { target: { value: "324" } });
+  fireEvent.change(screen.getByLabelText("Master PIN"), { target: { value: "9876" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save).toHaveBeenCalledWith("paid", [expect.objectContaining({ orderItemId: "a" })], "", "9876", "save", [{ method: "cash", amountPaise: 32400 }],
+    { categoryDiscounts: [{ saleGroupId: "sg-food", discountType: "percent", discountValue: 10 }], discountType: "amount", discountValue: 0 });
 });
 
 it.each([

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { MenuItem } from "./hub-api.js";
 import { readTableOrderMode, writeTableOrderMode, type TableOrderMode } from "./lib/table-order.js";
 
-export type HubView = "setup" | "orders" | "deliveries" | "alcohol" | "kitchen" | "reports" | "advanced";
+export type HubView = "setup" | "orders" | "deliveries" | "alcohol" | "events" | "kitchen" | "reports" | "advanced";
 export type OrderPanel = "new" | "sent" | "bill";
 
 export type DraftPrintMode = "kot" | "kot_print";

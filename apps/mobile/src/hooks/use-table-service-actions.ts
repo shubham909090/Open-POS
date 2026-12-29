@@ -3,7 +3,7 @@ import { Alert } from "react-native";
 import { printOutcome, type OrderItemInput, type PrinterOutputMode } from "@gaurav-pos/shared";
 
 import type { DraftOrder } from "../lib/draft-store";
-import type { HubBootstrap, HubClient, HubOrder, RequestOptions } from "../lib/hub-client";
+import type { HubBootstrap, HubClient, HubOrder, RequestOptions, SettleBillInput } from "../lib/hub-client";
 import { approvalPayload, normalisePax } from "../lib/mobile-format";
 import type { ConnectionState, MobileOrderStateItem, OrderStateSaveMode, PaymentMethod, PrintMode, ViewMode } from "../lib/mobile-types";
 import { buildBillRevisionItems, buildDraftOrderSummary } from "../lib/order-command-builders";
@@ -326,12 +326,7 @@ export function useTableServiceActions({
     }
   }
 
-  async function settleSelectedBill(input: {
-    discountType: "amount" | "percent";
-    discountValue: number;
-    tipPaise: number;
-    payments: Array<{ method: PaymentMethod; amountPaise: number; reference?: string }>;
-  }) {
+  async function settleSelectedBill(input: SettleBillInput) {
     if (!canUseSelectedOrder()) return;
     if (!currentOrder?.bill || !selectedTableId) {
       setMessage("Generate the bill before taking payment.");

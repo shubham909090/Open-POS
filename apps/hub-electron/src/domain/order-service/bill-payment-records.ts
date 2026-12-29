@@ -5,7 +5,9 @@ import { billRevisions, bills, payments, printJobs } from "../../db/drizzle-sche
 import { queueCloudBackupTombstone } from "../../sync/backup-tombstones.js";
 import { DomainError } from "../errors.js";
 import { makeId } from "../ids.js";
-import { allocateByWeight, calculateDiscountPaise } from "./billing-calculations.js";
+import { applyRequestedDiscounts } from "./bill-discounts.js";
+import { allocateByWeight } from "./billing-calculations.js";
+import { listOrderItems } from "./order-item-queries.js";
 import type { BillRow } from "./types.js";
 
 function queuePaymentBackupTombstones(db: SqliteDatabase, billId: string, deletedAt: string): void {
@@ -127,18 +129,18 @@ export function applyBillAdjustments(
   requestedBy: string,
   mode: "any" | "pending_only" = "any"
 ): void {
-  if (input.discountValue === undefined && input.tipPaise === undefined) return;
+  if (input.discountValue === undefined && input.categoryDiscounts === undefined && input.tipPaise === undefined) return;
   if (!bill) throw new DomainError("Bill not found", 404);
   if (mode === "pending_only" && bill.status !== "pending") {
     throw new DomainError("Paid bill discounts can only be changed from Order History with Master PIN");
   }
   const now = new Date().toISOString();
-  const discountPaise = input.discountValue === undefined ? bill.discount_paise : calculateDiscountPaise(bill.total_paise, input);
+  const { discountPaise, discountsJson } = applyRequestedDiscounts(bill, listOrderItems(orm, bill.order_id), bill.total_paise, input);
   const tipPaise = input.tipPaise === undefined ? bill.tip_paise : input.tipPaise;
   const finalTotalPaise = Math.max(0, bill.total_paise - discountPaise + tipPaise);
   if (getBillPaidPaise(orm, bill.id) > finalTotalPaise) {
     throw new DomainError("Recorded payments exceed adjusted bill total");
   }
-  orm.update(bills).set({ discountPaise, tipPaise, finalTotalPaise }).where(eq(bills.id, bill.id)).run();
+  orm.update(bills).set({ discountPaise, discountsJson, tipPaise, finalTotalPaise }).where(eq(bills.id, bill.id)).run();
   syncPaidBillPaymentToFinalTotal(orm, db, bill, bill.id, finalTotalPaise, requestedBy, now);
 }

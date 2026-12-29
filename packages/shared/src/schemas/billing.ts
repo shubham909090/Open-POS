@@ -9,19 +9,33 @@ export const paymentInputSchema = z.object({
   note: z.string().trim().max(240).optional()
 });
 
+const discountFields = {
+  discountType: z.enum(["amount", "percent"]).optional(),
+  discountValue: z.number().min(0).optional(),
+  // Always sent next to discountValue. Phones that predate it send only the bill's full discount.
+  categoryDiscounts: z
+    .array(
+      z.object({
+        saleGroupId: z.string().min(1).max(120),
+        discountType: z.enum(["amount", "percent"]),
+        discountValue: z.number().min(0)
+      })
+    )
+    .max(20)
+    .optional()
+};
+
 export const settleBillSchema = z.object({
   method: z.enum(["cash", "upi", "card", "online"]).default("cash").optional(),
   amountPaise: z.number().int().min(0).optional(),
   receivedBy: z.string().min(1),
-  discountType: z.enum(["amount", "percent"]).optional(),
-  discountValue: z.number().min(0).optional(),
+  ...discountFields,
   tipPaise: z.number().int().min(0).optional(),
   payments: z.array(paymentInputSchema).optional()
 });
 
 export const billAdjustmentSchema = z.object({
-  discountType: z.enum(["amount", "percent"]).optional(),
-  discountValue: z.number().min(0).optional(),
+  ...discountFields,
   tipPaise: z.number().int().min(0).optional()
 });
 
@@ -37,8 +51,7 @@ export const generateBillSchema = billPrintDestinationSchema.merge(billAdjustmen
 
 export const reprintBillSchema = reprintKotSchema.extend({
   printerSlot: billPrinterSlotSchema.default("default"),
-  discountType: z.enum(["amount", "percent"]).optional(),
-  discountValue: z.number().min(0).optional(),
+  ...discountFields,
   tipPaise: z.number().int().min(0).optional()
 });
 
@@ -55,8 +68,7 @@ export const historyEditBillSchema = z.object({
   masterApproval: masterApprovalSchema,
   customerName: billCustomerNameSchema,
   printerSlot: billPrinterSlotSchema.default("default"),
-  discountType: z.enum(["amount", "percent"]).optional(),
-  discountValue: z.number().min(0).optional(),
+  ...discountFields,
   tipPaise: z.number().int().min(0).optional(),
   payments: z.array(paymentInputSchema).optional()
 });
@@ -64,8 +76,7 @@ export const historyEditBillSchema = z.object({
 export const markNcBillSchema = z.object({
   managerApproval: managerApprovalSchema,
   printerSlot: billPrinterSlotSchema.default("default"),
-  discountType: z.enum(["amount", "percent"]).optional(),
-  discountValue: z.number().min(0).optional(),
+  ...discountFields,
   tipPaise: z.number().int().min(0).optional()
 });
 

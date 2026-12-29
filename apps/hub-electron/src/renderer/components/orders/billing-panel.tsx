@@ -1,8 +1,8 @@
 import { printNotice } from "../../lib/print-queue.js";
-import { formatInr } from "@gaurav-pos/shared";
+import { billDiscountLabel, discountEntriesOf, formatInr, listBillCategories, readDiscountEntries } from "@gaurav-pos/shared";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Printer, ReceiptText, Wallet } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hubApi, type BillAdjustmentPayload, type BillPrinterSlot, type MenuItem, type TableOrder } from "../../hub-api.js";
 import { isKeyboardScopeActive } from "../../lib/keyboard-scope.js";
 import { messageOf, type NoticeSetter } from "../../lib/format.js";
@@ -10,15 +10,11 @@ import type { ManagerApproval, ManagerApprovalRequest } from "../../hooks/use-ma
 import { useOperationKeys } from "../../hooks/use-operation-keys.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { BillPrinterChooser } from "./bill-printer-chooser.js";
-import { DiscountTypeControl, PaymentFields } from "./payment-fields.js";
+import { DiscountFields } from "./discount-fields.js";
+import { PaymentFields } from "./payment-fields.js";
 import { BillRevisionEditor } from "./bill-revision-editor.js";
 
-type SettlePayload = {
-  discountType: "amount" | "percent";
-  discountValue: number;
-  tipPaise: number;
-  payments: Array<{ method: "cash" | "upi" | "card" | "online"; amountPaise: number; reference?: string }>;
-};
+type SettlePayload = Parameters<typeof hubApi.settleBill>[1];
 
 function isHotkeyTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -61,9 +57,8 @@ function BillForm({
   const paymentScope = useRef<HTMLDivElement>(null);
   const reprintTrigger = useRef<HTMLButtonElement>(null);
   const ncTrigger = useRef<HTMLButtonElement>(null);
-  const discountId = useId();
-  const [discountType, setDiscountType] = useState<"amount" | "percent">("amount");
-  const [discount, setDiscount] = useState(String((bill?.discount_paise ?? 0) / 100));
+  const [discountEntries, setDiscountEntries] = useState(() => discountEntriesOf(bill?.discounts ?? []));
+  const [discountsOpen, setDiscountsOpen] = useState(false);
   const [tip, setTip] = useState(String((bill?.tip_paise ?? 0) / 100));
   const [customerName, setCustomerName] = useState(bill?.customer_name ?? "");
   const [receivedAmount, setReceivedAmount] = useState("");
@@ -81,15 +76,15 @@ function BillForm({
   const billActionBlocked = busy || approvalOpen || Boolean(pendingReprintApproval || pendingNcApproval);
   const existingPaid = bill?.paid_paise ?? (tableOrder?.payments ?? []).reduce((total, payment) => total + payment.amount_paise, 0);
   const billBaseTotal = bill?.total_paise ?? sentTotal;
-  const discountPaise = discountType === "percent"
-    ? Math.round((billBaseTotal * Math.min(100, Number(discount || 0))) / 100)
-    : Math.round(Number(discount || 0) * 100);
+  const items = tableOrder?.items;
+  const discount = useMemo(
+    () => readDiscountEntries(discountEntries, listBillCategories(items ?? []), billBaseTotal),
+    [discountEntries, items, billBaseTotal]
+  );
   const tipPaise = Math.round(Number(tip || 0) * 100);
-  const validDiscount = Number.isFinite(Number(discount)) && Number(discount) >= 0 && Number.isFinite(discountPaise);
   const validTip = Number.isFinite(tipPaise) && Number(tip) >= 0;
-  const validAdjustments = validDiscount && validTip;
-  const appliedDiscount = Math.min(discountPaise, billBaseTotal);
-  const finalTotal = Math.max(0, billBaseTotal - appliedDiscount + tipPaise);
+  const validAdjustments = discount.valid && validTip;
+  const finalTotal = Math.max(0, billBaseTotal - discount.discountPaise + tipPaise);
   const newPaid = Object.values(payments).reduce((total, value) => total + Math.round(Number(value || 0) * 100), 0);
   const remaining = Math.max(0, finalTotal - existingPaid - newPaid);
   const overpaid = Math.max(0, existingPaid + newPaid - finalTotal);
@@ -109,12 +104,11 @@ function BillForm({
 
   const billAdjustments = useCallback(
     (): BillAdjustmentPayload => ({
-      discountType,
-      discountValue: discountType === "percent" ? Number(discount || 0) : discountPaise,
+      ...discount.request,
       tipPaise,
       customerName: customerName.trim() || undefined
     }),
-    [discountType, discount, discountPaise, tipPaise, customerName]
+    [discount, tipPaise, customerName]
   );
 
   const settle = useMutation({
@@ -142,8 +136,7 @@ function BillForm({
     const rows = (Object.entries(payments) as Array<[keyof typeof payments, string]>)
       .map(([method, value]) => ({ method, amountPaise: Math.round(Number(value || 0) * 100), reference: reference || undefined }))
       .filter((row) => row.amountPaise > 0);
-    const payload = { discountType, discountValue: discountType === "percent" ? Number(discount || 0) : discountPaise, tipPaise, payments: rows };
-    settle.mutate(payload);
+    settle.mutate({ ...discount.request, tipPaise, payments: rows });
   }
   const canPunchBill = Boolean(bill && !closed && !revisionEditing && !billActionBlocked && validPaymentState && newPaid > 0 && remaining === 0 && overpaid === 0);
   const reprintBill = useMutation({
@@ -218,7 +211,7 @@ function BillForm({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canPunchBill, discountType, discountPaise, tipPaise, payments, reference, remaining, overpaid]);
+  }, [canPunchBill, discount, tipPaise, payments, reference, remaining, overpaid]);
 
   useEffect(() => {
     if (!canRequestReprint) return;
@@ -240,20 +233,24 @@ function BillForm({
   const billLines = (tableOrder.items ?? []).filter((item) => item.status !== "cancelled" && item.quantity > 0);
   const balancePaise = Math.max(0, finalTotal - existingPaid);
 
+  // Once billed, payment comes first: the category boxes fold into one total until they are needed.
+  const discountsFolded = Boolean(bill) && discount.rows.length > 1 && !discountsOpen;
   const adjustmentControls = (
-    <section className="bill-adjustments" aria-label="Bill adjustments">
-      <div className="bill-adjust-field">
-        <label htmlFor={discountId}>Discount</label>
-        <span className="split-input">
-          <DiscountTypeControl value={discountType} onChange={setDiscountType} />
-          <input id={discountId} aria-invalid={!validDiscount} aria-label="Discount amount" value={discount} onChange={(event) => setDiscount(event.target.value)} onFocus={(event) => event.currentTarget.select()} inputMode="decimal" />
-        </span>
-      </div>
+    <section className={discount.rows.length > 1 && !discountsFolded ? "bill-adjustments split" : "bill-adjustments"} aria-label="Bill adjustments">
+      {discountsFolded ? (
+        <div className="bill-adjust-field">
+          <span>Discount</span>
+          <button type="button" className="discount-summary" aria-label={`Change discount, now ${formatInr(discount.discountPaise)}`} onClick={() => setDiscountsOpen(true)}>
+            <strong>{formatInr(discount.discountPaise)}</strong>
+            <span>Change</span>
+          </button>
+        </div>
+      ) : <DiscountFields rows={discount.rows} setEntries={setDiscountEntries} autoFocus={discountsOpen} />}
       <label className="bill-adjust-field">
         Tip
         <input aria-invalid={!validTip} aria-label="Tip amount" value={tip} onChange={(event) => setTip(event.target.value)} onFocus={(event) => event.currentTarget.select()} inputMode="decimal" />
       </label>
-      {validAdjustments && (discountPaise > billBaseTotal || (discountType === "percent" && Number(discount) > 100)) && (
+      {validAdjustments && discount.tooLarge && (
         <p className="bill-adjustment-note">Discount capped at the subtotal.</p>
       )}
       {!validAdjustments && <p className="payment-overpaid" role="alert">Enter a valid discount and tip of zero or more.</p>}
@@ -286,6 +283,10 @@ function BillForm({
     </ul>
   );
 
+  const discountLines = discount.valid ? discount.discounts.map((line) => (
+    <div key={line.saleGroupId}><span>{billDiscountLabel(line)}</span><span>−{formatInr(line.amountPaise)}</span></div>
+  )) : null;
+
   if (!bill) {
     return (
       <div className="bill-start bill-start-with-adjustments bill-layout">
@@ -297,7 +298,7 @@ function BillForm({
           {receiptLines}
           <div className="bill-receipt-totals">
             <div className="bill-subtotal"><span>Sent items subtotal</span><strong>{formatInr(sentTotal)}</strong></div>
-            {validDiscount && appliedDiscount > 0 ? <div><span>Discount</span><span>−{formatInr(appliedDiscount)}</span></div> : null}
+            {discountLines}
             {validTip && tipPaise > 0 ? <div><span>Tip</span><span>+{formatInr(tipPaise)}</span></div> : null}
           </div>
         </section>
@@ -335,7 +336,7 @@ function BillForm({
           {receiptLines}
           <div className="bill-receipt-totals">
             <div><span>Subtotal</span><span>{formatInr(billBaseTotal)}</span></div>
-            {validDiscount && appliedDiscount > 0 ? <div><span>Discount</span><span>−{formatInr(appliedDiscount)}</span></div> : null}
+            {discountLines}
             {validTip && tipPaise > 0 ? <div><span>Tip</span><span>+{formatInr(tipPaise)}</span></div> : null}
             <div className="bill-receipt-grand"><span>Bill total</span><strong>{validAdjustments ? formatInr(finalTotal) : "—"}</strong></div>
             {existingPaid > 0 ? <div><span>Already paid</span><span>{formatInr(existingPaid)}</span></div> : null}

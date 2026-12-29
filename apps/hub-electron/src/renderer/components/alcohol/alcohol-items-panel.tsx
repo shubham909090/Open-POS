@@ -6,6 +6,7 @@ import { hubApi, type AlcoholCatalog, type Bootstrap } from "../../hub-api.js";
 import { type NoticeSetter, messageOf } from "../../lib/format.js";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
 import { AlcoholEditForm } from "./alcohol-edit-form.js";
+import { stockedLiquors } from "./alcohol-edit-model.js";
 import { AlcoholItemCreatePanel } from "./alcohol-item-create-panel.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { Segmented } from "../ui/segmented.js";
@@ -13,12 +14,14 @@ import { Segmented } from "../ui/segmented.js";
 export function AlcoholItemsPanel({
   bootstrap,
   catalog,
+  eventId = null,
   invalidate,
   setNotice,
   requestManagerApproval
 }: {
   bootstrap: Bootstrap;
   catalog: AlcoholCatalog;
+  eventId?: string | null;
   invalidate: () => Promise<void>;
   setNotice: NoticeSetter;
   requestManagerApproval: ManagerApprovalRequest;
@@ -27,9 +30,7 @@ export function AlcoholItemsPanel({
   const [catalogSearch, setCatalogSearch] = useState("");
   const [status, setStatus] = useState<"active" | "disabled">("active");
   const activeCount = catalog.items.filter((item) => item.active).length;
-  const plainLiquors = catalog.items.filter(
-    (item) => item.type === "plain_liquor" && Boolean(item.active),
-  );
+  const recipeLiquors = stockedLiquors(catalog, eventId);
 
   const deleteItem = useMutation({
     mutationFn: async (item: AlcoholCatalog["items"][number]) => {
@@ -52,12 +53,12 @@ export function AlcoholItemsPanel({
     mutationFn: async () => {
       const approval = await requestManagerApproval({
         title: "Delete all alcohol items",
-        message: "Unused alcohol items will be deleted. Used stock, recipe, or history items will be disabled.",
+        message: `${eventId ? "This affects this event’s menu only. " : ""}Unused alcohol items will be deleted. Used stock, recipe, or history items will be disabled.`,
         defaultReason: "Bulk delete alcohol",
         confirmLabel: "Delete alcohol",
         danger: true
       });
-      return hubApi.bulkDeleteAlcoholItems({ ...approval, approvedBy: "owner" });
+      return hubApi.bulkDeleteAlcoholItems({ ...approval, approvedBy: "owner" }, eventId);
     },
     onSuccess: async (result) => {
       await invalidate();
@@ -81,7 +82,7 @@ export function AlcoholItemsPanel({
 
   return (
     <div className="alcohol-layout">
-      <AlcoholItemCreatePanel bootstrap={bootstrap} catalog={catalog} invalidate={invalidate} setNotice={setNotice} />
+      <AlcoholItemCreatePanel bootstrap={bootstrap} plainLiquors={recipeLiquors} eventId={eventId} invalidate={invalidate} setNotice={setNotice} />
 
       <section className="panel">
         <div className="panel-title">
@@ -181,7 +182,7 @@ export function AlcoholItemsPanel({
                       <td colSpan={5} className="report-table-detail alcohol-edit-cell">
                         <AlcoholEditForm
                           item={item}
-                          plainLiquors={plainLiquors}
+                          plainLiquors={recipeLiquors}
                           units={bootstrap.productionUnits.filter(
                             (unit) => unit.active,
                           )}

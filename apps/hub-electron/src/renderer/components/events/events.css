@@ -1,0 +1,48 @@
+/* While an event runs, one strip stays above the header on every page. */
+.hub-main.event-on { --event-strip: 38px; --workspace-sticky-top: calc(68px + var(--event-strip)); }
+.event-strip {
+  position: sticky; top: 0; z-index: 21; display: flex; align-items: center; gap: 9px; min-width: 0;
+  height: var(--event-strip); margin: 0 calc(-1 * var(--gutter)) -14px; padding: 0 var(--gutter);
+  background: var(--accent); color: var(--on-fill); font-size: 13px;
+}
+.event-strip > svg { flex-shrink: 0; }
+.event-strip-mode { flex-shrink: 0; font-weight: 500; }
+.event-strip strong { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.event-strip button {
+  flex-shrink: 0; min-height: 28px; margin-left: auto; padding: 0 12px; border: 1px solid currentColor;
+  border-radius: 6px; background: transparent; color: inherit; font-size: 12px; font-weight: 600; box-shadow: none;
+}
+.event-strip button:hover:not(:disabled) { background: var(--accent-hover); color: inherit; }
+.event-strip button:focus-visible { outline-color: var(--on-fill); }
+.hub-main.event-on .topbar { top: var(--event-strip); }
+
+/* The order window covers the strip, so it carries its own mark. */
+.workspace-event-menu {
+  display: inline-flex; align-items: center; min-width: 0; max-width: 22ch; gap: 5px; padding: 4px 8px; border-radius: 6px;
+  background: var(--accent); color: var(--on-fill); font-size: 11px; font-weight: 700;
+}
+.workspace-event-menu svg { flex-shrink: 0; }
+.workspace-event-menu span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.events-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; width: 100%; max-width: 1100px; min-width: 0; margin-inline: auto; }
+.events-intro { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.events-intro p { max-width: 62ch; margin: 0; color: var(--muted); font-size: 13px; }
+.record-rows.event-rows { border-top: 0; }
+.event-rows .record-row { min-height: 62px; }
+.event-rows .record-row:last-child { border-bottom: 0; }
+.event-rows .record-row.event-on { background: var(--success-soft); }
+.event-rows .record-row-main strong { font-size: 15px; }
+.record-row .row-actions:is(.event-rows *) { gap: 6px; }
+
+.event-editor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.event-editor-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 19px; font-weight: 680; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.event-tabs { width: fit-content; }
+
+@media (max-width: 720px) {
+  .hub-main.event-on { --event-strip: 46px; }
+  .event-strip { margin-bottom: -12px; }
+  .event-strip button { min-height: 34px; }
+  .events-intro { flex-wrap: wrap; }
+  .event-rows .record-row { grid-template-columns: minmax(0, 1fr); }
+  .event-rows .row-actions { justify-content: flex-start; flex-wrap: wrap; }
+}

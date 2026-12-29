@@ -1,8 +1,9 @@
 import type { LogoPrintSettings, PrintLayoutSettingsInput, TaxComponentAmount } from "@gaurav-pos/shared";
-import { calculateLineTotal, calculateTaxComponents, resolveReceiptRestaurantName } from "@gaurav-pos/shared";
+import { billDiscountLabel, calculateLineTotal, calculateTaxComponents, resolveReceiptRestaurantName } from "@gaurav-pos/shared";
 
 import type { SqliteDatabase } from "../../db/database.js";
 import type { BillTicket } from "../tickets.js";
+import { readBillDiscounts } from "./bill-discounts.js";
 import { parseTaxComponents } from "./tax.js";
 import type { BillRow, OrderItemRow } from "./types.js";
 
@@ -18,6 +19,7 @@ export function buildBillTicket(input: {
     | "tax_paise"
     | "total_paise"
     | "discount_paise"
+    | "discounts_json"
     | "tip_paise"
     | "final_total_paise"
     | "revision_number"
@@ -56,6 +58,7 @@ export function buildBillTicket(input: {
     taxPaise: taxBreakdown.length ? input.bill.tax_paise : 0,
     totalPaise: input.bill.total_paise,
     discountPaise: input.discountPaise ?? input.bill.discount_paise,
+    discounts: readBillDiscounts(input.bill).map((discount) => ({ label: billDiscountLabel(discount), amountPaise: discount.amountPaise })),
     tipPaise: input.tipPaise ?? input.bill.tip_paise,
     finalTotalPaise: input.finalTotalPaise ?? input.bill.final_total_paise,
     createdAt: input.createdAt,

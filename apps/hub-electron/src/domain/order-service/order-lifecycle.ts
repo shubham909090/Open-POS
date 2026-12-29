@@ -31,7 +31,8 @@ export type OrderLifecycleContext = {
   prepareSubmittedItems: (
     items: SubmitOrderInput["items"],
     allowedInactiveVariantIds?: Set<string>,
-    previousItemsById?: Map<string, OrderItemRow>
+    previousItemsById?: Map<string, OrderItemRow>,
+    orderedMenuItemIds?: Set<string | null>
   ) => RequestedOrderItem[];
   getOrderItems: (orderId: string) => OrderItemRow[];
   getMenuItems: (ids: string[]) => Map<string, MenuItemRow>;
@@ -70,7 +71,8 @@ export function submitOrder(ctx: OrderLifecycleContext, input: SubmitOrderInput,
     const posDay = ctx.ensureCurrentBusinessDay();
     const table = ctx.requireTable(input.tableId);
     const now = new Date().toISOString();
-    const normalizedItems = ctx.prepareSubmittedItems(input.items);
+    const orderedItems = table.current_order_id ? ctx.getOrderItems(table.current_order_id).filter((item) => item.quantity > 0 && item.status !== "cancelled") : [];
+    const normalizedItems = ctx.prepareSubmittedItems(input.items, undefined, undefined, new Set(orderedItems.map((item) => item.menu_item_id)));
     const isNewOrder = !table.current_order_id;
     const order = table.current_order_id
       ? ctx.requireEditableOrder(table.current_order_id)

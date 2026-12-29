@@ -3,6 +3,7 @@ import { useState } from "react";
 import { hubApi, type Bootstrap } from "../../hub-api.js";
 import { type NoticeSetter, messageOf } from "../../lib/format.js";
 import type { ManagerApprovalRequest } from "../../hooks/use-manager-approval.js";
+import { NormalMenuNote } from "../events/normal-menu-note.js";
 import { Notice } from "../ui/notice.js";
 import { Segmented } from "../ui/segmented.js";
 import { AlcoholItemsPanel } from "./alcohol-items-panel.js";
@@ -18,7 +19,7 @@ export function AlcoholView({
   requestManagerApproval: ManagerApprovalRequest;
 }) {
   const queryClient = useQueryClient();
-  const alcohol = useQuery({ queryKey: ["alcohol"], queryFn: hubApi.alcohol });
+  const alcohol = useQuery({ queryKey: ["alcohol", "normal"], queryFn: () => hubApi.alcohol(null) });
   const [tab, setTab] = useState<"items" | "storage">("items");
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ["alcohol"] });
@@ -36,6 +37,7 @@ export function AlcoholView({
           { value: "storage", label: "Storage" },
         ]}
       />
+      {tab === "items" ? <NormalMenuNote bootstrap={bootstrap} /> : null}
       {alcohol.isLoading ? (
         <div className="alcohol-loading" role="status">Loading items and stock…</div>
       ) : null}

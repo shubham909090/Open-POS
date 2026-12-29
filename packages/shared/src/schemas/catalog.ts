@@ -78,7 +78,32 @@ export const updateProductionUnitSchema = z.object({
   active: z.boolean().optional()
 });
 
+/** Which menu a change belongs to: an event's menu, or the normal menu when left out. */
+const menuScope = { eventId: z.string().min(1).nullable().optional() };
+
+export const createMenuEventSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  /** Start with a copy of the normal menu, a copy of another event's menu, or nothing. */
+  copyFrom: z.union([
+    z.object({ menu: z.enum(["empty", "normal"]) }),
+    z.object({ menu: z.literal("event"), eventId: z.string().min(1) })
+  ]).default({ menu: "empty" })
+});
+
+export const updateMenuEventSchema = z.object({
+  name: z.string().trim().min(1).max(80)
+});
+
+export const setActiveMenuEventSchema = z.object({
+  eventId: z.string().min(1).nullable()
+});
+
+export const deleteMenuEventSchema = z.object({
+  managerApproval: managerApprovalSchema.optional()
+});
+
 export const createMenuItemSchema = z.object({
+  ...menuScope,
   name: z.string().trim().min(1).max(160),
   pricePaise: z.number().int().min(1),
   productionUnitId: z.string().min(1).nullable().optional(),
@@ -88,6 +113,7 @@ export const createMenuItemSchema = z.object({
 });
 
 export const importCsvSchema = z.object({
+  ...menuScope,
   csv: z.string().min(1).max(2_000_000)
 });
 
@@ -104,10 +130,12 @@ export const updateMenuItemSchema = z.object({
 });
 
 export const bulkDeleteMenuItemsSchema = z.object({
+  ...menuScope,
   managerApproval: managerApprovalSchema.optional()
 });
 
 export const bulkDeleteAlcoholItemsSchema = z.object({
+  ...menuScope,
   masterApproval: masterApprovalSchema.optional()
 });
 
@@ -133,6 +161,7 @@ export const alcoholRecipeIngredientSchema = z.object({
 });
 
 export const createAlcoholItemSchema = z.object({
+  ...menuScope,
   type: z.enum(["plain_liquor", "prepared_product"]),
   name: z.string().trim().min(1).max(160),
   productionUnitId: z.string().min(1).nullable().optional(),
@@ -146,7 +175,7 @@ export const createAlcoholItemSchema = z.object({
   active: z.boolean().default(true)
 });
 
-export const updateAlcoholItemSchema = createAlcoholItemSchema.partial().extend({
+export const updateAlcoholItemSchema = createAlcoholItemSchema.omit({ eventId: true }).partial().extend({
   variants: z.array(menuItemVariantSchema).min(1).max(8).optional(),
   recipeIngredients: z.array(alcoholRecipeIngredientSchema).max(20).optional()
 });
@@ -172,6 +201,9 @@ export type CreateTableInput = z.input<typeof createTableSchema>;
 export type UpdateTableInput = z.infer<typeof updateTableSchema>;
 export type CreateProductionUnitInput = z.input<typeof createProductionUnitSchema>;
 export type UpdateProductionUnitInput = z.infer<typeof updateProductionUnitSchema>;
+export type CreateMenuEventInput = z.input<typeof createMenuEventSchema>;
+export type UpdateMenuEventInput = z.infer<typeof updateMenuEventSchema>;
+export type DeleteMenuEventInput = z.infer<typeof deleteMenuEventSchema>;
 export type CreateMenuItemInput = z.input<typeof createMenuItemSchema>;
 export type UpdateMenuItemInput = z.infer<typeof updateMenuItemSchema>;
 export type BulkDeleteMenuItemsInput = z.infer<typeof bulkDeleteMenuItemsSchema>;

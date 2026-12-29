@@ -8,6 +8,8 @@ export interface Bootstrap {
   productionUnits: ProductionUnit[];
   saleGroups: SaleGroup[];
   menuItems: MenuItem[];
+  /** The event whose menu every order screen is using, or null on the normal menu. */
+  activeMenuEvent?: { id: string; name: string } | null;
   menuPopularity?: Array<{ menuItemId: string; quantity: number }>;
   ticketTemplate?: {
     billHeader: string;

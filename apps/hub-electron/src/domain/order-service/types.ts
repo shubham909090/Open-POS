@@ -1,8 +1,8 @@
 import type {
+  BillDiscount,
   LogoPrintSettings,
   BulkDeleteAlcoholItemsInput,
   BulkDeleteMenuItemsInput,
-  MenuItemDeleteApprovalInput,
   TaxComponentAmount,
   UserRole
 } from "@gaurav-pos/shared";
@@ -46,6 +46,7 @@ export interface TableRow {
 
 export interface MenuItemRow {
   id: string;
+  event_id: string | null;
   name: string;
   price_paise: number;
   production_unit_id: string | null;
@@ -129,6 +130,7 @@ export interface BillRow {
   tax_paise: number;
   total_paise: number;
   discount_paise: number;
+  discounts_json: string;
   tip_paise: number;
   final_total_paise: number;
   tax_breakdown_json: string;
@@ -204,6 +206,7 @@ export interface DaySummary {
     taxPaise: number;
     totalPaise: number;
     discountPaise: number;
+    discounts?: BillDiscount[];
     tipPaise: number;
     finalTotalPaise: number;
     paidPaise: number;
@@ -341,7 +344,7 @@ export interface TicketCreationResult {
 }
 
 export type BulkMenuDeleteKind = "dish" | "alcohol";
-export type BulkMenuDeleteInput = Partial<BulkDeleteMenuItemsInput & BulkDeleteAlcoholItemsInput> | MenuItemDeleteApprovalInput;
+export type BulkMenuDeleteInput = Partial<BulkDeleteMenuItemsInput & BulkDeleteAlcoholItemsInput>;
 export type BulkMenuDeleteResult = {
   deleted: number;
   disabled: number;

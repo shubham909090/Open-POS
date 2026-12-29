@@ -1,6 +1,7 @@
 export * from "./design-tokens.js";
 export * from "./datetime.js";
 export * from "./money.js";
+export * from "./bill-discounts.js";
 export * from "./menu-search.js";
 export * from "./order-state-signature.js";
 export * from "./print-sizing.js";

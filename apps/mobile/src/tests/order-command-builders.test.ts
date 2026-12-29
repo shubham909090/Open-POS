@@ -21,6 +21,8 @@ describe("mobile order command builders", () => {
   it("builds KOT review summaries with variant labels", () => {
     expect(buildDraftOrderSummary([{ menuItemId: "item-1", menuItemVariantId: "v180", quantity: 2 }], menuItems)).toBe("2 x Whisky 180 ml");
     expect(buildDraftOrderSummary([{ openName: "Chef Special", openPricePaise: 15_000, saleGroupId: "sg-food", quantity: 1 }], menuItems)).toBe("1 x Chef Special");
+    // Left in a draft when the Hub switched to another menu.
+    expect(buildDraftOrderSummary([{ menuItemId: "other-menu-item", quantity: 1 }], menuItems)).toBe("1 x Not on this menu");
   });
 
   it("builds revision payload items from sent and draft lines", () => {

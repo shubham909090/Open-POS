@@ -8,6 +8,7 @@ import {
   CloudUpload,
   LockKeyhole,
   LockKeyholeOpen,
+  PartyPopper,
   PanelLeftClose,
   PanelLeftOpen,
   Printer,
@@ -60,6 +61,14 @@ export const hubNavigation = [
     icon: Wine,
     group: "Management",
     keywords: "liquor inventory stock bottle",
+  },
+  {
+    view: "events",
+    label: "Events",
+    description: "A separate menu for each event",
+    icon: PartyPopper,
+    group: "Management",
+    keywords: "event mode party festival catering special menu",
   },
   {
     view: "reports",

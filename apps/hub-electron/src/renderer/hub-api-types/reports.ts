@@ -1,3 +1,4 @@
+import type { BillDiscount } from "@gaurav-pos/shared";
 import type { PosDay } from "./catalog.js";
 
 export interface CloseSummary {
@@ -34,6 +35,7 @@ export interface ReportBillSummary {
   taxPaise?: number;
   totalPaise: number;
   discountPaise: number;
+  discounts?: BillDiscount[];
   tipPaise: number;
   finalTotalPaise: number;
   paidPaise: number;

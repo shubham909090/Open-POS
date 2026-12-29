@@ -25,6 +25,7 @@ import {
   parseCsvRows,
   requireCsvText
 } from "./csv-import.js";
+import { findMenuItemIdsByName } from "./menu-item-actions.js";
 import type { AlcoholStockRow, CsvImportResult, MenuItemVariantRow } from "./types.js";
 
 export type AlcoholActionContext = {
@@ -42,7 +43,7 @@ export type AlcoholActionContext = {
   replaceAlcoholVariants: (menuItemId: string, variants: CreateAlcoholItemInput["variants"]) => void;
   replaceAlcoholRecipe: (menuItemId: string, ingredients: CreateAlcoholItemInput["recipeIngredients"]) => void;
   resolveProductionUnitRef: (value: string | null) => string | null;
-  parseAlcoholRecipeCsv: (value: string | null) => Array<{ liquorMenuItemId: string; mlPerUnit: number }>;
+  parseAlcoholRecipeCsv: (value: string | null, eventId: string | null) => Array<{ liquorMenuItemId: string; mlPerUnit: number }>;
   requireAlcoholStock: (menuItemId: string) => AlcoholStockRow;
   writeAlcoholStock: (menuItemId: string, sealedLarge: number, openLargeMl: number, sealedSmall: number, allowNegative?: boolean) => void;
   recordAlcoholMovement: (input: {
@@ -62,8 +63,8 @@ export type AlcoholActionContext = {
   appendEvent: (type: string, aggregateType: string, aggregateId: string, payload: unknown) => DomainEvent;
 };
 
-export function listAlcoholCatalog(ctx: AlcoholActionContext): unknown {
-  return listAlcoholCatalogReadModel(ctx.db, ctx.listVariantsForMenuItems, listAlcoholStorage(ctx));
+export function listAlcoholCatalog(ctx: AlcoholActionContext, eventId: string | null = null): unknown {
+  return listAlcoholCatalogReadModel(ctx.db, ctx.listVariantsForMenuItems, listAlcoholStorage(ctx), eventId);
 }
 
 export function listAlcoholStorage(ctx: AlcoholActionContext): unknown[] {
@@ -84,29 +85,35 @@ export function createAlcoholItem(ctx: AlcoholActionContext, input: CreateAlcoho
       pricePaise: firstVariant.pricePaise,
       productionUnitId: unitId ?? null,
       saleGroupId: "sg-alcohol",
-      active: input.active ?? true
+      active: input.active ?? true,
+      eventId: input.eventId
     });
+    const stockItemId = input.eventId && input.type === "plain_liquor" ? findStockedLiquor(ctx, input.name) : null;
+    const bottles = onSharedBottles(ctx, stockItemId, input);
     ctx.orm.delete(menuItemVariants).where(eq(menuItemVariants.menuItemId, item.id)).run();
     ctx.orm
       .insert(alcoholProfiles)
       .values({
         menuItemId: item.id,
         type: input.type,
-        largeBottleMl: input.largeBottleMl ?? 750,
-        smallBottleMl: input.smallBottleMl ?? 180
+        largeBottleMl: bottles.largeBottleMl ?? 750,
+        smallBottleMl: bottles.smallBottleMl ?? 180,
+        stockItemId
       })
       .run();
-    ctx.orm
-      .insert(alcoholStockLevels)
-      .values({
-        menuItemId: item.id,
-        sealedLargeCount: input.sealedLargeCount ?? 0,
-        openLargeMl: input.openLargeMl ?? 0,
-        sealedSmallCount: input.sealedSmallCount ?? 0,
-        updatedAt: new Date().toISOString()
-      })
-      .run();
-    ctx.replaceAlcoholVariants(item.id, input.variants);
+    if (!stockItemId) {
+      ctx.orm
+        .insert(alcoholStockLevels)
+        .values({
+          menuItemId: item.id,
+          sealedLargeCount: input.sealedLargeCount ?? 0,
+          openLargeMl: input.openLargeMl ?? 0,
+          sealedSmallCount: input.sealedSmallCount ?? 0,
+          updatedAt: new Date().toISOString()
+        })
+        .run();
+    }
+    ctx.replaceAlcoholVariants(item.id, bottles.variants ?? input.variants);
     ctx.replaceAlcoholRecipe(item.id, input.recipeIngredients ?? []);
     ctx.appendEvent("alcohol_item.created", "menu_item", item.id, { ...input, id: item.id });
     return item;
@@ -114,7 +121,46 @@ export function createAlcoholItem(ctx: AlcoholActionContext, input: CreateAlcoho
   return run();
 }
 
-export function importAlcoholItemsFromCsv(ctx: AlcoholActionContext, csv: string, type: "plain_liquor" | "prepared_product"): CsvImportResult {
+/** The normal bar's liquor of the same name. An event pours from those bottles instead of counting a second stock. */
+function findStockedLiquor(ctx: AlcoholActionContext, name: string): string | null {
+  const row = ctx.db
+    .prepare(
+      `SELECT mi.id FROM menu_items mi
+       JOIN alcohol_profiles ap ON ap.menu_item_id = mi.id
+       WHERE mi.event_id IS NULL AND ap.type = 'plain_liquor' AND lower(mi.name) = lower(?)
+       ORDER BY mi.active DESC, mi.id
+       LIMIT 1`
+    )
+    .get(name.trim()) as { id: string } | undefined;
+  return row?.id ?? null;
+}
+
+/** Bottles shared with the bar are the bar's size, whatever was typed or left out here. */
+function onSharedBottles<Variant extends CreateAlcoholItemInput["variants"][number]>(
+  ctx: AlcoholActionContext,
+  stockItemId: string | null,
+  input: { largeBottleMl?: number; smallBottleMl?: number; variants?: Variant[] }
+): { largeBottleMl?: number; smallBottleMl?: number; variants?: Variant[] } {
+  const bar = stockItemId
+    ? ctx.orm.select({ large: alcoholProfiles.largeBottleMl, small: alcoholProfiles.smallBottleMl }).from(alcoholProfiles).where(eq(alcoholProfiles.menuItemId, stockItemId)).get()
+    : undefined;
+  if (!bar) return input;
+  return {
+    largeBottleMl: bar.large,
+    smallBottleMl: bar.small,
+    variants: input.variants?.map((variant) => {
+      const volumeMl = variant.kind === "large_bottle" ? bar.large : variant.kind === "small_bottle" ? bar.small : variant.volumeMl;
+      return volumeMl === variant.volumeMl ? variant : { ...variant, volumeMl, label: `${volumeMl} ml` };
+    })
+  };
+}
+
+export function importAlcoholItemsFromCsv(
+  ctx: AlcoholActionContext,
+  csv: string,
+  type: "plain_liquor" | "prepared_product",
+  eventId: string | null = null
+): CsvImportResult {
   const run = ctx.db.transaction(() => {
     const rows = parseCsvRows(csv);
     const result: CsvImportResult = { created: 0, updated: 0, failed: 0, ids: [], errors: [] };
@@ -152,13 +198,11 @@ export function importAlcoholItemsFromCsv(ctx: AlcoholActionContext, csv: string
             ]
           : [];
         const recipeIngredients = type === "prepared_product"
-          ? ctx.parseAlcoholRecipeCsv(csvText(row, ["recipe", "recipe_ml", "ingredients"]))
+          ? ctx.parseAlcoholRecipeCsv(csvText(row, ["recipe", "recipe_ml", "ingredients"]), eventId)
           : [];
-        const matchingItems = ctx.db
-          .prepare("SELECT id FROM menu_items WHERE lower(name) = lower(?) ORDER BY id")
-          .all(name.trim()) as Array<{ id: string }>;
-        if (matchingItems.length > 1) throw new DomainError(`Multiple menu items named "${name}" already exist. Rename duplicates before importing this row.`);
-        const existingId = matchingItems[0]?.id;
+        const matchingIds = findMenuItemIdsByName(ctx.db, name, eventId);
+        if (matchingIds.length > 1) throw new DomainError(`Multiple menu items named "${name}" already exist. Rename duplicates before importing this row.`);
+        const existingId = matchingIds[0];
         if (existingId) {
           const profile = ctx.orm
             .select({ type: alcoholProfiles.type })
@@ -197,6 +241,7 @@ export function importAlcoholItemsFromCsv(ctx: AlcoholActionContext, csv: string
         }
         const created = type === "plain_liquor"
           ? createAlcoholItem(ctx, {
+              eventId,
               type,
               name,
               productionUnitId,
@@ -210,6 +255,7 @@ export function importAlcoholItemsFromCsv(ctx: AlcoholActionContext, csv: string
               active
             })
           : createAlcoholItem(ctx, {
+              eventId,
               type,
               name,
               productionUnitId,
@@ -229,19 +275,27 @@ export function importAlcoholItemsFromCsv(ctx: AlcoholActionContext, csv: string
   return run();
 }
 
-export function updateAlcoholItem(ctx: AlcoholActionContext, id: string, input: UpdateAlcoholItemInput): { id: string } {
+export function updateAlcoholItem(ctx: AlcoholActionContext, id: string, requested: UpdateAlcoholItemInput): { id: string } {
   const run = ctx.db.transaction(() => {
     const existing = ctx.orm
-      .select({ id: alcoholProfiles.menuItemId, type: alcoholProfiles.type, active: menuItems.active })
+      .select({ name: menuItems.name, eventId: menuItems.eventId, type: alcoholProfiles.type, active: menuItems.active, stockItemId: alcoholProfiles.stockItemId })
       .from(alcoholProfiles)
       .innerJoin(menuItems, eq(menuItems.id, alcoholProfiles.menuItemId))
       .where(eq(alcoholProfiles.menuItemId, id))
       .get();
     if (!existing) throw new DomainError("Alcohol item not found", 404);
+    const input = { ...requested, ...onSharedBottles(ctx, existing.stockItemId, requested) };
     if (input.productionUnitId) ctx.requireProductionUnit(input.productionUnitId);
     if (input.type !== undefined && input.variants === undefined) throw new DomainError("Changing alcohol type requires variation setup");
     const nextType = input.type ?? (existing.type as "plain_liquor" | "prepared_product");
     const nextActive = input.active ?? Boolean(existing.active);
+    const nextName = (input.name ?? existing.name).trim();
+    if (existing.eventId && nextType === "plain_liquor" && (nextType !== existing.type || nextName.toLowerCase() !== existing.name.trim().toLowerCase())) {
+      const stocked = findStockedLiquor(ctx, nextName);
+      if (stocked && stocked !== existing.stockItemId) {
+        throw new DomainError(`The bar already stocks ${nextName}. Add ${nextName} to this event as a new liquor, so both use the same bottles.`, 409);
+      }
+    }
     ctx.assertAlcoholRecipeMatchesType(nextType, input.recipeIngredients ?? []);
     if (input.variants) ctx.assertAlcoholVariantsMatchType(nextType, input.variants);
     ctx.assertAlcoholHasSellableVariant(nextActive, input.variants, id);

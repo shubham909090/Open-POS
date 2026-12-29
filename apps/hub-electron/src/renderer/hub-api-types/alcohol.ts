@@ -5,6 +5,8 @@ export interface AlcoholCatalog {
     type: "plain_liquor" | "prepared_product";
     large_bottle_ml: number;
     small_bottle_ml: number;
+    /** Set when this liquor pours from another item's bottles. */
+    stock_item_id?: string | null;
     sealed_large_count: number;
     open_large_ml: number;
     sealed_small_count: number;
@@ -17,6 +19,8 @@ export interface AlcoholStorageRow {
   id: string;
   name: string;
   active: boolean | number;
+  /** Set when only this event stocks the liquor. */
+  event_id?: string | null;
   large_bottle_ml: number;
   small_bottle_ml: number;
   sealed_large_count: number;

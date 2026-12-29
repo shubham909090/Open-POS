@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import type { HubOrm, SqliteDatabase } from "../../db/database.js";
 import { bills, orders, restaurantTables } from "../../db/drizzle-schema.js";
 import { DomainError } from "../errors.js";
+import { recalculateDiscounts } from "./bill-discounts.js";
 import type {
   BillRow,
   BillTotals,
@@ -187,7 +188,8 @@ function updateBilledOrderState(
     return { orderId, status: "cancelled", totalPaise: 0, kotIds: tickets.kotIds, printJobIds: tickets.printJobIds };
   }
 
-  const finalTotalPaise = Math.max(0, totals.totalPaise - bill.discount_paise + bill.tip_paise);
+  const { discountPaise, discountsJson } = recalculateDiscounts(bill, activeItems, totals.totalPaise);
+  const finalTotalPaise = Math.max(0, totals.totalPaise - discountPaise + bill.tip_paise);
   const revisionNumber = (bill.revision_number ?? 1) + 1;
   ctx.orm
     .update(bills)
@@ -195,6 +197,8 @@ function updateBilledOrderState(
       subtotalPaise: totals.subtotalPaise,
       taxPaise: totals.taxPaise,
       totalPaise: totals.totalPaise,
+      discountPaise,
+      discountsJson,
       finalTotalPaise,
       taxBreakdownJson: JSON.stringify(totals.taxBreakdown),
       revisionNumber,
@@ -203,7 +207,7 @@ function updateBilledOrderState(
     .where(eq(bills.id, bill.id))
     .run();
   ctx.recordBillRevision(bill.id, revisionNumber, totals, input.managerApproval?.reason ?? "Bill state updated", input.managerApproval?.approvedBy ?? "manager", now, {
-    discountPaise: bill.discount_paise,
+    discountPaise,
     tipPaise: bill.tip_paise,
     finalTotalPaise
   });

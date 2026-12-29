@@ -135,6 +135,7 @@ const wipeSql: Record<RestoreKind, string[]> = {
     "DELETE FROM alcohol_profiles",
     "DELETE FROM menu_item_variants",
     "DELETE FROM menu_items",
+    "DELETE FROM menu_events",
     "DELETE FROM production_units",
     "DELETE FROM sale_groups"
   ],
@@ -294,8 +295,11 @@ const backupDomainQueries: DomainQuery[] = [
   },
   {
     domain: "menu_items",
-    sql: `SELECT mi.*, mi.id AS __local_id, mi.id AS __local_updated_at
+    // An event travels with its items, so the cloud needs no list of events.
+    sql: `SELECT mi.*, me.name AS event_name, me.created_at AS event_created_at, me.deleted_at AS event_deleted_at,
+            mi.id AS __local_id, mi.id AS __local_updated_at
           FROM menu_items mi
+          LEFT JOIN menu_events me ON me.id = mi.event_id
           WHERE mi.id > ?
           ORDER BY mi.id
           LIMIT ?`
@@ -672,6 +676,20 @@ export class ConvexSyncBridge {
       payload.status = "free";
       payload.current_order_id = null;
       payload.occupied_at = null;
+    }
+    if (domain === "menu_items") {
+      const { event_name: name, event_created_at: createdAt, event_deleted_at: deletedAt } = payload;
+      if (payload.event_id) {
+        this.db.$client
+          .prepare(
+            `INSERT INTO menu_events (id, name, created_at, deleted_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET name = excluded.name, deleted_at = excluded.deleted_at`
+          )
+          .run(payload.event_id, name, createdAt, deletedAt);
+      }
+      delete payload.event_name;
+      delete payload.event_created_at;
+      delete payload.event_deleted_at;
     }
     const keys = Object.keys(payload);
     if (keys.length === 0) return;

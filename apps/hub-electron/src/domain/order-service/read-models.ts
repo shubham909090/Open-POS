@@ -4,6 +4,8 @@ import { desc } from "drizzle-orm";
 import type { HubOrm, SqliteDatabase } from "../../db/database.js";
 import { cloudCommandFailures } from "../../db/drizzle-schema.js";
 import { DomainError } from "../errors.js";
+import { readBillDiscounts } from "./bill-discounts.js";
+import type { BillRow } from "./types.js";
 
 export function listKdsTickets(db: SqliteDatabase, productionUnitId: string): unknown[] {
   const rows = db
@@ -87,6 +89,7 @@ export function getOrderReadModel(db: SqliteDatabase, orderId: string): unknown 
     bill: bill
       ? {
           ...(bill as Record<string, unknown>),
+          discounts: readBillDiscounts(bill as BillRow),
           paid_paise: paidPaise,
           remaining_paise: Math.max(0, finalTotalPaise - paidPaise)
         }

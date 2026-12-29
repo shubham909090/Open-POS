@@ -4,7 +4,17 @@ import { Keyboard, ScrollView, Text, TextInput, useWindowDimensions, View } from
 import { Banknote, CreditCard, Globe, Printer, QrCode, ReceiptText } from "lucide-react-native";
 import { Pressable } from "./pressable";
 
-import type { HubOrder } from "../lib/hub-client";
+import {
+  billDiscountLabel,
+  discountEntriesOf,
+  listBillCategories,
+  readDiscountEntries,
+  totalDiscountPaise,
+  typeDiscount,
+  type BillDiscountInput,
+} from "@gaurav-pos/shared";
+
+import type { HubOrder, SettleBillInput } from "../lib/hub-client";
 import { amountInputToPaise, formatRupees, isValidAmountInput, paiseToRupeeInput } from "../lib/mobile-format";
 import type { PaymentMethod } from "../lib/mobile-types";
 import { useAppStyles, useInputColors, usePalette } from "../styles/app-styles";
@@ -19,6 +29,10 @@ const METHODS = [
   { method: "card", label: "Card", icon: CreditCard },
   { method: "online", label: "Online", icon: Globe },
 ] as const;
+
+function savedDiscounts(bill: HubOrder["bill"]): BillDiscountInput[] {
+  return bill?.discounts ?? [{ saleGroupId: null, discountType: "amount", discountValue: bill?.discount_paise ?? 0 }];
+}
 
 function CaptainBillingPanel({
   canBill,
@@ -43,16 +57,7 @@ function CaptainBillingPanel({
   onReprintBill: (pin: string, reason: string) => void;
   onMarkNc: (pin: string, reason: string) => void;
   onReviseBill: (pin: string, reason: string) => void;
-  onSettleBill: (input: {
-    discountType: "amount" | "percent";
-    discountValue: number;
-    tipPaise: number;
-    payments: Array<{
-      method: PaymentMethod;
-      amountPaise: number;
-      reference?: string;
-    }>;
-  }) => void;
+  onSettleBill: (input: SettleBillInput) => void;
 }) {
   const inputColors = useInputColors();
   const styles = useAppStyles();
@@ -60,8 +65,7 @@ function CaptainBillingPanel({
   const { width, fontScale } = useWindowDimensions();
   const bill = currentOrder?.bill ?? null;
   const payments = currentOrder?.payments ?? [];
-  const [discountType, setDiscountType] = useState<"amount" | "percent">("amount");
-  const [discountValue, setDiscountValue] = useState("0");
+  const [discountEntries, setDiscountEntries] = useState(() => discountEntriesOf(savedDiscounts(bill)));
   const [tipValue, setTipValue] = useState("0");
   const [reference, setReference] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -73,29 +77,25 @@ function CaptainBillingPanel({
   useEffect(() => {
     setCustomerName(bill?.customer_name ?? "");
     setReference("");
-    setDiscountType("amount");
-    setDiscountValue(paiseToRupeeInput(bill?.discount_paise ?? 0));
+    setDiscountEntries(discountEntriesOf(savedDiscounts(bill)));
     setTipValue(paiseToRupeeInput(bill?.tip_paise ?? 0));
     setPaymentInputs({ cash: "0", upi: "0", card: "0", online: "0" });
     setApprovalAction(null);
     setManagerPin("");
     setManagerReason("");
-  }, [currentOrder?.order?.id, bill?.id]);
+  }, [currentOrder?.order?.id, bill?.id, bill?.revision_number]);
 
   if (!canBill) return null;
 
   const existingPaidPaise = bill?.paid_paise ?? payments.reduce((total, payment) => total + payment.amount_paise, 0);
-  const discountTooLarge = discountType === "percent"
-    ? Number(discountValue) > 100
-    : Boolean(bill && amountInputToPaise(discountValue) > bill.total_paise);
+  const discount = readDiscountEntries(discountEntries, bill?.discounts ? listBillCategories(currentOrder?.items ?? []) : [], bill?.total_paise ?? 0);
+  const largeDiscount = discount.rows.find((row) => row.tooLarge);
+  const splitDiscount = discount.rows.length > 1;
+  // Take nothing off until an impossible discount is corrected.
+  const discountLines = largeDiscount ? [] : discount.discounts;
+  const discountPaise = totalDiscountPaise(discountLines);
   const amountsValid =
-    !discountTooLarge && isValidAmountInput(discountValue) && isValidAmountInput(tipValue) && Object.values(paymentInputs).every(isValidAmountInput);
-  const rawDiscount = !discountTooLarge && isValidAmountInput(discountValue) ? Math.max(0, Number(discountValue || 0)) : 0;
-  const discountPaise = bill
-    ? discountType === "percent"
-      ? Math.round((bill.total_paise * Math.min(rawDiscount, 100)) / 100)
-      : Math.round(rawDiscount * 100)
-    : 0;
+    discount.valid && !largeDiscount && isValidAmountInput(tipValue) && Object.values(paymentInputs).every(isValidAmountInput);
   const tipPaise = amountInputToPaise(tipValue);
   const finalTotalPaise = bill ? Math.max(0, bill.total_paise - discountPaise + tipPaise) : 0;
   const balancePaise = Math.max(0, finalTotalPaise - existingPaidPaise);
@@ -206,12 +206,12 @@ function CaptainBillingPanel({
                       <Text style={styles.muted}>₹{formatRupees(bill.total_paise)}</Text>
                     </View>
                   ) : null}
-                  {discountPaise > 0 ? (
-                    <View style={styles.billAmountRow}>
-                      <Text style={styles.muted}>Discount</Text>
-                      <Text style={styles.muted}>− ₹{formatRupees(discountPaise)}</Text>
+                  {discountLines.map((line) => (
+                    <View key={line.saleGroupId} style={styles.billAmountRow}>
+                      <Text style={[styles.muted, styles.flexText]}>{billDiscountLabel(line)}</Text>
+                      <Text style={styles.muted}>− ₹{formatRupees(line.amountPaise)}</Text>
                     </View>
-                  ) : null}
+                  ))}
                   {tipPaise > 0 ? (
                     <View style={styles.billAmountRow}>
                       <Text style={styles.muted}>Tip</Text>
@@ -283,39 +283,47 @@ function CaptainBillingPanel({
                     </View>
                   </View>
                 ) : null}
-                <View style={[styles.paymentGrid, { alignItems: "flex-end" }]}>
-                  <View style={styles.moneyInputWrap}>
-                    <View style={styles.adjustmentFieldHeader}>
-                      <Text style={styles.inputLabel}>Discount</Text>
-                      <View style={styles.discountUnits}>
-                        {(["amount", "percent"] as const).map((type) => (
-                          <Pressable
-                            key={type}
-                            accessibilityLabel={type === "amount" ? "₹ off" : "% off"}
-                            accessibilityState={{ selected: discountType === type }}
-                            style={[styles.discountUnit, discountType === type && styles.discountUnitSelected]}
-                            onPress={() => setDiscountType(type)}
-                          >
-                            <Text style={[styles.segmentText, discountType === type && styles.segmentTextActive]}>
-                              {type === "amount" ? "₹" : "%"}
-                            </Text>
-                          </Pressable>
-                        ))}
+                {splitDiscount ? <Text style={styles.inputLabel}>Discount</Text> : null}
+                <View style={splitDiscount ? styles.discountRows : [styles.paymentGrid, { alignItems: "flex-end" }]}>
+                  {discount.rows.map((row) => {
+                    const label = splitDiscount ? `${row.category ?? "Whole bill"} discount` : "Discount";
+                    const setEntry = (text: string, discountType = row.discountType) =>
+                      setDiscountEntries((current) => ({ ...current, [row.key]: typeDiscount({ discountType, value: row.value }, text) }));
+                    return (
+                      <View key={row.key} style={splitDiscount ? styles.discountRow : styles.moneyInputWrap}>
+                        <View style={[styles.adjustmentFieldHeader, splitDiscount && styles.flexText]}>
+                          <Text style={[styles.inputLabel, splitDiscount && styles.flexText]}>{splitDiscount ? row.category ?? "Whole bill" : label}</Text>
+                          <View style={styles.discountUnits}>
+                            {(["amount", "percent"] as const).map((type) => (
+                              <Pressable
+                                key={type}
+                                accessibilityLabel={`${splitDiscount ? `${row.category ?? "Whole bill"}, ` : ""}${type === "amount" ? "₹ off" : "% off"}`}
+                                accessibilityState={{ selected: row.discountType === type }}
+                                style={[styles.discountUnit, row.discountType === type && styles.discountUnitSelected]}
+                                onPress={() => setEntry(row.value, type)}
+                              >
+                                <Text style={[styles.segmentText, row.discountType === type && styles.segmentTextActive]}>
+                                  {type === "amount" ? "₹" : "%"}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        </View>
+                        <TextInput
+                          accessibilityLabel={label}
+                          {...inputColors}
+                          value={row.value}
+                          onChangeText={(text) => setEntry(text)}
+                          style={[styles.input, splitDiscount && styles.discountRowInput, (!row.valid || row.tooLarge) && styles.invalidAmount]}
+                          selectTextOnFocus
+                          keyboardType="decimal-pad"
+                          returnKeyType="done"
+                        />
                       </View>
-                    </View>
-                    <TextInput
-                      accessibilityLabel="Discount"
-                      {...inputColors}
-                      value={discountValue}
-                      onChangeText={setDiscountValue}
-                      style={[styles.input, (!isValidAmountInput(discountValue) || discountTooLarge) && styles.invalidAmount]}
-                      selectTextOnFocus
-                      keyboardType="decimal-pad"
-                      returnKeyType="done"
-                    />
-                  </View>
-                  <View style={styles.moneyInputWrap}>
-                    <View style={styles.adjustmentFieldHeader}>
+                    );
+                  })}
+                  <View style={splitDiscount ? styles.discountRow : styles.moneyInputWrap}>
+                    <View style={[styles.adjustmentFieldHeader, splitDiscount && styles.flexText]}>
                       <Text style={styles.inputLabel}>Tip</Text>
                     </View>
                     <TextInput
@@ -323,7 +331,7 @@ function CaptainBillingPanel({
                       {...inputColors}
                       value={tipValue}
                       onChangeText={setTipValue}
-                      style={[styles.input, !isValidAmountInput(tipValue) && styles.invalidAmount]}
+                      style={[styles.input, splitDiscount && styles.discountRowInput, !isValidAmountInput(tipValue) && styles.invalidAmount]}
                       selectTextOnFocus
                       keyboardType="decimal-pad"
                       returnKeyType="done"
@@ -340,8 +348,8 @@ function CaptainBillingPanel({
                 />
                 {!amountsValid ? (
                   <Text style={styles.dangerText} accessibilityLiveRegion="polite">
-                    {discountTooLarge
-                      ? discountType === "percent" ? "Discount can’t exceed 100%." : "Discount can’t exceed the bill amount."
+                    {largeDiscount
+                      ? largeDiscount.discountType === "percent" ? "Discount can’t exceed 100%." : `Discount can’t exceed the ${largeDiscount.category ?? "bill"} amount.`
                       : "Enter valid amounts with up to two decimal places."}
                   </Text>
                 ) : null}
@@ -431,8 +439,7 @@ function CaptainBillingPanel({
             style={styles.heroSendButton}
             onPress={() =>
               onSettleBill({
-                discountType,
-                discountValue: discountType === "percent" ? rawDiscount : discountPaise,
+                ...(bill.discounts ? discount.request : { discountType: discount.request.discountType, discountValue: discount.request.discountValue }),
                 tipPaise,
                 payments: METHODS.map(({ method }) => ({
                   method,

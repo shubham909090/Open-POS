@@ -60,12 +60,24 @@
 .bill-prepare-title svg, .bill-payment-section .mini-title svg { color: var(--teal-ink); }
 .bill-adjustments p { grid-column: 1 / -1; }
 .bill-adjustment-note { margin: 0; color: var(--warning-ink); font-size: 12px; }
-.bill-adjustments input[aria-invalid=true], .payment-row input[aria-invalid=true], .change-helper input[aria-invalid=true] { border-color: var(--danger); background: var(--danger-soft); }
+.discount-row input[aria-invalid=true], .bill-adjustments input[aria-invalid=true], .payment-row input[aria-invalid=true], .change-helper input[aria-invalid=true] { border-color: var(--danger); background: var(--danger-soft); }
 .bill-name-field label, .payment-note-field { display: grid; gap: 4px; }
 .bill-name-field input, .payment-note-field input { width: 100%; }
 .bill-adjustments { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; padding: 0; border: 0; background: transparent; }
-.bill-adjust-field { display: grid; gap: 4px; }
+.bill-adjust-field, .discount-row { display: grid; gap: 4px; }
+/* One row per category, with the tip lined up under the same boxes. */
+.bill-adjustments.split { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.discount-fields.split { display: grid; gap: 6px; }
+.discount-fields-title { color: var(--ink); font-size: 14px; font-weight: 700; }
+.discount-fields.split .discount-row, .bill-adjustments.split > .bill-adjust-field, .adjust-grid.split > label { display: grid; grid-template-columns: minmax(0, 1fr) 184px; align-items: center; gap: 10px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.discount-fields.split .discount-row label { overflow-wrap: anywhere; font: inherit; color: inherit; }
+.bill-adjustments.split > .bill-adjust-field input, .adjust-grid.split > label input { justify-self: end; width: 116px; }
 .bill-adjustments input { text-align: right; }
+.bill-adjust-field > span { color: var(--ink-2); font-size: 12.5px; font-weight: 600; line-height: 17px; }
+.discount-summary { justify-content: space-between; width: 100%; min-height: var(--control-height); padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--panel); color: var(--ink); box-shadow: none; }
+.discount-summary:hover:not(:disabled) { border-color: var(--teal); background: var(--wash); }
+.discount-summary strong { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.discount-summary span { color: var(--teal-ink); font-size: 12px; font-weight: 600; }
 
 .bill-payment-section { display: grid; gap: 6px; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); background: transparent; }
 .bill-payment-section .mini-title { display: flex; align-items: baseline; justify-content: space-between; }
@@ -115,7 +127,7 @@
 .discount-type-control button { min-width: 28px; min-height: 26px; padding: 0 7px; border: 0; background: transparent; color: var(--muted); box-shadow: none; }
 .discount-type-control button[aria-pressed="true"] { background: var(--teal); color: var(--on-fill); }
 .discount-type-control button:hover:not(:disabled) { background: var(--primary); color: var(--on-fill); }
-.bill-adjustments .split-input, .history-edit-money .split-input { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
+.discount-row .split-input { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
 
 .change-helper-error { grid-column: 1 / -1; color: var(--danger-ink); font-size: 12px; }
 

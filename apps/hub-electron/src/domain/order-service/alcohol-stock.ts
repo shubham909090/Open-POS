@@ -9,14 +9,14 @@ import type { AlcoholStockRow } from "./types.js";
 export function listAlcoholStorageReadModels(db: SqliteDatabase, pending: AlcoholUsage): unknown[] {
   const items = db
     .prepare(
-      `SELECT mi.id, mi.name, mi.active, ap.type, ap.large_bottle_ml, ap.small_bottle_ml,
+      `SELECT mi.id, mi.name, mi.active, mi.event_id, ap.type, ap.large_bottle_ml, ap.small_bottle_ml,
         COALESCE(asl.sealed_large_count, 0) AS sealed_large_count,
         COALESCE(asl.open_large_ml, 0) AS open_large_ml,
         COALESCE(asl.sealed_small_count, 0) AS sealed_small_count
        FROM alcohol_profiles ap
        JOIN menu_items mi ON mi.id = ap.menu_item_id
        LEFT JOIN alcohol_stock_levels asl ON asl.menu_item_id = mi.id
-       WHERE ap.type = 'plain_liquor'
+       WHERE ap.type = 'plain_liquor' AND ap.stock_item_id IS NULL
        ORDER BY mi.active DESC, mi.name`
     )
     .all() as Array<Record<string, unknown> & {

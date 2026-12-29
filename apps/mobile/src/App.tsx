@@ -13,7 +13,7 @@ import { feedbackTiming, type SaleGroupKind } from "@gaurav-pos/shared";
 import { HubClient, type CurrentDaySummary, type DailyReportDetail, type DailyReportRow, type HubBootstrap, type HubOrder, type KdsTicket } from "./lib/hub-client";
 import { getMobileServiceViewModel } from "./lib/mobile-app-view-model";
 import { useAppStyles, usePalette } from "./styles/app-styles";
-import { AppHeader, ConnectionBanner, DraftBar, ModeTabs, OnboardingScreen } from "./components/app-shell";
+import { AppHeader, ConnectionBanner, DraftBar, EventMenuStrip, ModeTabs, OnboardingScreen } from "./components/app-shell";
 import { PairingScannerModal } from "./components/pairing-scanner-modal";
 import { PaymentQrModal } from "./components/payment-qr-modal";
 import { BillingHistoryPanel, KitchenScreen, MenuScreen, TablePicker, TicketScreen } from "./components/screens";
@@ -427,7 +427,7 @@ function HubApp({ onEnterEventMode }: { onEnterEventMode: () => void }) {
           menuItems={bootstrap?.menuItems ?? []}
           sending={sending}
           onHistoryPrint={(billId) => void printHistoryBill(billId)}
-          onHistoryEdit={(billId, historyItems, customerName, masterPin, saveMode, payments) => editHistoryBill(billId, historyItems, customerName, masterPin, saveMode, payments)}
+          onHistoryEdit={editHistoryBill}
           onSelectHistoryDay={(posDayId) => void selectHistoryDay(posDayId)}
         />
       ) : null}
@@ -480,6 +480,8 @@ function HubApp({ onEnterEventMode }: { onEnterEventMode: () => void }) {
             setupVisible={shouldShowOnboarding}
             onBackPress={!pairingAction && deviceToken && connection === "online" ? () => setSetupOpen(false) : undefined}
           />
+
+          {!shouldShowOnboarding && !licenseBlocked && bootstrap?.activeMenuEvent ? <EventMenuStrip name={bootstrap.activeMenuEvent.name} /> : null}
 
           {launchNotice ? (
             <View style={styles.serviceFeedback}>

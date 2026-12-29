@@ -1,5 +1,6 @@
 import type { SqliteDatabase } from "../../db/database.js";
 import { DomainError } from "../errors.js";
+import { readBillDiscounts } from "./bill-discounts.js";
 import { allocateByWeight } from "./billing-calculations.js";
 import type { BusinessDayRow, DaySummary, GroupSummaryAccumulator } from "./types.js";
 
@@ -14,6 +15,7 @@ type BillSummaryRow = {
   tax_paise: number;
   total_paise: number;
   discount_paise: number;
+  discounts_json: string;
   tip_paise: number;
   final_total_paise: number;
   settled_at: string | null;
@@ -90,7 +92,7 @@ export function buildDaySummary(db: SqliteDatabase, posDayId: string): DaySummar
   const billRows = db
     .prepare(
       `SELECT b.id AS bill_id, b.bill_number, b.order_id, b.status, b.subtotal_paise, b.tax_paise,
-        b.total_paise, b.discount_paise, b.tip_paise, b.final_total_paise, b.settled_at,
+        b.total_paise, b.discount_paise, b.discounts_json, b.tip_paise, b.final_total_paise, b.settled_at,
         b.is_nc, b.nc_reason, b.revision_number, b.customer_name, t.name AS table_name
        FROM bills b
        JOIN orders o ON o.id = b.order_id
@@ -174,22 +176,18 @@ export function buildDaySummary(db: SqliteDatabase, posDayId: string): DaySummar
   }>;
   const billGroupRows = db
     .prepare(
-      `SELECT b.id AS bill_id, oi.sale_group_id, oi.sale_group_name_snapshot, oi.sale_group_kind_snapshot,
-        COALESCE(SUM(oi.quantity * oi.unit_price_paise), 0) AS gross_sales_paise,
-        COALESCE(SUM(oi.tax_paise), 0) AS tax_paise
+      `SELECT b.id AS bill_id, oi.sale_group_id,
+        COALESCE(SUM(oi.quantity * oi.unit_price_paise), 0) AS gross_sales_paise
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
        JOIN bills b ON b.order_id = o.id
        WHERE o.pos_day_id = ? AND oi.status != 'cancelled' AND b.is_nc = 0
-       GROUP BY b.id, oi.sale_group_id, oi.sale_group_name_snapshot, oi.sale_group_kind_snapshot`
+       GROUP BY b.id, oi.sale_group_id`
     )
     .all(posDayId) as Array<{
     bill_id: string;
     sale_group_id: string;
-    sale_group_name_snapshot: string;
-    sale_group_kind_snapshot: string;
     gross_sales_paise: number;
-    tax_paise: number;
   }>;
 
   const groupSummaryMap = new Map<string, GroupSummaryAccumulator>();
@@ -216,12 +214,19 @@ export function buildDaySummary(db: SqliteDatabase, posDayId: string): DaySummar
     const bill = billRowsById.get(billId);
     if (!bill || bill.is_nc) continue;
     const bases = rows.map((row) => row.gross_sales_paise);
-    const discountShares = allocateByWeight(bill.discount_paise, bases);
+    // A category's own discount stays with it. Only the whole-bill discount is shared out.
+    const ownDiscounts = rows.map(() => 0);
+    for (const discount of readBillDiscounts(bill)) {
+      const index = rows.findIndex((row) => row.sale_group_id === discount.saleGroupId);
+      if (index >= 0) ownDiscounts[index] = discount.amountPaise;
+    }
+    const sharedDiscount = bill.discount_paise - ownDiscounts.reduce((total, amount) => total + amount, 0);
+    const discountShares = allocateByWeight(sharedDiscount, bases.map((base, index) => base - ownDiscounts[index]!));
     const tipShares = allocateByWeight(bill.tip_paise, bases);
     rows.forEach((row, index) => {
       const summary = groupSummaryMap.get(row.sale_group_id);
       if (!summary) return;
-      summary.finalSalesPaise += row.gross_sales_paise - (discountShares[index] ?? 0) + (tipShares[index] ?? 0);
+      summary.finalSalesPaise += row.gross_sales_paise - ownDiscounts[index]! - (discountShares[index] ?? 0) + (tipShares[index] ?? 0);
     });
   }
 
@@ -286,6 +291,7 @@ export function buildDaySummary(db: SqliteDatabase, posDayId: string): DaySummar
       taxPaise: bill.tax_paise,
       totalPaise: bill.total_paise,
       discountPaise: bill.discount_paise,
+      discounts: readBillDiscounts(bill),
       tipPaise: bill.tip_paise,
       finalTotalPaise: bill.final_total_paise,
       paidPaise: (paymentsByBill.get(bill.bill_id) ?? []).reduce((total, payment) => total + payment.amountPaise, 0),

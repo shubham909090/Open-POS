@@ -2,7 +2,7 @@ import { AlcoholNumberField } from "./alcohol-number-field.js";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { FileUp, Plus, X } from "lucide-react";
-import { hubApi, type AlcoholCatalog, type Bootstrap, type CsvImportResult } from "../../hub-api.js";
+import { hubApi, type AlcoholStorageRow, type Bootstrap, type CsvImportResult } from "../../hub-api.js";
 import { messageOf, rupeesToPaise, type NoticeSetter } from "../../lib/format.js";
 import { CsvImportBox } from "../ui/csv-import-box.js";
 
@@ -16,14 +16,18 @@ const PREPARED_ALCOHOL_IMPORT_TEMPLATE = [
   "Whisky Sour,Bar,350,Imported Whisky:60,true",
 ].join("\n");
 
+const sharedStockHint = "A liquor the bar already stocks under the same name uses the same bottles, so its opening stock here is ignored.";
+
 function AlcoholItemCreatePanel({
   bootstrap,
-  catalog,
+  plainLiquors,
+  eventId,
   invalidate,
   setNotice
 }: {
   bootstrap: Bootstrap;
-  catalog: AlcoholCatalog;
+  plainLiquors: AlcoholStorageRow[];
+  eventId: string | null;
   invalidate: () => Promise<void>;
   setNotice: NoticeSetter;
 }) {
@@ -44,7 +48,6 @@ function AlcoholItemCreatePanel({
   const [recipe, setRecipe] = useState<Array<{ liquorMenuItemId: string; mlPerUnit: string }>>([]);
   const [plainImportResult, setPlainImportResult] = useState<CsvImportResult | null>(null);
   const [productImportResult, setProductImportResult] = useState<CsvImportResult | null>(null);
-  const plainLiquors = catalog.items.filter((item) => item.type === "plain_liquor" && Boolean(item.active));
 
   const create = useMutation({
     mutationFn: () => {
@@ -93,6 +96,7 @@ function AlcoholItemCreatePanel({
               },
             ];
       return hubApi.createAlcoholItem({
+        eventId,
         type,
         name,
         productionUnitId: unitId || null,
@@ -126,7 +130,7 @@ function AlcoholItemCreatePanel({
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
   });
   const importPlainLiquor = useMutation({
-    mutationFn: (csv: string) => hubApi.importAlcoholCsv("plain_liquor", csv),
+    mutationFn: (csv: string) => hubApi.importAlcoholCsv("plain_liquor", csv, eventId),
     onSuccess: async (result) => {
       setPlainImportResult(result);
       await invalidate();
@@ -138,7 +142,7 @@ function AlcoholItemCreatePanel({
     onError: (error) => setNotice({ tone: "bad", text: messageOf(error) }),
   });
   const importPreparedProducts = useMutation({
-    mutationFn: (csv: string) => hubApi.importAlcoholCsv("prepared_product", csv),
+    mutationFn: (csv: string) => hubApi.importAlcoholCsv("prepared_product", csv, eventId),
     onSuccess: async (result) => {
       setProductImportResult(result);
       await invalidate();
@@ -273,6 +277,7 @@ function AlcoholItemCreatePanel({
               </div>
             </>
           )}
+          {eventId && type === "plain_liquor" ? <p className="soft-note">{sharedStockHint}</p> : null}
           {!canSubmit ? <p className="soft-note">Enter a name and at least one menu price to add an item.</p> : null}
           <button type="submit" disabled={!canSubmit || create.isPending}>
             {create.isPending ? "Adding…" : "Add alcohol item"}
@@ -281,6 +286,7 @@ function AlcoholItemCreatePanel({
       </details>
       <details className="create-disclosure csv-import-details alcohol-import-details">
         <summary><FileUp size={16} aria-hidden="true" /> Import alcohol from CSV</summary>
+        {eventId ? <p className="soft-note">{sharedStockHint}</p> : null}
         <div className="csv-import-grid">
           <CsvImportBox
             title="Plain liquor stock"

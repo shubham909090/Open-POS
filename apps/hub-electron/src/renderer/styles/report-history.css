@@ -238,6 +238,7 @@
 .history-edit-items-panel { grid-column: 1; grid-row: 1; }
 .history-edit-money { grid-column: 2; grid-row: 1; padding-left: 20px; border-left: 1px solid var(--line); }
 .history-edit-money .adjust-grid { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(80px, 110px); gap: 10px; }
+.history-edit-money .adjust-grid.split { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .history-edit-money input { width: 100%; }
 .history-edit-footer { align-items: end; }
 .history-edit-footer .history-master-pin { width: 124px; margin-right: auto; }

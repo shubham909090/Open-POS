@@ -53,6 +53,15 @@ export interface MenuItem {
   variants?: MenuItemVariant[];
 }
 
+export interface MenuEvent {
+  id: string;
+  name: string;
+  created_at: string;
+  active: boolean;
+  dish_count: number;
+  drink_count: number;
+}
+
 export interface MenuItemVariant {
   id: string;
   menu_item_id: string;

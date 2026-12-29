@@ -1,7 +1,7 @@
 import type { MapChange } from "../api/printer-map-routes.js";
 import type { PrinterMap } from "../printing/printer-map.js";
 import type { DeliveryChannel, DeliveryInbox, DeliveryOrder, DeliveryProvider, DeliverySettings, DeliveryTransition, ManualDelivery } from "@gaurav-pos/shared";
-import type { AppearanceSettings, HistoryEditBillInput, RemoveRestaurantLogoInput, ResetAlcoholStockInput, RestaurantBranding, UpdateBillPrintersInput, UpdateRestaurantBrandingInput } from "@gaurav-pos/shared";
+import type { AppearanceSettings, CreateMenuEventInput, HistoryEditBillInput, RemoveRestaurantLogoInput, ResetAlcoholStockInput, RestaurantBranding, UpdateBillPrintersInput, UpdateRestaurantBrandingInput } from "@gaurav-pos/shared";
 import type { FailedJobRetry } from "../domain/order-service/print-settings-actions.js";
 import type { PrinterNetwork } from "../printing/network-printers.js";
 import type { resetAlcoholStock } from "../domain/order-service/alcohol-actions.js";
@@ -12,6 +12,7 @@ import type {
   AppUpdateStatus,
   BackupSummary,
   BillAdjustmentPayload,
+  BillDiscountRequest,
   BillPrinterSlot,
   BillPrinters,
   Bootstrap,
@@ -29,6 +30,8 @@ import type {
   LocalDevice,
   ManagerApprovalPayload,
   MasterApprovalPayload,
+  MenuEvent,
+  MenuItem,
   ModifiedBillsReport,
   OnlineUpdateInstallResult,
   PairingCodeResult,
@@ -236,16 +239,28 @@ export const hubApi = {
   ) =>
     apiFetch<{ id: string }>(`/production-units/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteUnit: (id: string) => apiFetch<{ id: string; deleted: boolean }>(`/production-units/${id}`, { method: "DELETE" }),
-  createDish: (payload: { name: string; pricePaise: number; productionUnitId: string | null; saleGroupId?: string; active: boolean }) =>
+  /** The normal menu, or one event's menu, with its switched-off items. */
+  menuItems: (eventId: string | null) =>
+    apiFetch<MenuItem[]>(`/menu-items?menu=${encodeURIComponent(eventId ?? "normal")}&includeInactive=1`),
+  menuEvents: () => apiFetch<MenuEvent[]>("/menu-events"),
+  createMenuEvent: (payload: CreateMenuEventInput) =>
+    apiFetch<{ id: string }>("/menu-events", { method: "POST", body: JSON.stringify(payload) }),
+  renameMenuEvent: (id: string, name: string) =>
+    apiFetch<{ id: string }>(`/menu-events/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+  switchMenuEvent: (eventId: string | null) =>
+    apiFetch<{ activeMenuEvent: { id: string; name: string } | null }>("/menu-events/active", { method: "POST", body: JSON.stringify({ eventId }) }),
+  deleteMenuEvent: (id: string, managerApproval: ManagerApprovalPayload["managerApproval"]) =>
+    apiFetch<{ id: string }>(`/menu-events/${id}`, { method: "DELETE", body: JSON.stringify({ managerApproval }) }),
+  createDish: (payload: { name: string; pricePaise: number; productionUnitId: string | null; saleGroupId?: string; active: boolean; eventId: string | null }) =>
     apiFetch<{ id: string }>("/menu-items", { method: "POST", body: JSON.stringify(payload) }),
-  importDishesCsv: (csv: string) =>
-    apiFetch<CsvImportResult>("/menu-items/import-csv", { method: "POST", body: JSON.stringify({ csv }) }),
+  importDishesCsv: (csv: string, eventId: string | null) =>
+    apiFetch<CsvImportResult>("/menu-items/import-csv", { method: "POST", body: JSON.stringify({ csv, eventId }) }),
   updateDish: (id: string, payload: { name?: string; pricePaise?: number; productionUnitId?: string | null; saleGroupId?: string; active?: boolean }) =>
     apiFetch<{ id: string }>(`/menu-items/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteDish: (id: string, managerApproval: ManagerApprovalPayload["managerApproval"]) =>
     apiFetch<{ id: string; deleted: boolean }>(`/menu-items/${id}`, { method: "DELETE", body: JSON.stringify({ managerApproval }) }),
-  bulkDeleteDishes: (managerApproval: ManagerApprovalPayload["managerApproval"]) =>
-    apiFetch<BulkDeleteResult>("/menu-items/bulk-delete", { method: "POST", body: JSON.stringify({ managerApproval }) }),
+  bulkDeleteDishes: (managerApproval: ManagerApprovalPayload["managerApproval"], eventId: string | null) =>
+    apiFetch<BulkDeleteResult>("/menu-items/bulk-delete", { method: "POST", body: JSON.stringify({ managerApproval, eventId }) }),
   setManagerPin: (payload: { currentPin?: string; newPin: string; updatedBy: string }) =>
     apiFetch<{ configured: boolean }>("/settings/manager-pin", { method: "PUT", body: JSON.stringify(payload) }),
   tallyExportSettings: () => apiFetch<TallyExportSettings>("/settings/tally-export"),
@@ -373,9 +388,7 @@ export const hubApi = {
       }),
   settleBill: (
     billId: string,
-    payload: {
-      discountType: "amount" | "percent";
-      discountValue: number;
+    payload: BillDiscountRequest & {
       tipPaise: number;
       payments: Array<{ method: "cash" | "upi" | "card" | "online"; amountPaise: number; reference?: string }>;
     },
@@ -437,15 +450,15 @@ export const hubApi = {
     apiFetch<{ orderId: string; kotIds: string[]; printJobIds?: string[]; processed?: PrintProcessSummary }>("/tables/move", { method: "POST", body: JSON.stringify(payload) }),
   moveItems: (payload: { fromTableId: string; toTableId: string; reason: string; items: Array<{ orderItemId: string; quantity: number }> }) =>
     apiFetch<{ fromOrderId: string; toOrderId: string; sourceKotIds: string[]; targetKotIds: string[]; printJobIds?: string[]; processed?: PrintProcessSummary }>("/orders/items/move", { method: "POST", body: JSON.stringify(payload) }),
-  alcohol: () => apiFetch<AlcoholCatalog>("/alcohol"),
-  importAlcoholCsv: (type: "plain_liquor" | "prepared_product", csv: string) =>
-    apiFetch<CsvImportResult>("/alcohol/items/import-csv", { method: "POST", body: JSON.stringify({ type, csv }) }),
+  alcohol: (eventId: string | null) => apiFetch<AlcoholCatalog>(eventId ? `/alcohol?eventId=${encodeURIComponent(eventId)}` : "/alcohol"),
+  importAlcoholCsv: (type: "plain_liquor" | "prepared_product", csv: string, eventId: string | null) =>
+    apiFetch<CsvImportResult>("/alcohol/items/import-csv", { method: "POST", body: JSON.stringify({ type, csv, eventId }) }),
   createAlcoholItem: (payload: unknown) => apiFetch<{ id: string }>("/alcohol/items", { method: "POST", body: JSON.stringify(payload) }),
   updateAlcoholItem: (id: string, payload: unknown) => apiFetch<{ id: string }>(`/alcohol/items/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteAlcoholItem: (id: string, masterApproval: MasterApprovalPayload["masterApproval"]) =>
     apiFetch<{ id: string; deleted: boolean; active: boolean }>(`/menu-items/${id}`, { method: "DELETE", body: JSON.stringify({ masterApproval }) }),
-  bulkDeleteAlcoholItems: (masterApproval: MasterApprovalPayload["masterApproval"]) =>
-    apiFetch<BulkDeleteResult>("/alcohol/items/bulk-delete", { method: "POST", body: JSON.stringify({ masterApproval }) }),
+  bulkDeleteAlcoholItems: (masterApproval: MasterApprovalPayload["masterApproval"], eventId: string | null) =>
+    apiFetch<BulkDeleteResult>("/alcohol/items/bulk-delete", { method: "POST", body: JSON.stringify({ masterApproval, eventId }) }),
   adjustAlcoholStock: (id: string, payload: unknown) => apiFetch<{ id: string }>(`/alcohol/stock/${id}/adjust`, { method: "POST", body: JSON.stringify(payload) }),
   resetAlcoholStock: (payload: ResetAlcoholStockInput) =>
     apiFetch<ReturnType<typeof resetAlcoholStock>>("/alcohol/stock/reset", { method: "POST", body: JSON.stringify(payload) }),
