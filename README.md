@@ -2,6 +2,12 @@
 
 Offline-first restaurant POS monorepo for a Windows hub, Android order-taking devices, LAN kitchen printers, and Convex cloud sync.
 
+## Want To Use It?
+
+For now, the hub needs a license key. If you want to use it, [open an issue](https://github.com/shubham909090/Open-POS/issues/new?title=License%20key%20request) or message me on [X](https://x.com/shubham_copy01), and I'm happy to give you one. Please don't post a key in an issue: everyone can read those.
+
+I'm also updating it, so in some time you won't need a key at all.
+
 ## License
 
 This project is proprietary and all rights are reserved. Public repository access, if enabled, is only for authorized review or release distribution. It does not grant open-source rights to use, copy, modify, redistribute, host, repackage, or create derivative works.
