@@ -474,19 +474,31 @@ export class AppUpdateService {
       });
       return;
     }
-    if (state.pending.version !== this.input.appVersion) return;
-    this.writeState({ ...state, current: state.pending, pending: undefined, pendingAttempt: undefined, pendingBackupFileName: undefined });
-    this.setOnlineState({ message: `Update installed. Hub ${this.input.appVersion} is running.` });
-    try {
-      rmSync(join(this.input.updateDir, UPDATE_FAILURE_FILE), { force: true });
-    } catch (error) {
-      console.warn("Could not clear a previous installer failure", error);
-    }
+    const installed = state.pending.version === this.input.appVersion;
+    // A newer Hub was installed by hand, so the older update is no longer waiting.
+    this.writeState({
+      ...state,
+      ...(installed ? { current: state.pending } : {}),
+      pending: undefined,
+      pendingAttempt: undefined,
+      pendingBackupFileName: undefined
+    });
+    if (installed) this.setOnlineState({ message: `Update installed. Hub ${this.input.appVersion} is running.` });
   }
 
   private restoreInstallerFailure(): void {
     const path = join(this.input.updateDir, UPDATE_FAILURE_FILE);
     if (!existsSync(path)) return;
+    // The helper also reports a failure when a slow PC opens the new version late.
+    // The report only matters while that update is still not installed.
+    if (this.onlineState.status !== "error") {
+      try {
+        rmSync(path, { force: true });
+      } catch (error) {
+        console.warn("Could not clear a previous installer failure", error);
+      }
+      return;
+    }
     let message = "The previous update did not finish. Check the updater log.";
     try {
       const failure: unknown = JSON.parse(readFileSync(path, "utf8"));

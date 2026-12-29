@@ -22,6 +22,7 @@ describe("AppUpdateService", () => {
     try {
       const updateDir = join(fixture.root, "updates");
       mkdirSync(updateDir, { recursive: true });
+      writeFileSync(join(updateDir, "app-update-state.json"), JSON.stringify({ pending: { version: "0.2.0" } }));
       writeFileSync(join(updateDir, "last-update-error.json"), JSON.stringify({ message: "Installer failed with exit code 7.", occurredAt: "2026-11-14T00:00:00Z" }));
       const service = createService(fixture, { onlineUpdater: createOnlineUpdater() });
       expect(service.status().online).toMatchObject({ status: "error", message: expect.stringContaining("Installer failed with exit code 7.") });
@@ -33,9 +34,27 @@ describe("AppUpdateService", () => {
     try {
       const updateDir = join(fixture.root, "updates");
       mkdirSync(updateDir, { recursive: true });
+      writeFileSync(join(updateDir, "app-update-state.json"), JSON.stringify({ pending: { version: "0.2.0" } }));
       writeFileSync(join(updateDir, "last-update-error.json"), "{unfinished");
       const service = createService(fixture, { onlineUpdater: createOnlineUpdater() });
       expect(service.status().online).toMatchObject({ status: "error", message: expect.stringContaining("previous update") });
+    } finally { fixture.close(); }
+  });
+
+  it.each([
+    ["the new version opened too slowly for the update helper", { current: { version: "0.1.0" } }],
+    ["a newer version was installed by hand", { pending: { version: "0.0.9" } }]
+  ])("forgets a failure report when %s", (_reason, state) => {
+    const fixture = createFixture();
+    try {
+      const updateDir = join(fixture.root, "updates");
+      const report = join(updateDir, "last-update-error.json");
+      mkdirSync(updateDir, { recursive: true });
+      writeFileSync(join(updateDir, "app-update-state.json"), JSON.stringify(state));
+      writeFileSync(report, JSON.stringify({ message: "Could not confirm that Hub 0.1.0 opened." }));
+      const service = createService(fixture, { onlineUpdater: createOnlineUpdater() });
+      expect(service.status()).toMatchObject({ pending: undefined, online: { status: "idle", message: null } });
+      expect(existsSync(report)).toBe(false);
     } finally { fixture.close(); }
   });
 

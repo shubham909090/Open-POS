@@ -68,7 +68,7 @@ internal static class HubUpdate
         var clock = Stopwatch.StartNew();
         while (!File.Exists(receipt))
         {
-            if (clock.ElapsedMilliseconds >= 90000)
+            if (clock.ElapsedMilliseconds >= 180000)
                 throw new Exception("Could not confirm that Hub " + version + " opened. Check the Hub window or reopen it from the Start menu.");
             if (!launched && clock.ElapsedMilliseconds >= 4000 && !Running() && !File.Exists(receipt))
             {
