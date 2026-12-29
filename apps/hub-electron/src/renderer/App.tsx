@@ -148,7 +148,7 @@ function HubShell() {
     const online = update.data?.online;
     if (online?.status === "error") {
       // One reminder per failed attempt. App updates keeps the details until it is retried.
-      const attempt = `${online.availableVersion ?? ""}|${online.lastBackupFileName ?? ""}`;
+      const attempt = `${online.availableVersion ?? online.message}|${online.lastBackupFileName ?? ""}`;
       if (localStorage.getItem(seenUpdateFailureKey) === attempt) return;
       localStorage.setItem(seenUpdateFailureKey, attempt);
       setNotice({

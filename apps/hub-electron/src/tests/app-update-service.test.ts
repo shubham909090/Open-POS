@@ -22,7 +22,6 @@ describe("AppUpdateService", () => {
     try {
       const updateDir = join(fixture.root, "updates");
       mkdirSync(updateDir, { recursive: true });
-      writeFileSync(join(updateDir, "app-update-state.json"), JSON.stringify({ pending: { version: "0.2.0" } }));
       writeFileSync(join(updateDir, "last-update-error.json"), JSON.stringify({ message: "Installer failed with exit code 7.", occurredAt: "2026-11-14T00:00:00Z" }));
       const service = createService(fixture, { onlineUpdater: createOnlineUpdater() });
       expect(service.status().online).toMatchObject({ status: "error", message: expect.stringContaining("Installer failed with exit code 7.") });
@@ -34,7 +33,6 @@ describe("AppUpdateService", () => {
     try {
       const updateDir = join(fixture.root, "updates");
       mkdirSync(updateDir, { recursive: true });
-      writeFileSync(join(updateDir, "app-update-state.json"), JSON.stringify({ pending: { version: "0.2.0" } }));
       writeFileSync(join(updateDir, "last-update-error.json"), "{unfinished");
       const service = createService(fixture, { onlineUpdater: createOnlineUpdater() });
       expect(service.status().online).toMatchObject({ status: "error", message: expect.stringContaining("previous update") });
